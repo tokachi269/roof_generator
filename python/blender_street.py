@@ -120,7 +120,7 @@ def plants():
     return kinds
 
 
-SURFACES = {1: ('asphalt', ''), 2: ('tiles', '#a3a09a'), 3: ('concrete', '#a5a199', .6), 4: ('soil', 'earth'), 5: ('concrete', '#9d9b93', .5)}
+SURFACES = {1: ('asphalt', ''), 2: ('tiles', '#a3a09a'), 3: ('concrete', '#a5a199', .6), 4: ('soil', 'earth'), 5: ('concrete', '#86847b', .8)}
 
 
 def roads(data):

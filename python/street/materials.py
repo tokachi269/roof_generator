@@ -222,7 +222,7 @@ def _block(g, _, color, grime):
 
 def _asphalt(g, _, tone):
     u, v, p = g.surface()
-    base = {'': '#62615f', 'dark': '#555453', 'light': '#6c6a66', 'new': '#4b4b4b'}[tone]
+    base = {'': '#525250', 'dark': '#474746', 'light': '#5e5d5a', 'new': '#3f3f3f'}[tone]
     grain = g.node('TexVoronoi', {'Vector': p, 'Scale': 130.})
     level = g.node('RGBToBW', {0: grain.outputs['Color']}).outputs[0]
     color = g.mix(level, *_tones(base, .5, 1.5))
