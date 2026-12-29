@@ -224,10 +224,6 @@ def _asphalt(g, _, tone):
     color = g.mix(g.math('MULTIPLY', g.ramp(wear, .4, .7), .45), color, linear(base, 1.45))
     spots = g.math('MULTIPLY', g.ramp(g.noise(p, 1.7, 5., .7), .55, .75), .5)
     color = g.mix(spots, color, linear(base, .5))
-    # Wheels polish two lanes, dirt collects at the sides.
-    y = g.node('SeparateXYZ', {0: p}).outputs[1]
-    side = g.math('ADD', g.ramp(y, -.75, -.42), g.ramp(y, -4.25, -4.58))
-    color = g.mix(g.math('MULTIPLY', side, g.ramp(g.noise(p, 3., 5.), .3, .7, .2, .8)), color, linear('#3b382f'))
     height = g.math('MULTIPLY', grain.outputs['Distance'], -1.)
     if tone in ('', 'light'):
         wander = g.vector('ADD', p, g.node('TexNoise', {'Vector': p, 'Scale': 2.5, 'Detail': 5.}).outputs['Color'])

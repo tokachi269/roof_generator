@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Front garden, fences, road, gutters, poles and wires."""
+"""Front garden, fences, poles and wires."""
 import math
 
 from . import chance
@@ -63,10 +63,11 @@ def front_uses(front, house, entrance):
     return result
 
 
-def garden(parts, props, ring, front, house, entrance, style, seed, shared):
-    """Ground, fences and plants of one lot. ``shared``: edges this lot fences."""
-    r = chance(seed, 'garden')
+def garden(parts, props, place, house, entrance, style):
+    """Ground, fences and plants of one lot."""
+    ring, r = place.points, chance(place.key, 'garden')
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
+    front = walls[place.front]
     grime = round(style.grime, 2)
     parts.polygon(('soil', 'gravel' if style.grime < .5 else 'earth'), ring, GROUND)
     uses = front_uses(front, house, entrance)
@@ -79,7 +80,10 @@ def garden(parts, props, ring, front, house, entrance, style, seed, shared):
         else:
             _fence(parts, front, a, b, style, r, -.075)
             _planting(props, front, a, b, deep, style, r)
-    for i in shared:
+    for i in place.roads:
+        if i != place.front:
+            _fence(parts, walls[i], 0, walls[i].length, style, r, -.075)
+    for i in place.fenced:
         w = walls[i]
         if style.fence == 'high':
             _blocks(parts, w, 0, w.length, -.075, 6, style, True)
@@ -154,15 +158,6 @@ def bicycle(parts, x, y, z, heading, r):
     parts.tube(('rubber', '#1b1b1c'), [at(.14, .83), at(.3, .85), at(.4, .84)], [.085, .06, .03], 8)
     front = Wall(at(1.36, 0, -.18)[:2], at(1.36, 0, .18)[:2])
     parts.box(('metal', '#6b6d6e'), front, (0, .36), (-.28, 0.), (z+.72, z+.95))
-
-
-def mirror(parts, x, y, heading):
-    """Convex traffic mirror on an orange pole."""
-    orange, c, s = ('plastic', '#d4622a'), math.cos(heading), math.sin(heading)
-    parts.tube(orange, [(x, y, 0), (x, y, 3.05)], .038, 12)
-    z = 2.75
-    parts.tube(orange, [(x+c*d, y+s*d, z) for d in (.02, .1, .16)], [.2, .34, .36], 28)
-    parts.tube(('mirror', ''), [(x+c*d, y+s*d, z) for d in (.161, .175, .185, .19)], [.32, .24, .13, .03], 28)
 
 
 def _park(parts, front, a, b, deep, r):
@@ -300,80 +295,6 @@ def _planting(props, front, a, b, deep, style, r):
         props.append((kind, *front.point(u, n, GROUND), size, r.uniform(0, 6.3)))
     if style.grime > .25 and b-a > 2. and deep > 2.2 and r.random() < .6:
         props.append(('tree', *front.point(r.uniform(a+.8, b-.8), -min(deep*.5, 1.6), GROUND), r.uniform(.75, 1.1), r.uniform(0, 6.3)))
-
-
-def road(length, width, openings, seed):
-    """Straight road along x from y = 0 down to -width. Openings: (side, start, end)."""
-    parts, r = Parts(), chance(seed, 'road')
-    # The crossings at both ends.
-    for x in (-7., length):
-        parts.face(('asphalt', ''), (x, -200, .0), (x+7, -200, .0), (x+7, 200, .0), (x, 200, .0))
-    near, far = Wall((0, 0), (length, 0)), Wall((length, -width), (0, -width))
-    parts.face(('asphalt', ''), (0, -width+.4, 0), (length, -width+.4, 0), (length, -width/2, .035), (0, -width/2, .035))
-    parts.face(('asphalt', ''), (0, -width/2, .035), (length, -width/2, .035), (length, -.4, 0), (0, -.4, 0))
-    # Repaired trenches of water and gas pipes.
-    middle = Wall((0, -width/2), (length, -width/2))
-    def strip(u0, u1, n0, n1, tone):
-        z = lambda n: .035*(1-abs(n)/(width/2-.4))+.004
-        cut = sorted({n0, n1, *((0.,) if n0 < 0 < n1 else ())})
-        for p, q in zip(cut, cut[1:]):
-            parts.face(('asphalt', tone), middle.point(u0, p, z(p)), middle.point(u0, q, z(q)), middle.point(u1, q, z(q)), middle.point(u1, p, z(p)))
-    at = 0.
-    while at < length:
-        end = min(length, at+r.uniform(8, 26))
-        if r.random() < .75:
-            strip(at, end, .55, 1.25, r.choice(('dark', 'light', 'dark')))
-        at = end
-    for _ in range(int(length/7)):
-        u, side = r.uniform(1, length-3), r.choice((-1, 1))
-        n = side*r.uniform(.2, 1.)
-        strip(u, u+r.uniform(.8, 2.4), min(n, n+side*(width/2-.45-abs(n))), max(n, n+side*(width/2-.45-abs(n))), r.choice(('dark', 'light', 'new')))
-    for _ in range(int(length/16)+1):
-        _lid(parts, (r.uniform(2, length-2), -width/2+r.choice((-.75, .1, .6))), .3, r)
-        _lid(parts, (r.uniform(2, length-2), -width/2+r.uniform(-1.2, 1.2)), .1, r)
-    for x, y, turn in ((-.4, .3, -.8), (length+.4, -width-.3, 2.3)):
-        mirror(parts, x, y, turn)
-    # L-shaped gutter blocks, 600 mm long, lowered in front of entries.
-    for side, wall in enumerate((near, far)):
-        cuts = [(a, b) for s, a, b in openings if s == side]
-        for k in range(int(length/.6)):
-            u, v = .6*k, .6*(k+1)
-            low = any(a-.3 < (u+v)/2 < b+.3 for a, b in cuts)
-            wobble = r.uniform(-.004, .004)
-            tone = r.choice(('#a5a199', '#9d998f', '#aaa69d', '#928e85'))
-            stone = 'concrete', tone, .6
-            parts.box(stone, wall, (u+.004, v-.004), (.12, .42), (-.05, .008+wobble))
-            parts.box(stone, wall, (u+.004, v-.004), (0., .12), (-.05, (.045 if low else .115)+wobble))
-        for u in range(9, int(length)-3, 21):
-            _grate(parts, wall, u+.6)
-    return parts
-
-
-def _lid(parts, p, radius, r):
-    x, y = p
-    disc = [(x+radius*math.cos(t), y+radius*math.sin(t)) for t in (math.pi*k/16 for k in range(32))]
-    ring = [(x+(radius+.05)*math.cos(t), y+(radius+.05)*math.sin(t)) for t in (math.pi*k/16 for k in range(32))]
-    z = .043
-    for i in range(32):
-        j = (i+1) % 32
-        parts.face(('concrete', '#8f8c85', .5), (*ring[i], z-.004), (*ring[j], z-.004), (*disc[j], z), (*disc[i], z))
-    parts.face(('iron', ''), *((*q, z) for q in disc))
-
-
-def _grate(parts, wall, u):
-    parts.box(('concrete', '#8a867d', .6), wall, (u, u+.55), (.1, .52), (-.04, .012))
-    parts.box(('metal', '#141414'), wall, (u+.05, u+.5), (.14, .48), (-.03, .013))
-    for k in range(12):
-        parts.box(('metal', '#6e6c68'), wall, (u+.06+.037*k, u+.075+.037*k), (.14, .48), (.0, .018))
-
-
-def line(length, width, seed):
-    """Worn white line along one side."""
-    parts = Parts()
-    wall = Wall((0, -width+.95), (length, -width+.95))
-    for k in range(int(length/2)):
-        parts.face(('paintline', ''), *(wall.point(u, n, .0185-abs(n)*.01) for u, n in ((2*k, .06), (2*k+2, .06), (2*k+2, -.06), (2*k, -.06))))
-    return parts
 
 
 def poles(length, width, houses, seed):

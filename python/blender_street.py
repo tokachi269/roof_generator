@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Render a road with ordinary houses at eye height.
+"""Render a town at eye height.
 
     blender -b --factory-startup --python python/blender_street.py -- \\
-        --output street.png --seed 1 --camera 6 -2.6 2.4 90 2 90
+        --town town.pickle --roads roads.json --output street.png --camera 6 1 2.4 0 2 90
+
+``town.pickle`` comes from ``build_town.py`` and ``roads.json`` from ``tools/wire_roads``.
 
 The camera is x, y, height, heading (0 = along +x, positive to the left), pitch and the
 horizontal field of view in degrees, as in a street view, so that photos of a similar
 road can be put beside it.
 """
 import argparse
+import json
 import math
 from pathlib import Path
+import pickle
 import sys
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1]/'addon')]
@@ -18,9 +22,7 @@ import bmesh
 import bpy
 
 from street import chance, materials
-from street.parts import Parts, Wall
-from street.plan import WIDTH, house_on, lots, openings
-from street.roadside import line, poles, road
+from street.parts import Parts
 
 
 def add(parts, name, collection):
@@ -116,58 +118,48 @@ def plants():
     return kinds
 
 
-def build(count, seed, developed, now):
+SURFACES = {1: ('asphalt', ''), 2: ('tiles', '#a3a09a'), 3: ('concrete', '#a5a199', .6), 4: ('soil', 'earth'), 5: ('concrete', '#9d9b93', .5)}
+
+
+def roads(data):
+    """The meshes of wire, one Parts for each kind of thing that lies on the ground."""
+    parts = Parts()
+    for group in 'segment_meshes', 'connection_meshes', 'junction_meshes', 'marking_meshes':
+        for mesh in data[group]:
+            points, indices = mesh['vertices'], mesh['indices']
+            for domain, style, start, count in mesh['groups']:
+                material = SURFACES[style] if domain == 'surface' else ('paintline', '')
+                vertices, faces = parts.faces.setdefault(material, ([], []))
+                index = {}
+                for k in range(start, start+count, 3):
+                    face = []
+                    for i in indices[k:k+3]:
+                        if i not in index:
+                            index[i] = len(vertices)
+                            vertices.append(tuple(points[i]))
+                        face.append(index[i])
+                    faces.append(tuple(face))
+    return parts
+
+
+def build(town, data):
     scene = bpy.context.scene
     for o in tuple(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
-    places = lots(count, seed)
-    length = max(p[0] for place in places if not place.row for p in place.points)
-    houses = [house_on(place, developed, now) for place in places]
-    copies, props = [], []
-    for house in houses:
-        own = bpy.data.collections.new(house.place.key)
-        scene.collection.children.link(own)
-        add(house.parts, house.place.key, own)
-        ring, i = house.place.points, house.place.front
-        copies.append((own, Wall(ring[i], ring[(i+1) % len(ring)])))
+    props = []
+    for house in town.houses:
+        add(house.parts, house.place.key, scene.collection)
         props += house.props
-    wires, _ = poles(length, WIDTH, [h.service for h in houses if not h.place.row], seed)
     base = Parts()
-    base.polygon(('soil', 'earth'), ((-300, -300), (400, -300), (400, 300), (-300, 300)), -.06)
-    for name, parts in (('road', road(length, WIDTH, openings(houses, length), seed)), ('line', line(length, WIDTH, seed)),
-                        ('poles', wires), ('ground', base)):
-        add(parts, name, scene.collection)
-    _surroundings(copies, length, chance(seed, 'surroundings'), scene.collection)
+    base.polygon(('soil', 'earth'), ((-600, -600), (800, -600), (800, 800), (-600, 800)), -.2)
+    add(roads(data), 'roads', scene.collection)
+    add(base, 'ground', scene.collection)
     kinds = plants()
     for i, (kind, x, y, z, size, turn) in enumerate(props):
         o = bpy.data.objects.new(f'{kind} {i}', None)
         o.instance_type, o.instance_collection = 'COLLECTION', kinds[kind]
         o.location, o.scale, o.rotation_euler = (x, y, z), (size,)*3, (0, 0, turn)
         scene.collection.objects.link(o)
-    return houses
-
-
-def _surroundings(copies, length, r, collection):
-    """The same houses again behind the crossings, turned and shuffled."""
-    for side in (-1, 1):
-        for column in range(5):
-            # Rows along the crossing roads; every second row faces the other way.
-            x = (length+7 if side > 0 else -7)+side*(column*13.6+5*((column+1)//2))
-            y = -75.
-            while y < 70:
-                own, front = r.choice(copies)
-                a = math.atan2(-front.n[1], -front.n[0])
-                out = -side if column % 2 == 0 else side
-                turn = (0 if out < 0 else math.pi)-a
-                o = bpy.data.objects.new('copy', None)
-                o.instance_type, o.instance_collection = 'COLLECTION', own
-                m = front.point(front.length/2, 0, 0)
-                c, s = math.cos(turn), math.sin(turn)
-                at = x if out == -side else x+side*13.6
-                o.location = at-(c*m[0]-s*m[1]), y+front.length/2-(s*m[0]+c*m[1]), 0
-                o.rotation_euler = 0, 0, turn
-                collection.objects.link(o)
-                y += front.length+.05
 
 
 def camera(x, y, z, heading, pitch, view):
@@ -183,18 +175,15 @@ def camera(x, y, z, heading, pitch, view):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--houses', type=int, default=6, help='lots in each row')
-    parser.add_argument('--seed', type=int, default=1)
-    parser.add_argument('--developed', type=int, default=1978)
-    parser.add_argument('--now', type=int, default=2025)
+    parser.add_argument('--town', type=Path, required=True)
+    parser.add_argument('--roads', type=Path, required=True)
     parser.add_argument('--camera', type=float, nargs=6, action='append', metavar=('X', 'Y', 'Z', 'HEADING', 'PITCH', 'VIEW'))
     parser.add_argument('--samples', type=int, default=96)
     parser.add_argument('--size', type=int, nargs=2, default=(1210, 908))
     parser.add_argument('--clouds', type=float, default=.55)
     parser.add_argument('--blend', type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
-    for row in build(args.houses, args.seed, args.developed, args.now):
-        print('house', row.place.key, row.year, row.roof, flush=True)
+    build(pickle.loads(args.town.read_bytes()), json.loads(args.roads.read_text(encoding='utf-8')))
     print('built', flush=True)
     materials.sky(math.radians(47), math.radians(205), args.clouds, .16)
     scene = bpy.context.scene

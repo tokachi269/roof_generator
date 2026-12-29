@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Houses along a road: rooms, windows and what an edit of a lot may change."""
+"""Houses on their lots: rooms, windows and what an edit of a lot may change."""
 import python
+from dataclasses import replace
 import math
 import sys
 import unittest
@@ -11,11 +12,27 @@ from shapely.geometry import Polygon
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import chance, house as builder
 from street.house import build_house
-from street.plan import NORTH, house_on, lots
+from street.blocks import Side
+from street.division import Lot
+from street.plan import NORTH, house_on, place_of
 from street.rooms import plan_rooms
 from street.styles import style_of
 
 SUN = -NORTH[0], -NORTH[1]
+
+
+def lot(key, points, roads):
+    ring = [Side(p, ('road', i, 'left') if i in roads else ('cut', i), (0., math.dist(p, q)), roads.get(i, 0.))
+            for i, (p, q) in enumerate(zip(points, points[1:]+points[:1]))]
+    return place_of(Lot(key, tuple(ring)))
+
+
+PLACES = [
+    lot('plain', [(0, 0), (8.6, 0), (8.6, 14.5), (0, 14.5)], {0: 4.}),
+    lot('north', [(0, 0), (9.5, 0), (9.2, 13), (-.4, 13)], {2: 4.}),
+    lot('corner', [(1.2, 0), (11, .4), (11, 13.5), (0, 13), (0, 1.2)], {0: 6., 3: 4., 4: 6.}),
+    lot('bent', [(0, 0), (4, .2), (9, 1.1), (8, 14.6), (-1, 13.8)], {0: 4., 1: 4.}),
+]
 
 
 class Rooms(unittest.TestCase):
@@ -35,7 +52,7 @@ class Rooms(unittest.TestCase):
 class Houses(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.places = lots(2, 4)
+        cls.places = PLACES
         found = cls.openings = []
         # Watch the openings where they are drawn.
         original = builder.window, builder.door
@@ -76,8 +93,7 @@ class Houses(unittest.TestCase):
     def test_a_small_edit_keeps_house_and_style(self):
         for place, house in zip(self.places[:3], self.houses):
             moved = [(x+.06*math.cos(i), y+.06*math.sin(i)) for i, (x, y) in enumerate(place.points)]
-            edited = type(place)(place.key, place.side, place.row, moved, place.front)
-            new = house_on(edited, 1978, 2025, house.plan)
+            new = house_on(replace(place, points=moved), 1978, 2025, house.plan)
             self.assertEqual((new.year, new.roof), (house.year, house.roof))
             self.assertEqual({k for k in new.parts.faces if k[0] in ('mortar', 'siding')},
                              {k for k in house.parts.faces if k[0] in ('mortar', 'siding')})

@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Blocks and lots between roads that wire has drawn.
+
+``roads.json`` holds curved, slanting and dead-end streets, ``roads_moved.json`` the
+same roads after wire moved every junction and end by up to 0.5 m each way. Both were written by
+``tools/wire_roads`` without the meshes.
+"""
+import python
+import json
+import sys
+import unittest
+from pathlib import Path
+
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from street.blocks import area, read_blocks
+from street.division import divide
+from street.plan import place_of
+from street.town import _joined
+
+FIXTURES = Path(__file__).parent/'fixtures'
+
+
+def roads(name):
+    return json.loads((FIXTURES/f'{name}.json').read_text(encoding='utf-8'))
+
+
+def shape(ring):
+    return Polygon([side.a for side in ring])
+
+
+class Blocks(unittest.TestCase):
+    def test_every_block_is_closed_by_roads(self):
+        blocks, refused = read_blocks(roads('roads'))
+        self.assertEqual((len(blocks), refused), (6, []))
+        shapes = [shape(b) for b in blocks]
+        for i, (ring, s) in enumerate(zip(blocks, shapes)):
+            self.assertTrue(s.is_valid)
+            self.assertTrue(all(side.road > 0 for side in ring))
+            self.assertFalse(any(s.intersects(o) for o in shapes[:i]))
+
+    def test_a_missing_corner_is_reported(self):
+        data = roads('roads')
+        data['corners'] = data['corners'][1:]
+        blocks, refused = read_blocks(data)
+        self.assertTrue(refused)
+
+    def test_an_unknown_version_is_refused(self):
+        with self.assertRaises(ValueError):
+            read_blocks({**roads('roads'), 'version': 2})
+
+
+class Lots(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.blocks = read_blocks(roads('roads'))[0][:3]
+        cls.divisions = [divide(ring, f'block {i}') for i, ring in enumerate(cls.blocks)]
+
+    def test_lots_fill_the_block_and_reach_a_road(self):
+        for ring, (lots, _) in zip(self.blocks, self.divisions):
+            shapes = [shape(lot.ring) for lot in lots]
+            self.assertAlmostEqual(sum(s.area for s in shapes), area(ring), delta=.05)
+            self.assertAlmostEqual(unary_union([s.buffer(.001) for s in shapes]).symmetric_difference(shape(ring)).area, 0, delta=.6)
+            for lot, s in zip(lots, shapes):
+                self.assertTrue(s.is_valid)
+                self.assertGreater(s.area, 55)
+                self.assertGreaterEqual(s.intersection(shape(ring).exterior.buffer(.01)).area/.01, 2.5)
+                self.assertIn(place_of(lot).front, place_of(lot).roads)
+
+    def test_only_one_neighbour_fences_a_boundary(self):
+        lots, _ = self.divisions[0]
+        fences = []
+        for lot in lots:
+            place = place_of(lot)
+            ring = place.points
+            fences += [Polygon([ring[i], ring[(i+1) % len(ring)], ring[i]]).buffer(.01) for i in place.fenced]
+        whole = sum(f.area for f in fences)
+        self.assertAlmostEqual(unary_union(fences).area, whole, delta=.02*whole)
+
+    def test_lots_follow_small_moves_of_the_roads(self):
+        moved = read_blocks(roads('roads_moved'))[0]
+        for ring, (lots, plan) in zip(self.blocks, self.divisions):
+            plan = json.loads(json.dumps(plan))
+            old = {s.name for s in ring}
+            new = next(r for r in moved if {s.name for s in r} == old)
+            again, kept = divide(new, 'other', plan=plan)
+            self.assertIs(kept, plan)
+            self.assertEqual([lot.key for lot in again], [lot.key for lot in lots])
+            for a, b in zip(lots, again):
+                a, b = shape(a.ring), shape(b.ring)
+                self.assertLess(a.hausdorff_distance(b), 1.2)
+            # The first roads bring the first lots back.
+            back, _ = divide(ring, 'other', plan=plan)
+            for a, b in zip(lots, back):
+                self.assertLess(shape(a.ring).symmetric_difference(shape(b.ring)).area, 1e-6)
+
+    def test_openings_without_room_for_a_kerb_between_are_one(self):
+        self.assertEqual(_joined([(3, 'left', 6., 7.), (3, 'left', 0., 5.), (3, 'right', 5.5, 7.), (3, 'left', 9., 10.)]),
+                         [(3, 'left', 0., 7.), (3, 'left', 9., 10.), (3, 'right', 5.5, 7.)])
+
+
+if __name__ == '__main__':
+    unittest.main()
