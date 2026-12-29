@@ -16,7 +16,7 @@ import sys
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1]/'addon')]
 
-from street.district import DISTRICTS, read
+from street.district import DISTRICTS, Zones, zones
 from street.poles import routes
 from street.town import build
 
@@ -30,14 +30,15 @@ def main():
     parser.add_argument('--poles', type=Path, help='where the poles stand')
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--district', default='suburb',
-                        help=f"kind of area: {', '.join(DISTRICTS)}, or a JSON file like {{\"like\": \"suburb\", \"green\": 0.8}}")
+                        help=f"kind of area: {', '.join(DISTRICTS)}, or a JSON file with other values and areas")
     parser.add_argument('--jobs', type=int, default=6)
     args = parser.parse_args()
     roads = json.loads(args.roads.read_text(encoding='utf-8'))
     plan = json.loads(args.plan.read_text(encoding='utf-8')) if args.plan and args.plan.exists() else None
-    district = DISTRICTS.get(args.district) or read(json.loads(Path(args.district).read_text(encoding='utf-8')))
+    districts = (Zones(DISTRICTS[args.district]) if args.district in DISTRICTS
+                 else zones(json.loads(Path(args.district).read_text(encoding='utf-8'))))
     with ProcessPoolExecutor(args.jobs) as pool:
-        town = build(roads, args.seed, district, plan, pool.map)
+        town = build(roads, args.seed, districts, plan, pool.map)
     args.town.write_bytes(pickle.dumps(town))
     if args.plan:
         args.plan.write_text(json.dumps(town.plan), encoding='utf-8')

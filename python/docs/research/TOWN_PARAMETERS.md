@@ -48,7 +48,13 @@ from greenery, age and room.
 | `inner` | Old streets near the centre: three storeys, garage below the house, no front garden, flower pots, ribbed metal walls | Sumida |
 | `villas` | Large lots: old trees, hedges, tall walls, houses of concrete panels | Ota |
 
-A JSON file changes single values: `{"like": "suburb", "green": 0.8}`.
+A JSON file changes single values and gives parts of a town another district. A block
+belongs to the area that holds its middle:
+
+```json
+{"like": "suburb", "green": 0.8,
+ "areas": [{"like": "estate", "outline": [[0, 0], [100, 0], [100, 80], [0, 80]]}]}
+```
 
 | Rule | Basis |
 | --- | --- |

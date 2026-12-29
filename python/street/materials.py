@@ -288,6 +288,9 @@ def _soil(g, _, kind):
     if kind == 'gravel':
         color = g.mix(level, linear('#6a6864'), linear('#b4b1aa'))
         return g.finish(color, .9, g.bump(g.math('MULTIPLY', stones.outputs['Distance'], -1.), .02))
+    if kind == 'field':
+        color = g.mix(g.noise(p, .06, 6., .65), linear('#4a5236'), linear('#6f6c4c'))
+        return g.finish(g.mix(level, color, linear('#5a5f3e')), .95)
     color = g.mix(level, linear('#5e4c39'), linear('#7a6750'))
     color = g.mix(g.ramp(g.noise(p, 1.3, 5.), .45, .6), color, linear('#5c5538'))
     return g.finish(color, .95, g.bump(g.noise(p, 30., 5.), .02))

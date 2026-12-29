@@ -58,6 +58,30 @@ DISTRICTS = {
 }
 
 
+@dataclass(frozen=True)
+class Zones:
+    """The districts of a town: outlines with their district, and one for everywhere else."""
+    other: District
+    areas: tuple = ()      # (outline, district)
+
+    def at(self, p):
+        for ring, district in self.areas:
+            inside = False
+            for a, b in zip(ring, [*ring[1:], ring[0]]):
+                if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0]+(p[1]-a[1])*(b[0]-a[0])/(b[1]-a[1]):
+                    inside = not inside
+            if inside:
+                return district
+        return self.other
+
+
+def zones(data):
+    """From JSON: a district, and ``areas`` with an ``outline`` for districts within the town."""
+    data = dict(data)
+    areas = [dict(area) for area in data.pop('areas', ())]
+    return Zones(read(data), tuple((tuple(map(tuple, area.pop('outline'))), read(area)) for area in areas))
+
+
 def read(data):
     """A district from JSON: ``{"like": "suburb", "green": 0.8}``."""
     data = dict(data)

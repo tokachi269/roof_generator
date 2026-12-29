@@ -262,7 +262,7 @@ def build(town, data, wires, drops, folder):
         add(ground.parts, ground.place.key, scene.collection)
         props += ground.props
     base = Parts()
-    base.polygon(('soil', 'earth'), ((-600, -600), (800, -600), (800, 800), (-600, 800)), -.2)
+    base.polygon(('soil', 'field'), ((-600, -600), (800, -600), (800, 800), (-600, 800)), -.2)
     add(roads(data), 'roads', scene.collection)
     add(base, 'ground', scene.collection)
     lines(wires, folder, scene.collection)

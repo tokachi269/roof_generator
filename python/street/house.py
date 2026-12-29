@@ -131,7 +131,8 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
             parts.box(front, edge, u, (-.9, 0), (tops[0]-.3, tops[0]-.02))
         parts.polygon(('paint', '#cfcbc1'), spot[::-1], tops[0]-.28)
     if garage:
-        _garage(parts, garage, second if style.second_place in ('ground', 'entrance') else wall, tops[0])
+        _garage(parts, garage, second if style.second_place in ('ground', 'entrance') else wall,
+                second if style.second_place == 'ground' else wall, tops[0])
     for balcony in balconies:
         _balcony(parts, *balcony, style, second if style.second_place in ('ground', 'balcony') else wall, site)
     if style.roofs == ('flat',):
@@ -147,12 +148,13 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     return parts, entrance, meter
 
 
-def _garage(parts, garage, material, top):
+def _garage(parts, garage, front, beside, top):
     """The beam over the entry, the outer side wall, ceiling and lamp."""
     w, a, b, deep = garage.wall, garage.start, garage.end, garage.depth
-    parts.box(material, w, (a, b), (-.16, 0.), (top-.55, top))
+    parts.box(front, w, (a, b), (-.16, 0.), (top-.55, top))
     side = (a, a+.14) if a < 1e-6 else (b-.14, b)
-    parts.box(material, w, side, (-deep, -.0), (0., top-.02))
+    parts.box(beside, w, side, (-deep, -.02), (0., top))
+    parts.box(front, w, side, (-.02, 0.), (0., top-.55))
     ring = [w.point(u, n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, -deep), (a, -deep))]
     parts.polygon(('paint', '#cfcbc1'), ring[::-1], top-.3)
     middle = (a+b)/2

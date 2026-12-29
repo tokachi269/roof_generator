@@ -15,7 +15,7 @@ from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
 from street.plan import NORTH, ground_on, house_on, place_of
-from street.district import DISTRICTS, District, builders, read, storeys_of
+from street.district import DISTRICTS, District, builders, read, storeys_of, zones
 from street.rooms import plan_rooms, program_of
 from street.styles import style_of
 
@@ -156,6 +156,11 @@ class Districts(unittest.TestCase):
             read({'colour': 'red'})
         with self.assertRaises(ValueError):
             read({'green': 2})
+
+    def test_a_town_may_hold_several_districts(self):
+        town = zones({'like': 'suburb', 'green': .7, 'areas': [{'outline': [[0, 0], [100, 0], [100, 50], [0, 50]], 'like': 'estate'}]})
+        self.assertEqual(town.at((50, 20)), DISTRICTS['estate'])
+        self.assertEqual(town.at((50, 70)), replace(DISTRICTS['suburb'], green=.7))
 
     def test_rows_share_the_year_and_the_builder(self):
         names = builders('block', 40, DISTRICTS['estate'])

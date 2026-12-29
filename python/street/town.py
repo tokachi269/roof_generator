@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """From the edges of the roads to the houses on every lot."""
 from dataclasses import dataclass
-from functools import partial
 
 from . import chance
 from .blocks import read_blocks
@@ -19,17 +18,19 @@ class Town:
     refused: list
 
 
-def build(roads, seed, district, plan=None, each=map):
-    """``each`` maps over blocks and lots and may run them side by side."""
+def build(roads, seed, zones, plan=None, each=map):
+    """A block belongs to the zone of its middle. ``each`` maps over blocks and lots and may run them side by side."""
     blocks, refused = read_blocks(roads)
     plan = plan or {}
     keys = [_key(ring, seed, plan) for ring in blocks]
-    divisions = list(each(partial(_divide, district), blocks, keys, [plan.get(k, {}).get('division') for k in keys]))
+    districts = [zones.at(_middle(ring)) for ring in blocks]
+    divisions = list(each(_divide, districts, blocks, keys, [plan.get(k, {}).get('division') for k in keys]))
     work = [(key, lot, plan.get(key, {}).get('houses', {}).get(lot.key) if kept else None)
             for key, (lots, _, kept) in zip(keys, divisions) for lot in lots]
-    rows = [name for key, (lots, _, _) in zip(keys, divisions) for name in builders(key, len(lots), district)]
+    rows = [name for key, (lots, _, _), district in zip(keys, divisions, districts) for name in builders(key, len(lots), district)]
+    around = [district for (lots, _, _), district in zip(divisions, districts) for _ in lots]
     # Lots without a house: on purpose, or because none fits.
-    results = list(each(partial(_house, district), [lot for _, lot, _ in work], [p for _, _, p in work], rows))
+    results = list(each(_house, around, [lot for _, lot, _ in work], [p for _, _, p in work], rows))
     new = {key: {'division': division, 'houses': {}} for key, (_, division, _) in zip(keys, divisions)}
     houses, grounds, stretches = [], [], []
     for (key, lot, _), (house, why) in zip(work, results):
@@ -42,6 +43,10 @@ def build(roads, seed, district, plan=None, each=map):
             new[key]['houses'][lot.key] = house.plan
         stretches += [(name[1], name[2], a, b) for name, a, b in openings(house, lot) if name[0] == 'road']
     return Town(houses, grounds, _joined(stretches), new, refused)
+
+
+def _middle(ring):
+    return tuple(sum(side.a[k] for side in ring)/len(ring) for k in (0, 1))
 
 
 def _joined(stretches, ramps=1.3):
