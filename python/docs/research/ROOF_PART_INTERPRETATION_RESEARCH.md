@@ -1,5 +1,8 @@
 # Minimum partitions and architectural part interpretation
 
+> Research record. Measured results and one-off scripts named here are in Git tag
+> `evidence-archive-2026-12-29`, not in the working tree.
+
 > Research / comparison record frozen from document revision `121533d` (inventory `62809e7`).
 > Stop instructions, status and next-step statements below apply to that recorded phase.
 > Current authority: [packaged release](../current/README.md), [kernel contract](../kernel/ROOF_KERNEL_CONTRACT.md);
@@ -125,7 +128,7 @@ or unsupported contacts remain blockers; no silent independent-roof fallback.
 
 ## Implemented interpretation boundary
 
-The [evaluation](../history/ROOF_PART_INTERPRETATION_EVALUATION.md) records the implemented
+The [evaluation](../history/README.md) records the implemented
 candidate family and the retained relations on the original inputs. Square
 axis options can change Hu's parallel penalty. Their scores therefore remain
 lower/upper bounds; a candidate is discarded only when its upper bound is

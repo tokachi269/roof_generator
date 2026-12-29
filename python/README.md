@@ -22,20 +22,10 @@ python python/check_docs.py
 ```
 
 ```bash
-python python/benchmark_embedding.py --samples 7 --profile --output python/out/embedding.json.gz
-python python/verify_plane_witnesses.py --output python/out/plane-witnesses.json
 python python/generate_angle_corpus.py --output python/out/angle-inputs.json.gz
 python python/audit_coverage.py --corpus python/docs/evidence/inputs/corpora/angle_inputs_v1.json.gz --seconds 15 --output python/out/angles.json --details python/out/angles.jsonl.gz
 python python/inspect_roof.py --fixture oblique_L --roof-type gable --output python/out/oblique.json
 ```
-
-The benchmark keeps all candidate models and seed IDs and measures nonlinear or
-linear embedding separately from mesh validation. Its optional `--code-root`
-supports an isolated baseline checkout. The witness tool checks all 995 saved
-successful comparison meshes; they are not a current runtime coverage count.
-
-The resolved end-state model, proof boundaries and remaining unsupported
-combinations are described in [roof-end authority](docs/history/ROOF_END_CONSTRAINTS.md).
 
 Production inspection tools use the distributable `roof_generator.core` under `addon/`.
 Runtime needs Python's standard library. `requirements.txt` declares development
@@ -51,7 +41,6 @@ proof meshes. The 498 convex role assignments do not establish concave, partial
 or curved-boundary coverage. The distributed generator remains at 1.5.0.
 
 ```bash
-python python/probe_roof_kernel.py --output python/out/kernel-proof
 python -m unittest python.tests.test_roof_kernel_proof -v
 blender -b --factory-startup --python-exit-code 1 --python python/blender_kernel_proof.py -- --output python/out/kernel-proof/blender
 ```
@@ -65,16 +54,9 @@ into an isolated directory, then inspect the declared growth/priority variants:
 python -m pip install --target python/out/laycock-deps -r python/requirements-laycock.txt
 python python/laycock_regions.py --inputs python/tests/fixtures/laycock_inputs_v1.json --output-dir python/out/laycock
 python -m unittest discover -s python/tests -p test_laycock_regions.py
-python python/audit_region_ownership.py --report python/docs/evidence/results/authority/laycock/report.json.gz --output python/out/authority/ownership-geometry.json
-python python/inspect_region_candidates.py --report python/docs/evidence/results/authority/laycock/report.json.gz --output python/out/authority/region-contract.json
 python -m unittest discover -s python/tests -p test_roof_regions.py
-python python/inspect_region_roofs.py --input python/docs/evidence/results/authority/regions/candidates.json --output python/out/authority/region-roofs.json
 python -m unittest discover -s python/tests -p test_region_generation.py
 python -m unittest discover -s python/tests -p test_opposite_attachments.py
-python python/probe_receiver_regions.py --inputs python/tests/fixtures/user_roof_images_v1.json --output python/out/authority/receiver-probe.json
-python python/probe_receiver_regions.py --inputs python/tests/fixtures/user_roof_images_v1.json --receiver-family all --output python/out/authority/all-receivers.json
-python python/region_diagrams.py --report python/out/authority/source-history-roofs.json --output-dir python/out/authority/source-history-diagrams
-python python/probe_region_covers.py --inputs python/tests/fixtures/user_roof_images_v1.json --max-members 10 --max-work 100000 --output python/out/authority/covers-all-images.json
 ```
 
 The current run used the existing development Shapely/Matplotlib and installed
@@ -90,10 +72,7 @@ python python/inspect_architectural_parts.py --help
 python python/inspect_roof.py --fixture cross --seed 7 --output python/out/cross.json
 python python/benchmark_generation.py --output python/out/performance.json
 python python/benchmark_generation.py --samples 3 --warmup 1 --buildings 24 --output python/out/authority/performance.json
-python python/benchmark_roof_mesh.py --samples 3 --buildings 24 --output python/out/authority/mesh-performance.json
 python python/inspect_authority.py --inputs python/tests/fixtures/authority_inputs_v1.json --output python/out/authority/inspection.json
-python python/authority_diagrams.py --before python/out/authority/inspection-before.json --after python/out/authority/inspection-after.json --output-dir python/out/authority/diagrams
-python python/roof_gallery.py --before python/out/authority/blender-end-state-before --after python/out/authority/blender-end-state-final --output-dir python/docs/evidence/results/authority/end-state/gallery
 blender -b --factory-startup --python-exit-code 1 --python python/blender_authority_acceptance.py -- --zip packages/roof_generator-1.5.0.zip --inputs python/tests/fixtures/authority_inputs_v1.json --output-dir python/out/authority/blender
 blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip packages/roof_generator-1.5.0.zip --output-dir python/out/addon
 ```
@@ -144,17 +123,13 @@ python python/audit_roof_support.py --corpus python/out/support/corpus.json --ou
 `inspect_roof.py --fixture orthogonal_U` inspects all canonical retained
 interpretations and the supported unified RoofGraph. `inspect_junctions.py`
 inspects one fixed minimum partition/orientation only, so its rejection is not a
-whole-footprint support verdict. See [relation audit and scope](docs/history/RELATION_TOPOLOGY_SUPPORT.md).
+whole-footprint support verdict. See [relation audit and scope](docs/history/README.md).
 
 
 Staged fixed-corpus coverage and independent Blender conversion:
 
 ```bash
 python python/audit_coverage.py --corpus python/docs/evidence/inputs/corpora/coverage_inputs_v1.json.gz --output python/out/coverage.json --details python/out/coverage.jsonl.gz
-blender -b --factory-startup --python-exit-code 1 --python python/blender_audit_coverage.py -- --corpus python/docs/evidence/inputs/corpora/coverage_inputs_v1.json.gz --details python/out/coverage.jsonl.gz --output python/out/blender-coverage.json
-blender -b --factory-startup --python-exit-code 1 --python python/blender_audit_coverage.py -- --zip packages/roof_generator-1.5.0.zip --corpus python/docs/evidence/inputs/corpora/coverage_inputs_v1.json.gz --details python/out/coverage.jsonl.gz --output python/out/blender-installed-coverage.json
-python python/benchmark_roof_mesh.py --output python/out/core-budget.json
-python python/profile_partitions.py --output python/out/partition-profile.json
 ```
 
 Grid stress, nonuniform orthogonal, structured orthogonal, convex quad, structured
@@ -162,7 +137,7 @@ oblique and general polygon probe results are separate. The additional
 `branch_network_inputs_v1.json.gz` proves separated terminal/middle operations.
 See [current release scope](docs/current/README.md),
 [solver contract](docs/current/SGA21_SOLVER.md), and
-[nonorthogonal boundary](docs/history/NON_ORTHOGONAL.md).
+[nonorthogonal boundary](docs/history/README.md).
 
 Installed native-base/live-roof acceptance:
 

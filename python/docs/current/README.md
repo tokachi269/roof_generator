@@ -75,9 +75,9 @@ development oracles. Installation and UI controls are in the root README.
 ## Evidence and limits
 
 Versioned measurements are reports, not this contract. Read
-[1.5.0 angle evaluation](../history/ARBITRARY_ANGLE_EVALUATION.md),
-[embedding evaluation](../history/PLANE_EMBEDDING_EVALUATION.md) and
-[the older polygon migration](../history/POLYGON_ROOF_RELEASE.md) with their recorded
+[1.5.0 angle evaluation](../history/README.md),
+[embedding evaluation](../history/README.md) and
+[the older polygon migration](../history/README.md) with their recorded
 revisions. Older restricted-grammar coverage does not describe this release.
 Finite corpora and installed-addon smoke do not imply universal coverage or a
 hard latency guarantee. Package installation, standalone kernel export and actual

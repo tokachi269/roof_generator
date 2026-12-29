@@ -94,4 +94,4 @@ The fixed invariants are equal-pitch source planes, fixed incidence and boundary
 positive projection and planarity. Model and event failures remain explicit;
 incomplete enumeration cannot select a seed. Finite corpus counts, measured
 performance, commands and installed Blender observations are frozen in
-[the angle evaluation](../history/ARBITRARY_ANGLE_EVALUATION.md).
+[the angle evaluation](../history/README.md).

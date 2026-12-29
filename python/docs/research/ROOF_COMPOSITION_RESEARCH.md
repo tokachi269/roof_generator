@@ -1,5 +1,8 @@
 # Published roof-part composition reassessment
 
+> Research record. Measured results and one-off scripts named here are in Git tag
+> `evidence-archive-2026-12-29`, not in the working tree.
+
 > Research / comparison record frozen from document revision `a666cd7` (inventory `62809e7`).
 > Stop instructions, status and next-step statements below apply to that recorded phase.
 > Current authority: [packaged release](../current/README.md), [kernel contract](../kernel/ROOF_KERNEL_CONTRACT.md);

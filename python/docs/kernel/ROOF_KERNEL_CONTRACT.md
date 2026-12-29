@@ -215,7 +215,7 @@ an independent graph-editing capability; do not remove its optimizer merely
 because this constructor derives event coordinates directly.
 
 [Implementation](LINE_KERNEL_IMPLEMENTATION.md) owns algorithm and numeric detail.
-[Full-Line evaluation](../history/LINE_KERNEL_EVALUATION.md) owns measured corpus/Blender
-results. [Initial convex proof](../history/KERNEL_CONVEX_PROOF.md) and
+[Full-Line evaluation](../history/README.md) owns measured corpus/Blender
+results. [Initial convex proof](../history/README.md) and
 [source research](../research/KERNEL_RESEARCH.md) retain the earlier evidence and
 rationale without constraining the current implementation to the convex oracle.

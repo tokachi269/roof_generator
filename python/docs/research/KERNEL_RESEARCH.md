@@ -1,5 +1,8 @@
 # Kernel source mapping
 
+> Research record. Measured results and one-off scripts named here are in Git tag
+> `evidence-archive-2026-12-29`, not in the working tree.
+
 Research snapshot at `62809e7`; the kernel contract owns implemented guarantees.
 
 ## Research and implementation reuse
@@ -28,7 +31,7 @@ state handling, not a license to port its tolerances as certified predicates.
 Surfer2 revision `c42f9a7f969cd661d060481cd3b8bac2bdfb8dfa` documents its CGAL/C++
 build, including native arithmetic/library dependencies. Its weighted/zero-speed
 domain and Windows distribution have not been verified here. Source-read receipts
-are in [kernel/research-receipt.json](../evidence/results/kernel/research-receipt.json).
+are in kernel/research-receipt.json (`evidence/results/kernel/research-receipt.json` in the archive tag).
 
 
 ## Published mechanisms and their mapping

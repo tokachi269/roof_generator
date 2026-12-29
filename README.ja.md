@@ -30,7 +30,7 @@ Blender 4.3以降で、面を張った平面footprintから編集可能な屋根
 planeが未指定の問題では汎用covariance optimizerを使います。
 [embedding契約](python/docs/current/PLANE_EMBEDDING.md)と、そこから参照する評価を確認してください。
 [任意角度の対応範囲](python/docs/current/ARBITRARY_ANGLE_ROOFS.md)と
-[実測結果](python/docs/history/ARBITRARY_ANGLE_EVALUATION.md)を分けています。
+[実測結果](python/docs/history/README.md)を分けています。
 terminalモデルには、隣接する軒supportの平行・逆向き関係と三角capのincidenceが必要です。
 平行な辺の組すべてをgableと解釈する方式ではありません。
 
@@ -66,7 +66,7 @@ Width・Depth・Seed・Heightをmodifierで編集でき、RoofをONにすると�
 
 独立した[full-Line kernel](python/docs/kernel/LINE_KERNEL_IMPLEMENTATION.md)では、明示した
 EAVE/GABLEから凹形状のcomplexを厳密なevent演算で構築します。
-[検証結果](python/docs/history/LINE_KERNEL_EVALUATION.md)は、傾斜面だけの屋根と内部の垂直面が
+[検証結果](python/docs/history/README.md)は、傾斜面だけの屋根と内部の垂直面が
 必要なcomplexを区別しています。配布addonの生成経路にはまだ組み込んでいません。
 
 ```bash

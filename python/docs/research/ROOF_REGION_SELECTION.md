@@ -1,5 +1,8 @@
 # Roof-region selection and ownership
 
+> Research record. Measured results and one-off scripts named here are in Git tag
+> `evidence-archive-2026-12-29`, not in the working tree.
+
 > Research / comparison record frozen from document revision `b80286a` (inventory `62809e7`).
 > Stop instructions, status and next-step statements below apply to that recorded phase.
 > Current authority: [packaged release](../current/README.md), [kernel contract](../kernel/ROOF_KERNEL_CONTRACT.md);
@@ -24,7 +27,7 @@ still do not determine red versus blue ownership of 3; no order reproduces the
 printed complete result while covering the footprint. A drawing-consistent
 interpretation cannot establish an area-first general rule.
 [Publisher paper](https://dspace.zcu.cz/bitstream/11025/991/1/G67.pdf),
-[diagnostic receipt](../evidence/results/authority/laycock/figure4-check.json).
+diagnostic receipt (`evidence/results/authority/laycock/figure4-check.json` in the archive tag).
 
 **Hu et al. 2017**, sections 3.3–3.6 and 5.2:
 partition scores penalize fragments (-1) and parallel contacts (-2), and reward
@@ -116,7 +119,7 @@ All fully enumerated alternatives cover their footprints in 2D. This says
 nothing about their roof incidence. In particular, screenshot 4's larger
 central rectangle is not a completed natural-roof proof. Its attached residual
 regions still need explicit models and merge decisions.
-[Full 13-input check](../evidence/results/authority/laycock/ownership-geometry.json).
+Full 13-input check (`evidence/results/authority/laycock/ownership-geometry.json` in the archive tag).
 
 ## Representation decision
 

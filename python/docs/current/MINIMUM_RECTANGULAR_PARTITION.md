@@ -160,6 +160,6 @@ limits. It does not claim every possible reflex processing order. Every retained
 partition attains the same minimum certificate. These partitions guide exterior
 intent in the polygon route; internal cuts do not prescribe roof junctions.
 
-[Original implementation plan](../history/MINIMUM_PARTITION_PLAN.md) and
-[partition evaluation](../history/RECTANGULAR_PARTITION_EVALUATION.md) preserve the older
+[Original implementation plan](../history/README.md) and
+[partition evaluation](../history/README.md) preserve the older
 phase boundaries and proof measurements.

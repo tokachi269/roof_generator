@@ -1,5 +1,8 @@
 # Laycock aggregation applicability
 
+> Research record. Measured results and one-off scripts named here are in Git tag
+> `evidence-archive-2026-12-29`, not in the working tree.
+
 > Research / comparison record frozen from document revision `84934f1` (inventory `62809e7`).
 > Stop instructions, status and next-step statements below apply to that recorded phase.
 > Current authority: [packaged release](../current/README.md), [kernel contract](../kernel/ROOF_KERNEL_CONTRACT.md);
@@ -43,8 +46,8 @@ aggregation as a necessary stage; this review does not establish a permitted
 general offset RoofGraph implementation for the current backend.
 
 The read receipt is in
-[the research record](../evidence/results/authority/user-images/laycock-review.json). Current
-[factory-roof evidence](../history/USER_FACTORY_ROOF_EVIDENCE.md) remains a historical
+the research record (`evidence/results/authority/user-images/laycock-review.json` in the archive tag). Current
+[factory-roof evidence](../history/README.md) remains a historical
 reproduction, not a completed natural-roof repair.
 
 ## Authorized diagnostic follow-up
@@ -56,7 +59,7 @@ against minimum Cell unions on all four screenshot approximations and the
 specified structured/grid inputs. Data-model changes remain conditional on
 that representability investigation.
 
-The [diagnostic result](../history/LAYCOCK_REGION_DIAGNOSTIC.md) records 13 inputs, Figure 4
+The [diagnostic result](../history/README.md) records 13 inputs, Figure 4
 raw collection reproduction and priority-sensitive partial-Cell witnesses.
 It distinguishes the paper's stated sequence from an explicit centred-growth
 probe and ordered ownership conventions. These do not yet establish the

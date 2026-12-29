@@ -157,7 +157,7 @@ polygon Boolean library. Positive inclined projection and the base boundary give
 projection degree one; stationary patches have zero projected area.
 
 Independent oracle methods and frozen cases belong to
-[the evaluation](../history/LINE_KERNEL_EVALUATION.md), not the runtime dependency contract.
+[the evaluation](../history/README.md), not the runtime dependency contract.
 
 A floating-point mesh is a further representation gate. Exact vertices may be
 unrepresentable or collapse at float precision. `MeshResolutionError` reports
@@ -172,7 +172,7 @@ range; its exact radical quotient is always retained.
 ## Evaluation and outstanding obligations
 
 Finite corpus outcomes, timings and installed Blender observations are in
-[the evaluation](../history/LINE_KERNEL_EVALUATION.md). The
+[the evaluation](../history/README.md). The
 [kernel contract](ROOF_KERNEL_CONTRACT.md#adoption-and-extension-gates) owns the
 current adoption/extension gates. This implementation does not claim a universal
 completeness theorem, an automatic architectural intent policy or addon integration.

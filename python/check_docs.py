@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check local documentation links and lossless evidence relocation."""
+"""Check local documentation links and frozen inputs."""
 from pathlib import Path
 import hashlib
 import json
@@ -32,23 +32,16 @@ def main():
             if not (document.parent / path).exists():
                 errors.append(f'{document.relative_to(ROOT)}: missing {path}')
     catalog = json.loads((ROOT / 'python/docs/evidence/catalog.json').read_text())
-    records = catalog['artifacts'] + catalog['extracted_partition_inputs']
+    records = catalog['inputs']
     for record in records:
         path = ROOT / record['path']
         if not path.is_file():
-            errors.append(f'missing evidence: {record["path"]}')
+            errors.append(f'missing input: {record["path"]}')
         elif hashlib.sha256(path.read_bytes()).hexdigest() != record['sha256']:
-            errors.append(f'evidence content changed: {record["path"]}')
-    original = {r['original']: ROOT / r['path'] for r in catalog['artifacts']}
-    for record in catalog['extracted_partition_inputs']:
-        source = json.loads(original[record['derived_from']].read_text())['input']
-        extracted = json.loads((ROOT / record['path']).read_text())['input']
-        if source != extracted:
-            errors.append(f'partition input changed: {record["path"]}')
+            errors.append(f'frozen input changed: {record["path"]}')
     if errors:
         raise SystemExit('\n'.join(errors))
-    print(f'Documentation: {links} local links; {len(records)} evidence/input hashes; '
-          'extracted partition inputs match their frozen sources')
+    print(f'Documentation: {links} local links; {len(records)} frozen inputs')
 
 
 if __name__ == '__main__':

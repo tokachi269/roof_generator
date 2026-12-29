@@ -52,4 +52,4 @@ not failure fallback. The generic optimizer and historical planarity proofs rema
 
 ## Evaluation
 
-Historical comparisons and commands are in [the evaluation](../history/PLANE_EMBEDDING_EVALUATION.md).
+Historical comparisons and commands are in [the evaluation](../history/README.md).
