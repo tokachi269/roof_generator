@@ -80,7 +80,7 @@ def plants():
             k = size*r.uniform(.6, 1.3)
             u, v = [x/lu*k*.45 for x in u], [x/lv*k for x in v]
             parts.face(('leaf', color), *(tuple(c[i]+s*u[i]+t*v[i] for i in range(3)) for s, t in ((0, -1), (1, -.1), (0, 1), (-1, -.1))))
-    for kind in ('shrub', 'ball', 'loose', 'hedge', 'tree', 'weed'):
+    for kind in ('shrub', 'ball', 'loose', 'hedge', 'tree', 'slender', 'conifer', 'broad', 'flower', 'pot', 'flower pot', 'tall pot', 'weed'):
         r, parts = chance('plants', kind), Parts()
         if kind == 'shrub':
             for _ in range(7):
@@ -106,6 +106,45 @@ def plants():
                 c = q*math.cos(a), q*math.sin(a), z
                 parts.tube(('bark', '#6a5c4c'), [(.03, .05, z-.5), c], .013, 5)
                 leaves(parts, r, c, (.45, .45, .33), 620, .042, '#43562f')
+        elif kind == 'slender':
+            # Several thin stems from one root, light leaves only above.
+            for _ in range(4):
+                a, lean = r.uniform(0, 6.3), r.uniform(.2, .55)
+                stem = [(lean*t*t*math.cos(a), lean*t*t*math.sin(a), 3.1*t) for t in (0, .3, .6, .85, 1)]
+                parts.tube(('bark', '#8a8071'), stem, [.028, .024, .018, .012, .006], 7)
+                for t in (.42, .52, .62, .72, .82, .92, 1.):
+                    c = lean*t*t*math.cos(a)+r.uniform(-.22, .22), lean*t*t*math.sin(a)+r.uniform(-.22, .22), 3.1*t
+                    leaves(parts, r, c, (.3, .3, .2), 150, .042, '#6f8a45')
+        elif kind == 'conifer':
+            parts.tube(('bark', '#6a5c4c'), [(0, 0, 0), (0, 0, .5)], .05, 7)
+            for k in range(11):
+                z = .25+.21*k
+                wide = .46*(1-(k/11)**1.7)+.05
+                leaves(parts, r, (0, 0, z), (wide, wide, .22), 560, .03, '#4c6340')
+        elif kind == 'broad':
+            parts.tube(('bark', '#5f5346'), [(0, 0, 0), (.06, .03, 1.2), (.0, .1, 2.4), (.12, .04, 4.)], [.13, .11, .08, .03], 10)
+            for _ in range(26):
+                a, z = r.uniform(0, 6.3), r.uniform(1.9, 4.9)
+                q = 1.5*(1-abs(z-3.2)/2.6)
+                c = q*math.cos(a), q*math.sin(a), z
+                parts.tube(('bark', '#5f5346'), [(.03, .06, z-.9), c], [.035, .012], 5)
+                leaves(parts, r, c, (.62, .62, .42), 820, .055, '#3d5030')
+        elif kind == 'flower':
+            leaves(parts, r, (0, 0, .36), (.36, .36, .34), 2600, .026, '#4d5f33')
+            bloom = r.choice(('#b8506a', '#c97a8f', '#d9d2cc'))
+            leaves(parts, r, (0, 0, .4), (.38, .38, .35), 260, .035, bloom)
+        elif kind.endswith('pot'):
+            clay, size = {'pot': ('#7d4f38', .13), 'flower pot': ('#c9c5bb', .15), 'tall pot': ('#4a4a48', .16)}[kind]
+            rings = [(size*.72, 0.), (size, size*1.7), (size*1.08, size*1.72), (size*1.08, size*1.95), (size*.9, size*1.95), (size*.9, size*1.7)]
+            parts.tube(('ceramic', clay), [(0, 0, h+k*1e-4) for k, (_, h) in enumerate(rings)], [q for q, _ in rings], 18)
+            top = size*1.9
+            if kind == 'tall pot':
+                parts.tube(('bark', '#6a5c4c'), [(0, 0, top), (.03, .01, top+.5), (.0, .02, top+.9)], .012, 5)
+                leaves(parts, r, (0, 0, top+.75), (.26, .26, .38), 700, .045, '#52683a')
+            else:
+                leaves(parts, r, (0, 0, top+.14), (.19, .19, .2), 520, .034, '#5b7040')
+                if kind == 'flower pot':
+                    leaves(parts, r, (0, 0, top+.2), (.2, .2, .17), 90, .036, '#c4627a')
         else:
             for _ in range(26):
                 a, h = r.uniform(0, 6.3), r.uniform(.04, .17)
@@ -219,6 +258,9 @@ def build(town, data, wires, drops, folder):
     for house in town.houses:
         add(house.parts, house.place.key, scene.collection)
         props += house.props
+    for ground in town.grounds:
+        add(ground.parts, ground.place.key, scene.collection)
+        props += ground.props
     base = Parts()
     base.polygon(('soil', 'earth'), ((-600, -600), (800, -600), (800, 800), (-600, 800)), -.2)
     add(roads(data), 'roads', scene.collection)

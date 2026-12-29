@@ -14,11 +14,13 @@ from street import chance, house as builder
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
-from street.plan import NORTH, house_on, place_of
-from street.rooms import plan_rooms
+from street.plan import NORTH, ground_on, house_on, place_of
+from street.district import DISTRICTS, District, builders, read, storeys_of
+from street.rooms import plan_rooms, program_of
 from street.styles import style_of
 
 SUN = -NORTH[0], -NORTH[1]
+DISTRICT = District()
 
 
 def lot(key, points, roads):
@@ -38,8 +40,8 @@ PLACES = [
 class Rooms(unittest.TestCase):
     def test_rooms_fill_the_storey(self):
         outline = (0, 0), (8.19, 0), (8.19, 7.28), (0, 7.28)
-        for ground in (True, False):
-            rooms = plan_rooms(outline, ground, SUN, (0, -1), chance('test', ground))
+        for storey, count in ((0, 2), (1, 2), (0, 3), (1, 3), (2, 3)):
+            rooms = plan_rooms(outline, program_of(storey, count, 59.6), SUN, (0, -1), chance('test', storey))
             shapes = [Polygon(r.outline) for r in rooms]
             self.assertAlmostEqual(sum(s.area for s in shapes), Polygon(outline).area, places=6)
             for i, s in enumerate(shapes):
@@ -67,7 +69,7 @@ class Houses(unittest.TestCase):
             cls.houses = []
             for place in cls.places:
                 found.append([])
-                cls.houses.append(house_on(place, 1978, 2025))
+                cls.houses.append(house_on(place, DISTRICT))
         finally:
             builder.window, builder.door = original
 
@@ -87,13 +89,13 @@ class Houses(unittest.TestCase):
             self.assertTrue(Polygon(house.place.points).contains(Polygon(house.storeys[0])))
 
     def test_everything_is_repeatable(self):
-        again = house_on(self.places[0], 1978, 2025)
+        again = house_on(self.places[0], DISTRICT)
         self.assertEqual(again.parts.faces, self.houses[0].parts.faces)
 
     def test_a_small_edit_keeps_house_and_style(self):
         for place, house in zip(self.places[:3], self.houses):
             moved = [(x+.06*math.cos(i), y+.06*math.sin(i)) for i, (x, y) in enumerate(place.points)]
-            new = house_on(replace(place, points=moved), 1978, 2025, house.plan)
+            new = house_on(replace(place, points=moved), DISTRICT, house.plan)
             self.assertEqual((new.year, new.roof), (house.year, house.roof))
             self.assertEqual({k for k in new.parts.faces if k[0] in ('mortar', 'siding')},
                              {k for k in house.parts.faces if k[0] in ('mortar', 'siding')})
@@ -101,11 +103,73 @@ class Houses(unittest.TestCase):
             self.assertGreater(a.intersection(b).area/a.union(b).area, .85)
 
 
+def spread(faces, kinds):
+    return [p for key, (points, _) in faces.items() if key[0] in kinds for p in points]
+
+
+class Districts(unittest.TestCase):
+    """The causes set for an area decide what stands on a lot."""
+    @classmethod
+    def setUpClass(cls):
+        narrow = [(0, 0), (5.4, 0), (5.4, 12.2), (0, 12.2)]
+        cls.recent = replace(DISTRICTS['inner'], developed=2015, rebuilt=0., setback=(.5,))
+        cls.houses = [house_on(lot(f'narrow {i}', narrow, {0: 4.}), cls.recent) for i in range(4)]
+
+    def test_narrow_lots_near_the_centre_carry_three_storeys(self):
+        for house in self.houses:
+            self.assertEqual(len(house.storeys), 3)
+        size = 125.
+        self.assertEqual([storeys_of('a', 2015, size, DISTRICTS[k]) for k in ('suburb', 'estate', 'villas')], [2, 2, 2])
+        self.assertLess(storeys_of('a', 1975, 66., DISTRICTS['inner']), 3)
+
+    def test_a_garage_lies_below_the_house(self):
+        found = 0
+        for house in self.houses:
+            for kind, a, b, deep in house.uses:
+                if kind == 'parking':
+                    found += 1
+                    front = min(y for _, y in house.storeys[0])
+                    self.assertLess(front, deep-2.)
+                    self.assertGreater(deep, 4.4)
+                    self.assertGreater(b-a, 2.4)
+        self.assertGreater(found, 0)
+
+    def test_nothing_of_a_narrow_house_leaves_the_lot(self):
+        for house in self.houses:
+            for x, y, z in spread(house.parts.faces, ('mortar', 'siding', 'ribs', 'tiles', 'paint')):
+                self.assertGreater(y, -.03)
+                self.assertTrue(-.03 < x < 5.43, x)
+
+    def test_lots_without_a_house_get_a_ground(self):
+        place = lot('open', [(0, 0), (12, 0), (12, 14), (0, 14)], {0: 4.})
+        kinds = set()
+        for i in range(6):
+            ground = ground_on(replace(place, key=f'open {i}'), DISTRICT)
+            kinds.add(ground.kind)
+            self.assertTrue(ground.parts.faces)
+            self.assertEqual(bool(ground.uses), ground.kind == 'parking')
+        self.assertEqual(kinds, {'parking', 'empty'})
+
+    def test_settings_come_from_json(self):
+        self.assertEqual(read({'like': 'inner', 'green': .8}), replace(DISTRICTS['inner'], green=.8))
+        with self.assertRaises(ValueError):
+            read({'colour': 'red'})
+        with self.assertRaises(ValueError):
+            read({'green': 2})
+
+    def test_rows_share_the_year_and_the_builder(self):
+        names = builders('block', 40, DISTRICTS['estate'])
+        rows = [n for n in names if n]
+        self.assertGreater(len(rows), 25)
+        self.assertEqual(names[:20], builders('block', 60, DISTRICTS['estate'])[:20])
+        self.assertEqual(builders('block', 9, DISTRICTS['villas']), [None]*9)
+
+
 class Styles(unittest.TestCase):
     def test_every_period_has_a_style(self):
         for year in range(1970, 2026):
             for seed in range(4):
-                style = style_of(year, seed)
+                style = style_of(year, seed, price=seed/4+.1)
                 self.assertLessEqual(0, style.grime)
                 self.assertTrue(style.walls[1].startswith('#'))
 

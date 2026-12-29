@@ -53,6 +53,8 @@ class LotLimits:
     north_slant: float = 1.25
     # Room that walls below a slant plane leave for their eaves.
     eaves: float = .45
+    # Range of the ground floors that people want where the lot is large.
+    ground: tuple = (58., 85.)
 
 
 @dataclass(frozen=True)
@@ -138,7 +140,7 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
     rules = _Limits(lot, limits)
     ground_area = area(lot.points)
     wanted = ground_area*limits.coverage*rng.uniform(.82, 1.)
-    wanted = min(wanted, rng.uniform(58, 85))
+    wanted = min(wanted, rng.uniform(*limits.ground))
     directions = {}
     longest = max(range(len(lot.points)), key=lambda i: math.dist(rules.edges[i].start, rules.edges[i].end))
     for i in (*sorted(lot.roads), longest):

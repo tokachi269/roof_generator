@@ -13,6 +13,9 @@ from .parts import Wall
 
 GROUND = ('living', 40), ('entrance', 7), ('stairs', 5), ('bath', 5), ('wash', 5), ('toilet', 2.6)
 UPPER = ('bedroom', 22), ('bedroom', 17), ('bedroom', 13), ('stairs', 5), ('toilet', 2.6)
+# Narrow houses of three storeys live on the middle one.
+LOW = ('bedroom', 11), ('entrance', 6), ('stairs', 5), ('bath', 4.5), ('wash', 4), ('toilet', 2)
+MIDDLE = ('living', 34), ('stairs', 5), ('toilet', 2.2)
 PLANS = 1200
 
 
@@ -24,16 +27,19 @@ class Room:
     walls: list = field(default_factory=list)
 
 
-def plan_rooms(outline, ground, sun, road, rng, stairs=None):
+def program_of(storey, count, size):
+    """Rooms of a storey of the given floor area in a house of ``count`` storeys."""
+    if count == 3 and storey < 2:
+        return (LOW, MIDDLE)[storey]
+    if storey:
+        return UPPER if size >= 42 else UPPER[:1]+UPPER[2:]
+    return (*GROUND, ('tatami', 11)) if size > 52 else GROUND
+
+
+def plan_rooms(outline, program, sun, road, rng, stairs=None):
     """``sun`` and ``road`` are the directions from the house to both."""
     walls = [Wall(a, b) for a, b in zip(outline, outline[1:]+outline[:1])]
     axis = max(walls, key=lambda w: w.length).u
-    size = area(outline)
-    program = list(GROUND if ground else UPPER)
-    if ground and size > 52:
-        program.append(('tatami', 11))
-    if not ground and size < 42:
-        program.pop(1)
     best = None
     for _ in range(PLANS):
         rooms = [Room(k, p, _outer(p, walls)) for k, p in _cut(outline, program, axis, rng)]

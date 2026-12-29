@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A lot and everything on it, without Blender."""
 from dataclasses import dataclass
+from functools import partial
 import math
 
 from blender_generate_buildings import building_roofs, plan_house
 
 from . import chance
-from .blocks import length
+from .blocks import area, length
+from .district import storeys_of, year_of
 from .drops import attachments
-from .house import Site, build_house
+from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
-from .roadside import _reach, garden
-from .styles import style_of, year_of
+from .roadside import _reach, garden, has_parking, open_ground
+from .styles import style_of
 
-TOPS = 3.3, 6.15
+TOPS = 3.3, 6.15, 9.
 NORTH = .17, .985
 
 
@@ -27,6 +29,7 @@ class Place:
     front: int
     fenced: list
     street: int           # road of the front edge
+    size: float           # square metres
 
 
 @dataclass
@@ -43,28 +46,49 @@ class House:
     meter: tuple          # end of the pipe from the electricity meter, or None
 
 
+@dataclass
+class Ground:
+    """A lot without a house."""
+    place: Place
+    kind: str             # 'parking' or 'empty'
+    parts: Parts
+    props: list
+    uses: list
+
+
 def place_of(lot):
     """The lot of a division as a house sees it."""
     ring = lot.ring
     roads = {i: s.road for i, s in enumerate(ring) if s.road}
     # Of two roads the wider frontage usually gets the door and the car.
-    front = max((i for i in roads if ring[i].name[0] != 'corner'), key=lambda i: length(ring, i))
+    front = max(roads, key=lambda i: (ring[i].name[0] != 'corner', length(ring, i)))
     fenced = [i for i, s in enumerate(ring) if s.name[0] == 'cut' and s.s[0] < s.s[1]]
-    return Place(lot.key, [s.a for s in ring], roads, front, fenced, ring[front].name[1])
+    return Place(lot.key, [s.a for s in ring], roads, front, fenced, ring[front].name[1], area(ring))
 
 
-def house_on(place, developed, now, plan=None):
-    """The finished house of a lot; ``plan`` keeps it when the lot was edited."""
+def ground_on(place, district):
+    """The lot left open."""
+    kind = 'parking' if place.size > 60 and chance(place.key, 'open lot').random() < .6 else 'empty'
+    parts, props = Parts(), []
+    return Ground(place, kind, parts, props, open_ground(parts, props, place, kind, district))
+
+
+def house_on(place, district, plan=None, builder=None):
+    """The finished house of a lot; ``plan`` keeps it when the lot was edited. ``builder``
+    names who built a row of houses, which then share their year and style."""
     key, ring = place.key, tuple(place.points)
-    year = year_of(key, developed, now)
-    style, r = style_of(year, key), chance(key, 'roof')
+    year = year_of(builder or key, district)
+    style, r = style_of(year, builder or key, key, district.price, district.upkeep), chance(key, 'roof')
+    count = len(plan['storeys']) if plan else storeys_of(key, year, place.size, district)
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
     building = {
         'name': key, 'seed': r.randrange(1 << 30), 'roofs': _roofs(style, front, r),
         'lot': {'points': place.points, 'roads': place.roads, 'north': NORTH}, **({'plan': plan} if plan else {}),
-        # Low-rise residential zone: half the lot built over, floors as large as the lot.
-        'limits': {'coverage': .5, 'floor_area': 1., 'road_gap': chance(key, 'front').choice((1., 1.2, 1.6, 2.5))}}
+        'elevations': TOPS[:count],
+        'limits': {'coverage': district.coverage, 'floor_area': district.floor_area, 'gap': district.gap, 'ground': district.ground,
+                   'road_slant': district.road_slant, 'north_height': district.north_height,
+                   'road_gap': chance(key, 'front').choice(district.setback)}}
     building = plan_house(building)
     results = building_roofs(building)
     storeys = tuple(tuple(map(tuple, s['outline'])) for s in building['storeys'])
@@ -72,8 +96,14 @@ def house_on(place, developed, now, plan=None):
     def clear(p, d):
         beyond = [w+2 for i, w in place.roads.items() if d[0]*walls[i].n[0]+d[1]*walls[i].n[1] > .7]
         return _reach(ring, p, d)+max(beyond, default=.8)
+    site = Site(clear, partial(_reach, ring), (-NORTH[0], -NORTH[1]), front.n)
+    garage = None
+    if year >= 1988 and len(storeys) > 1 and not has_parking(front, storeys[0]):
+        r = chance(key, 'garage')
+        garage = garage_in(storeys[0], site, r) if r.random() < .75 else None
+    ground = garage.ground if garage else storeys[0]
     specs = [q.spec for _, q in results]
-    parts, entrance, meter = build_house(storeys, TOPS, style, Site(clear, (-NORTH[0], -NORTH[1]), front.n), key, specs)
+    parts, entrance, meter = build_house(storeys, TOPS, style, site, key, specs, garage)
     paint = {'covering': style.roof, 'trim': ('paint', style.trim), 'ridge': ('metal', style.roof[1]),
              'gable': (*style.walls, round(style.grime, 2))}
     for spec in specs:
@@ -81,7 +111,7 @@ def house_on(place, developed, now, plan=None):
         for f, group in zip(spec.faces, spec.face_groups):
             parts.face(paint[spec.group_names[group]], *(points[i] for i in f))
     props = []
-    uses = garden(parts, props, place, storeys[0], entrance, style)
+    uses = garden(parts, props, place, ground, entrance, style, year, district)
     return House(place, year, results[-1][0].roof_type, storeys, building['plan'], parts, props, uses,
                  attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
 
@@ -91,6 +121,8 @@ def _roofs(style, front, r):
     base = math.atan2(front.u[1], front.u[0])
     eaves, pitch = r.uniform(*style.overhang), r.choice(style.pitch)
     kinds = tuple(dict.fromkeys((r.choice(style.roofs), *style.roofs, 'hip', 'gable')))
+    if style.roofs == ('flat',):
+        return [{'roof_type': 'flat', 'finish': {'eave_overhang': 0., 'verge_overhang': 0., 'thickness': .16}}]
     result = []
     # Below a slant plane builders lower the roof and shorten the eaves.
     for slope, longest, lower, low in ((pitch, 1., 'shed', .3), (pitch, 1., 'hip', .3), (pitch, .35, 'hip', .2), (.35, .3, 'shed', .15),

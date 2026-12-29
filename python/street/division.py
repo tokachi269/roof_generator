@@ -83,7 +83,8 @@ def _tree(ring, size, wanted, r, count):
                 cost = sum(_cost(part, size, wanted) for part in parts)+r.uniform(0, .25)
                 if best is None or cost < best[0]:
                     best = cost, i, t, j, v, parts
-    if best is None:
+    # A deep block may only hold lots that are larger than wanted, or strips.
+    if best is None or best[0] > _cost(ring, size, wanted, 1):
         return ring, None
     _, i, t, j, v, parts = best
     count[0] += 1
@@ -156,10 +157,10 @@ def _fronts(ring):
     return result
 
 
-def _cost(ring, size, wanted):
+def _cost(ring, size, wanted, n=None):
     """Zero for ideal lots; grows with every lot that the part can only hold badly."""
     whole = area(ring)
-    n = max(1, round(whole/size))
+    n = n or max(1, round(whole/size))
     fronts = _fronts(ring)
     front = sum(fronts.values())/n if n > 1 else max(fronts.values(), default=0.)
     cost = n*(30 if front < wanted.access else 0)+n*2.5*max(0., 1-front/wanted.front)**1.5
@@ -172,7 +173,8 @@ def _cost(ring, size, wanted):
     wide, deep = sorted((max(x)-min(x), max(y)-min(y)))
     cost += 4*(1-whole/(wide*deep))
     if n == 1:
-        cost += 3*(whole/size-1)**2+3*max(0., deep/wide-2)
+        # Somewhat longer than the wanted lot is still a good shape.
+        cost += 3*(whole/size-1)**2+3*max(0., deep/wide-1.3*wanted.lot/wanted.front**2)
         cost += .5*sum(.02 < length(ring, i) < 1.2 and not ring[i].road for i in range(len(ring)))
     else:
         cost += 2*n*max(0., 1-wide/6.5)

@@ -137,14 +137,20 @@ def _siding(g, _, color, pattern, grime):
         dark = g.math('MULTIPLY', g.ramp(wave, .22, .0), .4)
         depth = .004
     else:
-        width, row, gap = {'tile': (.2275, .0455, .004), 'brick': (.21, .065, .007), 'stone': (.26, .035, .003)}[pattern]
-        low, high = {'tile': (.88, 1.08), 'brick': (.74, 1.15), 'stone': (.5, 1.5)}[pattern]
-        tone, fac = g.bricks(uv, width, row, gap, *_tones(color, low, high), linear(color, .8))
+        width, row, gap = {'tile': (.2275, .0455, .004), 'brick': (.21, .065, .007), 'stone': (.26, .035, .003), 'wood': (1.82, .1517, .004),
+                           'plain': (3.03, .455, .003), 'panel': (.606, 3.03, .012)}[pattern]
+        low, high = {'tile': (.88, 1.08), 'brick': (.74, 1.15), 'stone': (.5, 1.5), 'wood': (.78, 1.18), 'plain': (.98, 1.02), 'panel': (.97, 1.03)}[pattern]
+        tone, fac = g.bricks(uv, width, row, gap, *_tones(color, low, high), linear(color, .8), 0. if pattern in ('plain', 'panel') else .5)
+        if pattern == 'wood':
+            grain = g.noise(g.combine(g.math('MULTIPLY', u, 2.5), g.math('MULTIPLY', v, 60.)), 1., 5., .6)
+            tone = g.mix(.6, tone, g.mix(grain, *_tones(color, .6, 1.35)))
         panel = g.mix(.85, panel, tone)
         # Blocks of a stone pattern stand out differently.
         rise = g.node('RGBToBW', {0: tone}).outputs[0] if pattern == 'stone' else .5
-        height = g.math('ADD', g.math('SUBTRACT', 1., fac), g.math('ADD', g.math('MULTIPLY', rise, 1.5 if pattern == 'stone' else 0.), g.math('MULTIPLY', g.noise(p, 90., 3.), .25)))
-        dark, depth = g.math('MULTIPLY', fac, .35), .006 if pattern == 'stone' else .0035
+        height = g.math('ADD', g.math('SUBTRACT', 1., fac), g.math('ADD', g.math('MULTIPLY', rise, 1.5 if pattern == 'stone' else 0.), g.math('MULTIPLY', g.noise(p, 28. if pattern == 'panel' else 90., 3.), 2.2 if pattern == 'panel' else .25)))
+        dark, depth = g.math('MULTIPLY', fac, .35), .006 if pattern in ('stone', 'panel') else .0035
+    if pattern == 'panel':
+        joint = 0.
     shade = g.math('MAXIMUM', dark, g.math('MULTIPLY', joint, .55))
     base = g.mix(shade, panel, linear(color, .4))
     # Vertical sealing between boards.
@@ -152,6 +158,32 @@ def _siding(g, _, color, pattern, grime):
     base = g.mix(seal, base, linear(color, .8))
     height = g.math('SUBTRACT', height, g.math('MULTIPLY', g.math('MAXIMUM', joint, seal), 2.))
     return g.finish(weathered(g, base, grime), .62, g.bump(height, depth, .9))
+
+
+def _ribs(g, _, color, grime):
+    """Upright ribs of sheet metal."""
+    u, v, p = g.surface()
+    wave = g.math('FRACT', g.math('DIVIDE', u, .06))
+    base = g.mix(g.noise(p, 1.2, 4.), *_tones(color, .9, 1.08))
+    base = g.mix(g.math('MULTIPLY', g.ramp(wave, .3, .1), .45), base, linear(color, .45))
+    rust = g.math('MULTIPLY', g.ramp(g.noise(p, 2.2, 6., .7), .62, .78), g.math('MINIMUM', g.math('MULTIPLY', grime, .7), 1.))
+    base = g.mix(rust, base, linear('#5f3b26'))
+    return g.finish(weathered(g, base, grime), .5, g.bump(g.ramp(wave, .1, .35), .009, .9), Metallic=.15)
+
+
+def _seam(g, _, color):
+    """Metal roof with standing seams along the slope."""
+    u, v, p = g.surface()
+    wave = g.math('ABSOLUTE', g.math('SUBTRACT', g.math('FRACT', g.math('DIVIDE', u, .333)), .5))
+    line = g.ramp(wave, .47, .49)
+    base = g.mix(g.noise(p, .7, 4.), *_tones(color, .9, 1.1))
+    return g.finish(g.mix(line, base, linear(color, .6)), .42, g.bump(line, .025, 1.), Metallic=.3)
+
+
+def _deck(g, _, color):
+    """Sealed sheet of a flat roof."""
+    u, v, p = g.surface()
+    return g.finish(g.mix(g.noise(p, .8, 6., .7), *_tones(color, .7, 1.1)), .85)
 
 
 def _slate(g, _, color):
@@ -271,6 +303,13 @@ def _plain(g, kind, color='#808080', *_):
     rough = {'plastic': .45, 'paint': .6, 'rubber': .5, 'ceramic': .2, 'stone': .3, 'cloth': .95, 'room': 1.}.get(kind, .6)
     _u, _v, p = g.surface()
     return g.finish(g.mix(g.noise(p, 2., 4.), *_tones(color, .9, 1.05)), rough)
+
+
+def _panel(g, _, color):
+    """Solar cells behind glass."""
+    u, v, p = g.surface()
+    tone, fac = g.bricks(g.combine(u, v), .16, .16, .003, *_tones(color, .9, 1.15), linear('#565b63'), 0.)
+    return g.finish(tone, .12, Coat_Weight=1., Coat_Roughness=.03)
 
 
 def _door(g, _, color):

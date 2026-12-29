@@ -16,6 +16,7 @@ import sys
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1]/'addon')]
 
+from street.district import DISTRICTS, read
 from street.poles import routes
 from street.town import build
 
@@ -28,14 +29,15 @@ def main():
     parser.add_argument('--openings', type=Path, help='driveways, to be lowered in the roads')
     parser.add_argument('--poles', type=Path, help='where the poles stand')
     parser.add_argument('--seed', type=int, default=1)
-    parser.add_argument('--developed', type=int, default=1978)
-    parser.add_argument('--now', type=int, default=2025)
+    parser.add_argument('--district', default='suburb',
+                        help=f"kind of area: {', '.join(DISTRICTS)}, or a JSON file like {{\"like\": \"suburb\", \"green\": 0.8}}")
     parser.add_argument('--jobs', type=int, default=6)
     args = parser.parse_args()
     roads = json.loads(args.roads.read_text(encoding='utf-8'))
     plan = json.loads(args.plan.read_text(encoding='utf-8')) if args.plan and args.plan.exists() else None
+    district = DISTRICTS.get(args.district) or read(json.loads(Path(args.district).read_text(encoding='utf-8')))
     with ProcessPoolExecutor(args.jobs) as pool:
-        town = build(roads, args.seed, args.developed, args.now, plan, pool.map)
+        town = build(roads, args.seed, district, plan, pool.map)
     args.town.write_bytes(pickle.dumps(town))
     if args.plan:
         args.plan.write_text(json.dumps(town.plan), encoding='utf-8')
@@ -47,7 +49,7 @@ def main():
         args.poles.write_text(json.dumps({'version': 1, 'routes': lines}), encoding='utf-8')
         served = {i for line in lines for i in line['roads']}
         print('roads without poles:', [s['id'] for s in roads['segments'] if s['id'] not in served])
-    print(f'{len(town.houses)} houses on {len(town.plan)} blocks')
+    print(f'{len(town.houses)} houses and {len(town.grounds)} open lots on {len(town.plan)} blocks')
     for why in town.refused:
         print('left out:', why)
 

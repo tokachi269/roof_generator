@@ -21,7 +21,7 @@ decision or another lot never changes the ones that exist.
 
 ## Generator
 
-`python/street` holds one module per cause: `blocks.py` and `division.py` (lots), `plan.py`
+`python/street` holds one module per cause: `district.py` (kind of area), `blocks.py` and `division.py` (lots), `plan.py`
 (house, roof), `styles.py` (period), `rooms.py`, `house.py` and `windows.py`, `roadside.py`,
 `car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
 `python/blender_street.py` turn the result into procedural materials and renders. The commands
@@ -31,8 +31,31 @@ The camera takes position, heading, pitch and field of view, so that a street vi
 similar road can be put beside the picture. The tests `test_street.py`, `test_town.py` and
 `test_service.py` cover rooms and houses, blocks and lots, poles and service drops.
 
-Not there yet: roads that slope, houses with more than two storeys, apartment
-buildings, signs, close-up cars, export with baked textures for a game engine.
+Not there yet: roads that slope, apartment buildings, signs, close-up cars, export with baked textures for a game engine.
+
+## Kinds of areas
+
+`district.py` holds what is set for an area: years, share rebuilt, rows by one builder, lots
+without a house, lot size, what may be built on a lot, price, greenery, upkeep, open fronts.
+The rest follows house by house: storeys from lot size and rules, a garage below the house
+where no place is left beside it, no fence where the front is narrower than a metre, plants
+from greenery, age and room.
+
+| Name | Meaning | Seen in street views of |
+| --- | --- | --- |
+| `suburb` | Built up around 1980, most houses replaced since | Nishitokyo, Nagareyama (older part) |
+| `estate` | Ready-built rows since 2014: boxes with hardly any eaves, two tones, open fronts with a slender tree, posts and a letter box | Nagareyama (newer part) |
+| `inner` | Old streets near the centre: three storeys, garage below the house, no front garden, flower pots, ribbed metal walls | Sumida |
+| `villas` | Large lots: old trees, hedges, tall walls, houses of concrete panels | Ota |
+
+A JSON file changes single values: `{"like": "suburb", "green": 0.8}`.
+
+| Rule | Basis |
+| --- | --- |
+| Slant from the north, 5 m and 1.25, only in low-rise residential zones | specified, Building Standards Act, article 56 |
+| Houses near the centre may exceed the slant of the road by the rule of the open sky; its test is not modelled, `inner` has a steeper slant instead | specified, same article; the value 2.5 is assumed |
+| Wooden houses of three storeys in cities since the amendment of 1987 | specified, same act; shares assumed |
+| All shares and sizes in `DISTRICTS` | assumed from the pictures |
 
 ## Colours
 

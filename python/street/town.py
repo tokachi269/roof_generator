@@ -3,38 +3,45 @@
 from dataclasses import dataclass
 from functools import partial
 
+from . import chance
 from .blocks import read_blocks
-from .division import divide
-from .plan import house_on, openings, place_of
+from .district import builders
+from .division import Wanted, divide
+from .plan import Ground, ground_on, house_on, openings, place_of
 
 
 @dataclass
 class Town:
     houses: list
+    grounds: list       # lots without a house
     openings: list      # road, side and the stretch along it
     plan: dict          # per block: the division and the houses
     refused: list
 
 
-def build(roads, seed, developed, now, plan=None, each=map):
+def build(roads, seed, district, plan=None, each=map):
     """``each`` maps over blocks and lots and may run them side by side."""
     blocks, refused = read_blocks(roads)
     plan = plan or {}
     keys = [_key(ring, seed, plan) for ring in blocks]
-    divisions = list(each(_divide, blocks, keys, [plan.get(k, {}).get('division') for k in keys]))
+    divisions = list(each(partial(_divide, district), blocks, keys, [plan.get(k, {}).get('division') for k in keys]))
     work = [(key, lot, plan.get(key, {}).get('houses', {}).get(lot.key) if kept else None)
             for key, (lots, _, kept) in zip(keys, divisions) for lot in lots]
-    results = list(each(partial(_house, developed, now), [lot for _, lot, _ in work], [p for _, _, p in work]))
+    rows = [name for key, (lots, _, _) in zip(keys, divisions) for name in builders(key, len(lots), district)]
+    # Lots without a house: on purpose, or because none fits.
+    results = list(each(partial(_house, district), [lot for _, lot, _ in work], [p for _, _, p in work], rows))
     new = {key: {'division': division, 'houses': {}} for key, (_, division, _) in zip(keys, divisions)}
-    houses, stretches = [], []
+    houses, grounds, stretches = [], [], []
     for (key, lot, _), (house, why) in zip(work, results):
         if why:
-            refused.append(f'lot {lot.key}: {why}')
-            continue
-        houses.append(house)
-        new[key]['houses'][lot.key] = house.plan
+            refused.append(f'lot {lot.key} stays open: {why}')
+        if isinstance(house, Ground):
+            grounds.append(house)
+        else:
+            houses.append(house)
+            new[key]['houses'][lot.key] = house.plan
         stretches += [(name[1], name[2], a, b) for name, a, b in openings(house, lot) if name[0] == 'road']
-    return Town(houses, _joined(stretches), new, refused)
+    return Town(houses, grounds, _joined(stretches), new, refused)
 
 
 def _joined(stretches, ramps=1.3):
@@ -55,13 +62,16 @@ def _key(ring, seed, plan):
     return next((k for k in keys if k in plan), keys[0])
 
 
-def _divide(ring, key, plan):
-    lots, new = divide(ring, key, plan=plan)
+def _divide(district, ring, key, plan):
+    lots, new = divide(ring, key, Wanted(district.lot, district.front), plan)
     return lots, new, plan is not None and new is plan
 
 
-def _house(developed, now, lot, plan):
+def _house(district, lot, plan, builder):
+    place = place_of(lot)
+    if chance(lot.key, 'vacant').random() < district.vacant:
+        return ground_on(place, district), ''
     try:
-        return house_on(place_of(lot), developed, now, plan), ''
+        return house_on(place, district, plan, builder), ''
     except ValueError as error:
-        return None, str(error)
+        return ground_on(place, district), str(error)

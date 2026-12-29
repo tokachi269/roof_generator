@@ -16,13 +16,14 @@
 | 家、庭、門、駐車場 | 家 | 敷地、道路の幅、築年 | 済 |
 | 乗入れの位置と幅 | 家 | 駐車場と通路 | 済 |
 | 敷地の境の塀 | 家 | 敷地割りの線 | 済 |
-| 道路ぎわの塀 | 家がある所は家、ない所はwire `roadside` | 門と駐車場の位置 | 未決 |
-| 電柱の位置 | 今は敷地 | 縁の線、乗入れ | 済。置き場所は未決 |
+| 道路ぎわの塀 | 家がある所は家、ない所はwire `roadside` | 門と駐車場の位置 | 家の分は済 |
+| 舗装の補修跡、マンホール、路面の標示 | wire `road` | 道路 | 決定 |
+| 電柱の位置 | wire。できるまでは`street/poles.py` | 縁の線、乗入れ | wireへ移すと決定 |
 | 本線、柱の上の機材 | wire `wire` | 電柱の位置 | 済 |
 | 引込線の取付点と受けられる向き | 家 | 2階の壁、軒の高さ | 済 |
 | 引込線がどの柱から出るか | 家と電線の外側 | 取付点、本線、面する道路 | 済 |
-| 引込線の形、金具 | 今は家と電線の外側 | 両端の点 | 済。持ち主は未決 |
-| 坂の敷地の高さ、敷地が作る擁壁 | 敷地 | 縁の線の高さ、地面 | 未決 |
+| 引込線の形、金具 | wire。できるまでは`street/drops.py` | 両端の点 | wireへ移すと決定 |
+| 坂の敷地の高さ、敷地が作る擁壁 | 敷地 | 縁の線の高さ、地面 | 後回しと決定 |
 
 家は電線を知らず、電線は家を知らない。引込線をwireへ渡すときは、家の取付点を`external anchor`、つまり位置だけの点にする。
 
@@ -91,13 +92,15 @@ wireは変更しない。`tools/wire_roads`がwireのソースとWASMを読む�
 | 順 | 命令 | 書くもの |
 |---|---|---|
 | 1 | `export_roads roads.txt roads.json` | 縁の線と道路の形。`roads.txt`はwireの保存ファイル |
-| 2 | `build_town.py roads.json town.pickle --plan plan.json --openings driveways.txt --poles poles.json` | 家、乗入れ、柱の位置 |
+| 2 | `build_town.py roads.json town.pickle --district suburb --plan plan.json --openings driveways.txt --poles poles.json` | 家、乗入れ、柱の位置 |
 | 3 | `export_roads roads.txt roads.json driveways.txt` | 乗入れで縁石を下げた道路 |
 | 4 | `export_wires.mts wire_web_core.wasm poles.json wires.json` | 電線と柱の上 |
 | 5 | `connect_town.py town.pickle poles.json wires.json drops.json` | 引込線 |
 | 6 | `blender_street.py --town town.pickle --roads roads.json --wires wires.json --drops drops.json` | 画像、`.blend` |
 
 `plan.json`、`poles.json`、`drops.json`は次の回に前回の計画として読まれる。
+
+`--district`は街の型で、`suburb`、`estate`、`inner`、`villas`か、値を変えるJSONファイルを指定する。型の中身は[街の要素](../research/TOWN_PARAMETERS.md)にある。同じ`plan.json`を違う型で使うと、区画と家の形は前の型のまま残る。型を変えるときは新しい`plan.json`から始める。
 
 ## BlenderとWeb
 
@@ -110,12 +113,18 @@ wireは変更しない。`tools/wire_roads`がwireのソースとWASMを読む�
 
 移すのは、見た目の決まりが落ち着いてからにする。先に移すと、調整のたびに2つの言語を直すことになる。
 
+## wireが受け持つ作業
+
+wireで対応すべきものはwireで行う。こちらは代わりのものを作り込まない。
+
+1. 電柱を街全体へ自動で立てる処理。乗入れを避けるため、家の後に立てる。`street/poles.py`の決まりを参考にできる。
+2. 引込線の形と金具。取付点と相手の柱はこちらが渡す。
+3. 舗装の補修跡、マンホール、路面の標示。
+4. 区間を分割したときの、前後のIDの対応の書き出し。
+
 ## 未決の項目
 
 両方の作業に影響するので、片方だけで決めない。
 
-1. 道路ぎわの塀の持ち主。門と駐車場の位置は家しか知らないので、家がある所は家が持つのがよい。
-2. 電柱を街全体へ自動で立てる処理の置き場所。今は`street/poles.py`にある。乗入れを避けるため、家の後に立てる必要がある。家を使わずに決まるので、wireへ移すのがよい。
-3. 引込線の形と金具の持ち主。両端が決まれば本線と同じたるみの計算を使えるので、wireが持つのがよい。柱の側の金具はまだ付いていない。
-4. 街の型(古い住宅地、新しい住宅地など)の置き場所。道路の割合と、築年、敷地の広さ、塀の種類が同じ型から決まる必要がある。
-5. Webへ渡す家の形式。
+1. 街の型(古い住宅地、新しい住宅地など)の受け渡し。家側の値は`street/district.py`が持つ。道路の割合や幅も同じ型から決まる必要がある。
+2. Webへ渡す家の形式。

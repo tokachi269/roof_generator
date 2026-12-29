@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Front garden, fences and parking."""
+"""Gardens, fences, parking and lots without a house."""
 import math
 
 from . import chance
@@ -63,26 +63,60 @@ def front_uses(front, house, entrance):
     return result
 
 
-def garden(parts, props, place, house, entrance, style):
+def has_parking(front, house):
+    """Whether the house leaves room for a car at the road."""
+    inward, step = (-front.n[0], -front.n[1]), .25
+    free = [_reach(house, front.point((k+.5)*step, 0, 0)[:2], inward) > 4.6 for k in range(int(front.length/step))]
+    return any(all(free[i:i+10]) for i in range(len(free)-9))
+
+
+def garden(parts, props, place, house, entrance, style, year, district):
     """Ground, fences and plants of one lot."""
     ring, r = place.points, chance(place.key, 'garden')
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
-    grime = round(style.grime, 2)
-    parts.polygon(('soil', 'gravel' if style.grime < .5 else 'earth'), ring, GROUND)
+    # Old gardens have grown, new ones hold a few young plants.
+    lush = district.green+(.3 if year < 1988 else .1 if year < 2001 else -.1)+r.uniform(-.3, .3)
+    parts.polygon(('soil', 'gravel' if year >= 1988 and lush < .8 else 'earth'), ring, GROUND)
     uses = front_uses(front, house, entrance)
+
+    def spare(w):
+        """Room between the road and the house."""
+        return min(_reach(house, w.point(w.length*k/8, 0, 0)[:2], (-w.n[0], -w.n[1])) for k in range(1, 8))
+    tight = {i for i in place.roads if spare(walls[i]) < 1.}
+    opened = year >= 2001 and r.random() < district.open
+    hedge = year < 2001 and lush > .65 and r.random() < .45
     for kind, a, b, deep in uses:
         if kind == 'parking':
             _parking(parts, props, front, a, b, deep, style, r)
         elif kind == 'path':
-            parts.box(('tiles', '#9c9485') if style.grime < .35 else ('concrete', '#9d9b93', grime), front, (a+.05, b-.05), (-min(deep, 6.)+1., -.02), (0, GROUND+.03))
-            _gate(parts, front, a, b, style, r)
+            if deep > 1.2:
+                parts.box(('tiles', '#9c9485') if style.grime < .35 else ('concrete', '#9d9b93', round(style.grime, 2)), front, (a+.05, b-.05),
+                          (-min(deep, 6.)+1., -.02), (0, GROUND+.03))
+            if place.front not in tight:
+                _gate(parts, front, a, b, style, r, opened)
+        elif place.front in tight:
+            _strip(parts, props, front, a, b, lush, r)
         else:
-            _fence(parts, front, a, b, style, r, -.075)
-            _planting(props, front, a, b, deep, style, r)
+            if opened:
+                _open_front(parts, props, front, a, b, deep, r)
+            elif hedge:
+                _blocks(parts, front, a, b, -.075, 1, style)
+                _hedge(props, front, a, b, r)
+            else:
+                _fence(parts, front, a, b, style, r, -.075)
+            _planting(props, front, a, b, deep, lush, r)
     for i in place.roads:
-        if i != place.front:
+        if i == place.front:
+            continue
+        if i in tight:
+            _strip(parts, props, walls[i], 0, walls[i].length, lush, r)
+        elif hedge:
+            _blocks(parts, walls[i], 0, walls[i].length, -.075, 1, style)
+            _hedge(props, walls[i], 0, walls[i].length, r)
+        else:
             _fence(parts, walls[i], 0, walls[i].length, style, r, -.075)
+            _planting(props, walls[i], .5, walls[i].length-.5, min(spare(walls[i]), 3.), lush-.2, r)
     for i in place.fenced:
         w = walls[i]
         if style.fence == 'high':
@@ -94,15 +128,162 @@ def garden(parts, props, place, house, entrance, style):
         # Along the wall beside the porch, if there is room.
         w, u = entrance
         spots = [s for s in (u-1.35-1.45, u+1.35+.35) if .3 < s < w.length-1.5]
-        if spots:
+        if spots and _reach(ring, w.point(u, 0, 0)[:2], w.n) > .75:
             x, y, z = w.point(r.choice(spots), .32, GROUND)
             bicycle(parts, x, y, z, math.atan2(w.u[1], w.u[0])+r.uniform(-.06, .06), r)
+    if r.random() < .4:
+        _shed(parts, ring, walls, house, place, entrance, r)
     for k in range(int(front.length*(2+6*style.grime))):
         props.append(('weed', *front.point(r.uniform(0, front.length), r.uniform(-.02, .05), GROUND*.9), r.uniform(.5, 1.3), r.uniform(0, 6.3)))
     for w in walls:
         for k in range(int(w.length*7*style.grime)):
             props.append(('weed', *w.point(r.uniform(0, w.length), -r.uniform(.12, 1.1), GROUND), r.uniform(.6, 1.7), r.uniform(0, 6.3)))
     return uses
+
+
+def _strip(parts, props, w, a, b, lush, r):
+    """No room for a fence: a strip of concrete with flower pots."""
+    parts.box(('concrete', '#9d9b93', .4), w, (a, b), (-.28, 0.), (0, GROUND+.01))
+    u = a+r.uniform(.2, 1.)
+    while u < b-.2:
+        if r.random() < lush:
+            props.append((r.choice(('pot', 'pot', 'flower pot', 'tall pot')), *w.point(u, -.16, GROUND+.01), r.uniform(.7, 1.15), r.uniform(0, 6.3)))
+        u += r.choice((.3, .36, .42, .9, 1.6))
+
+
+def _hedge(props, w, a, b, r):
+    for k in range(int((b-a)/.36)):
+        props.append(('hedge', *w.point(a+.2+.36*k, -.42, GROUND), r.uniform(1., 1.15), math.atan2(w.u[1], w.u[0])+r.choice((0, math.pi))))
+
+
+def _open_front(parts, props, w, a, b, deep, r):
+    """New houses often leave the front open: a kerb of stones, a slender tree, a few posts."""
+    parts.box(('concrete', '#a7a39a', .2), w, (a, b), (-.14, -.02), (0, GROUND+.05))
+    if b-a > 1.4 and r.random() < .35:
+        wood, u = ('door', r.choice(('#5a3a28', '#6e4a30', '#4a3a30'))), a+.25
+        for k in range(r.randint(4, 7)):
+            if u > b-.25:
+                break
+            parts.box(wood, w, (u, u+.09), (-.42, -.33), (0, 1.25+.25*(k % 3)))
+            u += .2
+    if b-a > .8 and deep > 1.2:
+        props.append(('slender', *w.point(r.uniform(a+.4, b-.4), -min(.9, deep/2), GROUND), r.uniform(.7, 1.05), r.uniform(0, 6.3)))
+
+
+def _shed(parts, ring, walls, house, place, entrance, r):
+    """A steel box for tools against a boundary, where neither house nor car is near."""
+    wide, deep, high = r.choice(((1.3, .75, 1.6), (1.7, .9, 1.9), (.95, .6, 1.3)))
+    door = entrance[0].point(entrance[1], 0, 0)[:2]
+    for i in r.sample(range(len(walls)), len(walls)):
+        w = walls[i]
+        if i in place.roads or w.length < wide+1.:
+            continue
+        for u in r.sample([.4+k*.45 for k in range(int((w.length-wide-.8)/.45)+1)], int((w.length-wide-.8)/.45)+1):
+            spots = [w.point(x, -y, 0)[:2] for x in (u, u+wide/2, u+wide) for y in (.22, .22+deep/2, .22+deep)]
+            back = w.n[0]*-1, w.n[1]*-1
+            near_road = any(_reach(ring, p, walls[k].n) < 5.6 and k == place.front for p in spots for k in place.roads)
+            if near_road or math.dist(spots[4], door) < 2.6 or not all(_within(ring, p) and not _within(house, p) for p in spots) \
+                    or any(_reach(house, p, back) < .5 for p in spots[2::3]):
+                continue
+            color = 'metal', r.choice(('#b9b3a2', '#8a8576', '#6f665a', '#9aa39c'))
+            parts.box(color, w, (u, u+wide), (-.22-deep, -.22), (GROUND+.1, GROUND+high))
+            parts.box(('metal', '#5b5650'), w, (u-.03, u+wide+.03), (-.27-deep, -.19), (GROUND+high, GROUND+high+.05))
+            for x in (u+.03, u+wide/2):
+                parts.box(color, w, (x, x+wide/2-.05), (-.24-deep, -.22-deep), (GROUND+.16, GROUND+high-.06))
+            for x in (u+.1, u+wide-.3):
+                parts.box(('concrete', '#8d8b85', .5), w, (x, x+.2), (-.2-deep, -.25), (GROUND-.02, GROUND+.1))
+            return
+
+
+def _within(ring, p):
+    odd = False
+    for a, b in zip(ring, ring[1:]+ring[:1]):
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0]+(p[1]-a[1])*(b[0]-a[0])/(b[1]-a[1]):
+            odd = not odd
+    return odd
+
+
+STALL = 2.5, 5.
+
+
+def open_ground(parts, props, place, kind, district):
+    """A lot without a house: rented parking, or bare ground behind a rope."""
+    ring, r = tuple(place.points), chance(place.key, 'open ground')
+    walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
+    front = walls[place.front]
+    for i in place.fenced:
+        parts.box(('block', '#9c988f', .6), walls[i], (0, walls[i].length), (-.125, -.025), (-.05, GROUND+.35))
+        _mesh(parts, walls[i], 0, walls[i].length, -.075, GROUND+.35, .8, '#8f918d')
+    if kind == 'parking':
+        stalls = _stalls(ring, walls, place)
+        paved = r.random() < .6
+        parts.polygon(('asphalt', '') if paved else ('soil', 'gravel'), ring, GROUND)
+        for w, u, n in stalls:
+            for x in (u, u+STALL[0]):
+                if paved:
+                    parts.box(('paintline', ''), w, (x-.05, x+.05), (-n-STALL[1], -n), (GROUND+.002, GROUND+.006))
+                else:
+                    parts.tube(('plastic', '#b8a13c'), [w.point(x, -n-STALL[1], GROUND+.01), w.point(x, -n, GROUND+.01)], .008, 4)
+            # Cars are backed in: away from the road, or towards the boundary.
+            at_road = w is front
+            stop = -n-STALL[1]+.8 if at_road else -n-.95
+            for x in (u+.45, u+1.5):
+                parts.box(('concrete', '#b1aea6', .4), w, (x, x+.55), (stop, stop+.15), (GROUND, GROUND+.1))
+            if r.random() < .6:
+                size = r.choice([m[0] for m in MODELS.values() if m[0] < STALL[1]-.1])
+                x, y, _ = w.point(u+STALL[0]/2, -n-(.4 if at_road else .45+size), 0)
+                car(parts, x, y, math.atan2(w.n[1], w.n[0])+(0 if at_road else math.pi), GROUND+.01, r, size)
+        for w in walls:
+            for k in range(int(w.length*2)):
+                props.append(('weed', *w.point(r.uniform(0, w.length), -r.uniform(.02, .3), GROUND), r.uniform(.6, 1.6), r.uniform(0, 6.3)))
+        if stalls and stalls[0][0] is front:
+            return [('parking', .3, front.length-.3, STALL[1])]
+        return [('parking', *_entry(front, stalls), STALL[1])]
+    parts.polygon(('soil', 'earth'), ring, GROUND)
+    x = [p[0] for p in ring]
+    y = [p[1] for p in ring]
+    for k in range(int(place.size*(3+6*district.green))):
+        p = r.uniform(min(x), max(x)), r.uniform(min(y), max(y))
+        if _within(ring, p):
+            props.append(('weed', *p, GROUND, r.uniform(1., 3.2), r.uniform(0, 6.3)))
+    for w in (walls[i] for i in place.roads):
+        posts = max(1, round(w.length/2.2))
+        spots = [.1+(w.length-.2)*k/posts for k in range(posts+1)]
+        for u in spots:
+            parts.box(('door', '#9a7a55'), w, (u-.022, u+.022), (-.2, -.156), (0, 1.))
+        for z in (.45, .88):
+            line = [w.point(u+(v-u)*t, -.18, z-.09*4*t*(1-t)) for u, v in zip(spots, spots[1:]) for t in (0, .25, .5, .75)]
+            parts.tube(('plastic', '#c2a02c'), line+[w.point(spots[-1], -.18, z)], .006, 4)
+    return []
+
+
+def _stalls(ring, walls, place):
+    """The larger number of places: side by side at the road, or along a boundary with a lane."""
+    def row(w, lane):
+        found, u = [], .3
+        while u+STALL[0] < w.length-.2:
+            spots = [w.point(u+x, -y, 0)[:2] for x in (.05, STALL[0]-.05) for y in (.1, STALL[1]+lane)]
+            if all(_within(ring, p) for p in spots):
+                found.append((w, u, .1))
+                u += STALL[0]
+            else:
+                u += .25
+        return found
+    front = walls[place.front]
+    beside = [row(w, 4.) for i, w in enumerate(walls) if i not in place.roads and abs(w.n[0]*front.n[0]+w.n[1]*front.n[1]) < .5]
+    # At the road the cars stand with their backs to the ground behind them.
+    first = [(front, u, n) for _, u, n in row(front, .1)]
+    return max([first, *beside], key=len)
+
+
+def _entry(front, stalls):
+    """The lane between the road and places that lie along a boundary."""
+    along = [(p[0]-front.a[0])*front.u[0]+(p[1]-front.a[1])*front.u[1] for w, u, n in stalls
+             for p in (w.point(u, -n, 0), w.point(u, -n-STALL[1], 0))]
+    if not along:
+        return .3, min(front.length-.3, 4.3)
+    a, b = max(min(along), .3), min(max(along), front.length-.3)
+    return (b, front.length-.3) if front.length-b > a else (.3, a)
 
 
 def _parking(parts, props, front, a, b, deep, style, r):
@@ -193,10 +374,10 @@ def _carport(parts, front, a, b, deep, style):
         parts.tube(metal, [front.point(u, -.2, z), front.point(u, -deep+.3, z)], .03, 6)
 
 
-def _gate(parts, front, a, b, style, r):
+def _gate(parts, front, a, b, style, r, opened):
     """Gate pillar with name plate, intercom and letter box."""
     u = a-.35 if a > .6 else b+.1
-    if style.grime < .3:
+    if opened or style.grime < .3:
         parts.box(('metal', '#393432'), front, (u, u+.12), (-.3, -.18), (GROUND, 1.45))
         parts.box(('metal', '#2e2b2a'), front, (u-.12, u+.2), (-.34, -.12), (1.02, 1.2))
         parts.box(('plastic', '#d5d2ca'), front, (u+.02, u+.1), (-.18, -.17), (1.28, 1.4))
@@ -256,6 +437,12 @@ def _mesh(parts, w, a, b, n, z, height, color):
 
 
 def _fence(parts, w, a, b, style, r, n):
+    if style.fence == 'plaster':
+        # A rendered wall as tall as a person, in the colour of the house.
+        tone = style.walls[1] if style.walls[0] != 'ribs' else '#cfc9bd'
+        parts.box(('mortar', tone, round(style.grime, 2)), w, (a, b), (n-.075, n+.075), (-.05, 1.6))
+        parts.box(('concrete', '#8d8a83', .3), w, (a, b), (n-.1, n+.1), (1.6, 1.66))
+        return
     if style.fence == 'high':
         _blocks(parts, w, a, b, n, 6, style, True)
         return
@@ -282,16 +469,15 @@ def _fence(parts, w, a, b, style, r, n):
             parts.box(metal, w, (u, u+.018), (n-.009, n+.009), (z+.04, z+.72))
 
 
-def _planting(props, front, a, b, deep, style, r):
-    if style.grime > .2 and b-a > 1.5 and style.fence != 'high' and r.random() < .4:
-        for k in range(int((b-a)/.4)):
-            props.append(('hedge', *front.point(a+.2+.4*k, -.45, GROUND), r.uniform(.95, 1.1), r.choice((0, 3.14))))
+def _planting(props, front, a, b, deep, lush, r):
+    """Shrubs between the fence and the house, and trees where they have room."""
+    if lush <= 0 or b-a < .8 or deep < .7:
         return
-    count = int((b-a)*(1.1 if style.grime > .25 else .45))
-    for k in range(count):
-        u, n = r.uniform(a+.3, max(b-.3, a+.31)), -r.uniform(.4, max(.45, min(deep-.4, 1.6)))
-        kind = r.choice(('shrub', 'shrub', 'ball', 'loose')) if style.grime > .25 else r.choice(('ball', 'loose'))
-        size = r.uniform(.55, 1.15)*(1 if style.grime > .25 else .7)
-        props.append((kind, *front.point(u, n, GROUND), size, r.uniform(0, 6.3)))
-    if style.grime > .25 and b-a > 2. and deep > 2.2 and r.random() < .6:
-        props.append(('tree', *front.point(r.uniform(a+.8, b-.8), -min(deep*.5, 1.6), GROUND), r.uniform(.75, 1.1), r.uniform(0, 6.3)))
+    far = max(.45, min(deep-.4, 2.2))
+    for k in range(int((b-a)*min(far, 1.6)*lush*1.7)):
+        kind = r.choice(('shrub', 'shrub', 'ball', 'loose', 'flower')) if lush > .5 else r.choice(('ball', 'loose', 'flower'))
+        props.append((kind, *front.point(r.uniform(a+.3, max(b-.3, a+.31)), -r.uniform(.4, far), GROUND), r.uniform(.5, 1.15), r.uniform(0, 6.3)))
+    for k in range(max(1, int((b-a)/3))):
+        if b-a > 1.6 and deep > 1.8 and r.random() < lush:
+            kind = r.choice(('tree', 'tree', 'conifer', 'broad' if deep > 3. and lush > .6 else 'slender'))
+            props.append((kind, *front.point(r.uniform(a+.7, b-.7), -min(deep*.5, 1.7), GROUND), r.uniform(.7, 1.15), r.uniform(0, 6.3)))
