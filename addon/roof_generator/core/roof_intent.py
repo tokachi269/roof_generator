@@ -11,6 +11,10 @@ from itertools import combinations
 import math
 
 
+# Eaves up to this angle apart still face each other across one ridge.
+CONVERGENCE=2*math.sin(math.radians(10)/2)
+
+
 class IntentError(ValueError):
     pass
 
@@ -53,19 +57,16 @@ class TerminalDomain:
 
 
 def opposed_supports(fp, edge):
-    """Actual neighboring inward normals; numerical allowance, no rectification."""
-    from .footprint import EPS
-    normals=[];lengths=[]
+    """Whether the eaves on both sides of an end run nearly parallel.
+
+    Where they converge a little, the ridge between them slopes a little.
+    """
+    normals=[]
     for support in (fp.previous[edge],fp.following[edge]):
         a,b=fp.vertices[support],fp.vertices[fp.following[support]]
         size=math.dist(a,b)
-        lengths.append(size)
         normals.append((-(b[1]-a[1])/size,(b[0]-a[0])/size))
-    # Coordinate noise induces an angle error inversely proportional to edge
-    # length. Bound it by the existing positional allowance and a float32-scale
-    # ceiling; this never rotates a support line or rectifies an input corner.
-    tolerance=min(1e-6,max(1e-8,8*EPS*sum(1/size for size in lengths)))
-    return math.dist(normals[0],tuple(-x for x in normals[1]))<=tolerance
+    return math.dist(normals[0],tuple(-x for x in normals[1]))<=CONVERGENCE
 
 
 @dataclass(frozen=True)

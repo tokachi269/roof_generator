@@ -1,6 +1,6 @@
 # Roof types
 
-Unreleased source, not in the 1.5.0 package. `core/roof_types.py` lists the types;
+In the package since 1.6.0. `core/roof_types.py` lists the types;
 all of them come from one model (`core/polygon_roof.py`).
 
 | Type | What it asks of the common model |
@@ -33,7 +33,7 @@ An upright gable is a real face with `roof_upright_i` = 1. New edge codes in
 
 ## Refused with a reason
 
-- Dutch gable, half-hip and gambrel where no end lies between two parallel eaves.
+- Dutch gable, half-hip and gambrel where no end lies between two nearly parallel eaves.
 - A shed around a higher storey: no direction falls away from all walls.
 
 ## Checks

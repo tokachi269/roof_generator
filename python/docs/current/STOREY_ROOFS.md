@@ -1,13 +1,14 @@
 # Roofs per storey
 
-Unreleased source, not in the 1.5.0 package. Owners: `core/storeys.py` decides
+In the package since 1.6.0. Owners: `core/storeys.py` decides
 which part of a storey is open, `core/wavefront.py` builds its slopes.
 
 ## Input
 
 One outline per storey, each placed at the height of its own eaves, in any order.
-In Blender, select the outlines of one building and turn on **Outlines are
-storeys**. In code, call `generate_storeys` or `generate_storey_meshes`.
+In Blender, select the outlines and turn on **Outlines are storeys**. Outlines that
+overlap or touch along an edge in plan form one building, so several buildings can be
+selected at once. In code, call `generate_storeys` or `generate_storey_meshes`.
 **Lower roof type** and **Lower roof pitch** apply to parts that lean on a wall;
 every other part uses the main settings.
 
@@ -30,7 +31,8 @@ A storey that is covered completely gets no roof. Mesh edges carry `wall` (6) an
 
 ## Refused with a reason
 
-- A lower roof that rises above the eaves of the storey it leans on.
+- A lower roof that rises above the eaves of the storey it leans on, or whose
+  [finished covering](ROOF_FINISH.md) would run into them.
 - An area enclosed by walls on all sides, unless its roof is flat.
 - Outlines that overlap at the same height, or that are not parallel.
 - A shed that no direction can drain away from all walls. See [roof types](ROOF_TYPES.md).

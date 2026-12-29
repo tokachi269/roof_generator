@@ -1,12 +1,13 @@
-# Packaged addon contract (1.5.0)
+# Packaged addon contract (1.6.0)
 
-Authority for the distributable `packages/roof_generator-1.5.0.zip`, checked
-against `addon/roof_generator/__init__.py` and `core/generation.py` at `62809e7`.
+Authority for the distributable `packages/roof_generator-1.6.0.zip`, checked
+against `addon/roof_generator/__init__.py` and `core/generation.py`.
 The separate `python/roof_kernel/` implementation is not shipped in this ZIP.
 The [documentation index](../README.md) owns the cross-system status and next gates.
 
-The source after 1.5.0 also builds [roofs per storey](STOREY_ROOFS.md) and more
-[roof types](ROOF_TYPES.md).
+Three parts have their own page: [roofs per storey](STOREY_ROOFS.md),
+[roof types](ROOF_TYPES.md), and [finished roofs, levels of detail and
+batches](ROOF_FINISH.md).
 
 ## Input and supported model domains
 
@@ -19,14 +20,14 @@ translation and object scale are handled through the footprint/adapter frame.
 | Gable, orthogonal simple polygon | Minimum/receiver rectangle analysis guides exterior end choices; the physical roof support is one polygon. A completed roof can retain hip facets. |
 | Hip, simple polygon at arbitrary angles | All exterior edges are EAVEs; global bounded polygon incidence. |
 | Gable, nonorthogonal compound | Opposed-support triangular terminal caps; all maximal compatible admitted sets, with remaining exterior EAVEs. |
-| Gable or shed, convex nonorthogonal quadrilateral | Existing single-quad primitive domain, including nonparallel eaves. |
-| Shed, rectangle | Analytic primitive. Compound shed is unsupported. |
-| Flat, orthogonal simple polygon or convex quadrilateral | One planar roof surface, without a pitched-roof ranking prior. |
+| Gable, convex nonorthogonal quadrilateral | Existing single-quad primitive domain, including nonparallel eaves. |
+| Dutch gable, half-hip, gambrel, mansard | The gable or hip of the same outline with changed ends or pitch. |
+| Shed or flat, any simple polygon | One plane over the whole outline. |
 
 These are model domains, not a universal-success claim for the bundled event
 implementation. No eligible terminal gable does not authorize a hip substitute.
-Nonterminal, partial-edge and genuinely nonparallel-support compound gables,
-holes and general compound shed remain outside this release. See
+Nonterminal, partial-edge and genuinely nonparallel-support compound gables
+and holes in an outline mesh remain outside this release. See
 [angle model details](ARBITRARY_ANGLE_ROOFS.md) and
 [partition analysis](MINIMUM_RECTANGULAR_PARTITION.md).
 

@@ -11,16 +11,22 @@ Blender 4.3以降で、面を張った平面footprintから編集可能な屋根
 
 | 入力・屋根 | 出力 |
 | --- | --- |
-| 長方形（回転・正方形を含む） | gable・hip・shed・flatのmesh |
-| 穴なしsimple直交polygon（concaveを含む） | 一体のflat屋根face |
+| 長方形（回転・正方形を含む） | 全種類：切妻（gable）・寄棟（hip）・入母屋（Dutch gable）・半切妻（half-hip）・gambrel・mansard・片流れ（shed）・陸屋根（flat） |
+| 穴なしのsimple polygon（concaveを含む） | 片流れ・陸屋根（全体で1平面） |
+| 1棟または複数棟の階ごとの外形 | 主屋根と、壁に取り付く下屋 |
 | 対応するsimple直交footprint、ずれた帯形状、branch network | solve済みの一体gable mesh。hip面が残る場合があります |
-| 凸の平行四辺形・台形・一般四辺形 | gable・shed・flat mesh。gable方向はseedで選択 |
+| 凸の平行四辺形・台形・一般四辺形 | gable mesh。gable方向はseedで選択 |
 | 対応する任意角度のsimple polygon（concaveを含む） | 全外周をeaveとするhip mesh |
 | 対応する非直交compound footprint。隣接軒supportが平行・逆向きのterminal capを持つもの | 一体のgable/hip混合mesh。極大な互換gable端の候補集合をseedで選択 |
 
-未解決のpolygon event、非terminal・partial・非平行supportのcompound gable端、複合shedは未対応です。
+未解決のpolygon event、非terminal・partial・非平行supportのcompound gable端は未対応です。
 穴、接触・自己交差した境界、非平面入力、探索未完了も明示的に失敗します。
-屋根表面には意図した外周境界があります。壁や厚みは別途作成します。
+
+**Finished roof**（既定でON）は軒の出・厚み・棟包み・妻壁・メートル単位のUVを付け、
+必要ならLODの複製も作ります。OFFにすると外周が開いた屋根表面だけを出力します。
+建物の外壁は別途作成します。1つのJSONから街全体の屋根を一括生成して`.blend`・`.glb`・
+`.gltf`・`.fbx`に書き出すscriptもあります。
+[仕上げと一括生成](python/docs/current/ROOF_FINISH.md)を参照してください。
 
 屋根接続は建物全体で構成してから、決定済みのGraphを固定してsolveします。
 [文書索引](python/docs/README.md)で配布版・未統合kernel・過去の評価を区別し、
@@ -36,14 +42,14 @@ terminalモデルには、隣接する軒supportの平行・逆向き関係と�
 
 ## インストールと使い方
 
-1. [`roof_generator-1.5.0.zip`](packages/roof_generator-1.5.0.zip) を **Download raw file** で保存します。
+1. [`roof_generator-1.6.0.zip`](packages/roof_generator-1.6.0.zip) を **Download raw file** で保存します。
 2. **Edit → Preferences → Add-ons → Install from Disk**でインストールし、**Roof Generator**を有効にします。
 3. Object Modeで、面を張った平面footprint meshを選択します。
 4. サイドバー（**N**）→ **Roof**で屋根種別、勾配、軒高offset、seedを設定し、**Generate roofs**を押します。
 
 階ごとに外形が違う建物は、各階の外形をその階の軒の高さに置き、まとめて選択して
-**Outlines are storeys**をONにします。上の階が載っていない部分に下屋ができます
-（1.5.0より後のソース。詳細は[Storey roofs](python/docs/current/STOREY_ROOFS.md)）。
+**Outlines are storeys**をONにします。上の階が載っていない部分に下屋ができます。
+複数の建物を一度に選択できます（詳細は[Storey roofs](python/docs/current/STOREY_ROOFS.md)）。
 
 インストール済みのaddonを置き換える場合は、Preferencesで削除してからZIPを
 インストールしてください。Blenderの上書きインストールでは不要なファイルが残る場合があります。
@@ -77,7 +83,7 @@ EAVE/GABLEから凹形状のcomplexを厳密なevent演算で構築します。
 python -m pip install -r python/requirements.txt  # 開発用oracleのみ
 python -m unittest discover -s python/tests
 python python/build_addon.py
-blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip dist/roof_generator-1.5.0.zip
+blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip dist/roof_generator-1.6.0.zip
 ```
 
 `addon/roof_generator/core/`が生成pipelineを所有します。Blender adapterは

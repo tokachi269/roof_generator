@@ -43,6 +43,10 @@ class MeshSpec:
     # Meaning of every edge, and the display group of every face.
     edge_features: dict = field(default_factory=dict)
     face_groups: tuple = ()
+    # Coordinates of every face corner in metres, and the name of every group,
+    # when the mesh is a finished roof body.
+    uvs: tuple = ()
+    group_names: tuple = ()
 
 
 def project_planar_mesh(vertices, faces, tolerance=1e-5):

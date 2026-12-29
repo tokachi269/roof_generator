@@ -2,7 +2,7 @@
 
 ## Geometry and model contract
 
-Applies to the current source, which is newer than the packaged 1.5.0 ZIP. Footprint analysis, indexed Graph incidence, declared
+Applies to packaged 1.6.0. Footprint analysis, indexed Graph incidence, declared
 support planes and fixed-plane embedding use actual geometric directions.
 `core/wavefront.py` moves every exterior edge line inward together: an eave at
 unit speed, a gable end not at all. Whenever parts of the moving front touch, one
@@ -17,7 +17,7 @@ Two polygon model classes use the same incidence and downstream pipeline:
 - **Terminal gable:** selected exterior edges are stationary walls in the same
   wavefront. Candidates are the ends that the all-eave roof closes with one
   triangular slope and whose neighboring inward normals are opposed within the
-  bounded numerical allowance below. Other exterior edges are explicitly eaves. This is a mixed hip/gable model, not a promise
+  angle below. Other exterior edges are explicitly eaves. This is a mixed hip/gable model, not a promise
   of pure gables at every building end.
 
 The local condition involves parallel support lines, not a 90-degree corner.
@@ -30,13 +30,11 @@ A role assignment that needs a vertical wall inside the footprint is unsupported
 and reported as such (`interior_wall`). A corner between two gable walls touches
 no eave; its height comes from its slope plane.
 
-Blender stores vertex coordinates in float32: a nominally parallel branch with
-decimal coordinates can have neighboring directions differing by about `1e-7`.
-The normal allowance is `min(1e-6, max(1e-8, 8*EPS*(1/length_left +
-1/length_right)))` in normalized perimeter units, where `EPS=2e-9`. The
-length-dependent bound reflects coordinate noise; its ceiling prevents a short
-edge from admitting meaningful angle changes. A 0.1-degree eave difference is
-outside this allowance. No support vector or footprint vertex is rotated.
+Neighboring eaves up to 10 degrees from parallel still count as opposed
+(`roof_intent.CONVERGENCE`). The planes keep their real directions, so the ridge
+between such eaves slopes a little. This also covers float32 and survey noise. No
+support vector or footprint vertex is rotated here; removing drawing noise is the
+separate [outline tolerance](ROOF_FINISH.md#outline-tolerance).
 
 The ridge end is the point where the two neighboring fronts meet on the wall;
 exactly parallel supports give the midpoint. Its boundary XY remains fixed. Form ridge direction from the real incident plane

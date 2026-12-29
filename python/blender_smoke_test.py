@@ -94,6 +94,71 @@ def render(output):
     bpy.ops.render.render(write_still=True)
 
 
+def finished_buildings(source):
+    """Two buildings at once through the operator, with levels of detail."""
+    storeys = []
+    for index, (points, x, z) in enumerate((
+        (((0, 0), (9, 0), (9, 8), (0, 8)), 80, 3),
+        (((0, 0), (9, 0), (9, 5), (0, 5)), 80, 6),
+        (((0, 0), (8, 0), (8, 7), (0, 7)), 100, 3),
+    )):
+        storeys.append(source(f"finished_{index}", points))
+        storeys[-1].location = (x, 120, z)
+    bpy.context.view_layer.update()
+    for obj in bpy.context.selected_objects:
+        obj.select_set(False)
+    for obj in storeys:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = storeys[0]
+    settings = bpy.context.scene.roof_generator
+    settings.roof_type = "gable"
+    settings.finish = settings.building = settings.levels = True
+    assert bpy.ops.roof_generator.generate() == {"FINISHED"}
+    settings.finish = settings.building = settings.levels = False
+    roofs = list(bpy.context.selected_objects)
+    assert len(roofs) == 3
+    for roof in roofs:
+        assert roof["roof_overhang_share"] == 1
+        levels = [roof, *sorted(roof.children, key=lambda o: o.name)]
+        assert [o.name[len(roof.name):] for o in levels] == ["", "_LOD1", "_LOD2"]
+        assert all(o.hide_get() and o.hide_render for o in levels[1:])
+        counts = [len(o.data.polygons) for o in levels]
+        # A lean-to has no ridge, so its first two levels are equal.
+        assert counts[0] >= counts[1] > counts[2]
+        for obj in levels:
+            assert not obj.data.validate(verbose=True, clean_customdata=False)
+            assert obj.data.uv_layers.active and len(obj.data.materials) == 4
+            parts = [item.value for item in obj.data.attributes["roof_part_i"].data]
+            assert all(p.area > 1e-8 for p in obj.data.polygons)
+            assert all(p.normal.z > 0 for p, part in zip(obj.data.polygons, parts) if part == 0)
+    assert len({tuple(m.name for m in roof.data.materials) for roof in roofs}) == 1
+
+
+def batch(output):
+    """The batch script writes the valid buildings and names the others."""
+    import runpy
+
+    square = [[0, 0], [8, 0], [8, 7], [0, 7]]
+    (output / "town.json").write_text(json.dumps([
+        {"name": "house", "roof_type": "gable", "storeys": [
+            {"outline": square, "elevation": 3}, {"outline": square, "elevation": 6}]},
+        {"name": "crossed", "storeys": [
+            {"outline": [[0, 0], [8, 7], [8, 0], [0, 7]], "elevation": 3}]},
+    ]))
+    previous = sys.argv
+    try:
+        sys.argv = ["blender", "--", "--input", str(output / "town.json"), "--levels", "3",
+                    "--output", str(output / "town.glb"), "--report", str(output / "town_report.json")]
+        assert runpy.run_path(str(ROOT / "python/blender_generate_buildings.py"))["main"]() == 0
+    finally:
+        sys.argv = previous
+    report = json.loads((output / "town_report.json").read_text())
+    assert report["buildings"] == 2 and report["failed"] == ["crossed"]
+    data = (output / "town.glb").read_bytes()
+    scene = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+    assert len(scene["nodes"]) == len(scene["meshes"]) == 3
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     p = argparse.ArgumentParser(description=__doc__)
@@ -209,6 +274,7 @@ def main():
         settings.pitch = 0.5
         settings.seed = 11
         settings.hide_source = True
+        settings.finish = False
         assert bpy.ops.roof_generator.generate() == {"FINISHED"}
         obj = bpy.context.active_object
         normal = src.matrix_world.to_3x3().inverted().transposed() @ Vector((0, 0, 1))
@@ -251,7 +317,7 @@ def main():
     materials = set(bpy.data.materials)
     unsupported = source(
         "unsupported_compound",
-        ((0,0),(12,0),(13.2,4),(5,4.7),(6.8,10),(2,9.3)),
+        ((0,0),(12,0),(14.5,4),(5,6.5),(7.5,11),(3,9.3)),
     )
     before = set(bpy.data.objects)
     materials = set(bpy.data.materials)
@@ -290,6 +356,7 @@ def main():
         assert abs(min(heights) - bpy.data.objects[obj["roof_source"]].location.z) < 1e-5
     lower = next(o for o in building if o["roof_source"] == storeys[0].name)
     assert any(item.value == 6 for item in lower.data.attributes["roof_feature_i"].data)
+    finished_buildings(source)
     # CLI uses the same adapter and carries the seed into object metadata.
     import runpy
 
@@ -323,6 +390,7 @@ def main():
     bpy.ops.wm.save_as_mainfile(
         filepath=str((args.output_dir / "roofs.blend").resolve())
     )
+    batch(args.output_dir)
     (args.output_dir / "report.json").write_text(
         json.dumps(
             {

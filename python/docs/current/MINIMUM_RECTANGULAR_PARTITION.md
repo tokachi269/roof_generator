@@ -2,7 +2,7 @@
 
 ## Scope and sources
 
-Applies to the minimum certificate used by packaged 1.5.0 analysis.
+Applies to the minimum certificate used by packaged 1.6.0 analysis.
 This layer partitions geometry; it does not construct roof topology.
 Input is a normalized, hole-free, simple orthogonal polygon, including arbitrary
 reflex count and rigid rotations via its intrinsic frame. Holes, point touching,

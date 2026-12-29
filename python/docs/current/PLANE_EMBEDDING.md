@@ -2,7 +2,7 @@
 
 ## Current contract
 
-Applies to packaged 1.5.0. Canonical polygon generation constructs
+Applies to packaged 1.6.0. Canonical polygon generation constructs
 continuous PolygonRoof candidates, converts each to an indexed RoofGraph and
 GeometryProblem, checks incident planes, embeds and validates every candidate,
 then selects a completed roof by stable seed. The topology backend and candidate

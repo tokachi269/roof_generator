@@ -54,11 +54,12 @@ class CoverageAuditTests(unittest.TestCase):
         self.assertFalse(row["Blender_measured"])
 
     def test_oblique_without_opposed_caps_is_architecture_failure(self):
-        row=inspect({'name':'nonparallel','footprint':[(0,0),(12,0),(13.2,4),(5,4.7),(6.8,10),(2,9.3)]})
+        row=inspect({'name':'nonparallel','footprint':[(0,0),(12,0),(14.5,4),(5,6.5),(7.5,11),(3,9.3)]})
         self.assertTrue(row['success']['footprint'])
         self.assertTrue(row['success']['partition'])
         self.assertFalse(row['partition_required'])
-        self.assertEqual(row['terminal_domain']['opposed_edges'],())
+        self.assertFalse(set(row['terminal_domain']['triangular_caps'])
+                         & set(row['terminal_domain']['opposed_edges']))
         self.assertEqual(row["failure_owner"], "architecture")
         self.assertEqual(row["failure"]["code"], "no_valid_candidate")
         self.assertFalse(row["Blender_measured"])

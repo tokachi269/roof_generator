@@ -74,6 +74,27 @@ def generate_storeys(storeys):
     return tuple(result)
 
 
+def separate_buildings(storeys):
+    """Group storeys whose outlines overlap or touch along an edge in plan."""
+    outlines = [_counterclockwise(s.outline) for s in storeys]
+    boxes = [tuple((min(p[k] for p in o), max(p[k] for p in o)) for k in (0, 1)) for o in outlines]
+    group = list(range(len(outlines)))
+    for i, first in enumerate(outlines):
+        for j in range(i):
+            if group[i] == group[j] or any(
+                boxes[i][k][0] > boxes[j][k][1] or boxes[j][k][0] > boxes[i][k][1] for k in (0, 1)
+            ):
+                continue
+            size = _size([*first, *outlines[j]])
+            whole = OpenArea((first,), {})
+            if any(p.walls for p in _subtract(whole, outlines[j], j, size)) or _overlap(first, outlines[j], size):
+                old, new = group[i], group[j]
+                group = [new if g == old else g for g in group]
+    return tuple(
+        tuple(i for i, g in enumerate(group) if g == number) for number in dict.fromkeys(group)
+    )
+
+
 def open_areas(storeys, index):
     """Parts of one storey that carry a roof, with the storeys they lean on."""
     size = _size([p for s in storeys for p in s.outline])

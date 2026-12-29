@@ -100,7 +100,8 @@ class PolygonCandidates:
 
     def select(self, seed):
         if not self.complete or not self.valid:
-            raise UnsupportedRoofError(self.reason or 'no compatible polygon roof',
+            details='; '.join(sorted({r.reason for r in self.rejected}))
+            raise UnsupportedRoofError(self.reason or 'no compatible polygon roof: '+details,
                 issues=(GenerationIssue('architecture','polygon_incomplete' if not self.complete else 'polygon_unsupported'),))
         return choose(self.valid,seed,'roof_candidate',key=lambda c:c.id)
 

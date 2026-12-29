@@ -19,7 +19,7 @@ class RoofSettings(bpy.types.PropertyGroup):
         items=[(k, t.label, "") for k, t in ROOF_TYPES.items()],
         default="gable",
     )
-    pitch: FloatProperty(name="Pitch", default=0.5, min=0.001, max=4)
+    pitch: FloatProperty(name="Pitch", default=0.45, min=0.001, max=4)
     end_share: FloatProperty(
         name="Gable break",
         description="Where the end changes between slope and gable, as a share of "
@@ -36,10 +36,28 @@ class RoofSettings(bpy.types.PropertyGroup):
     )
     eave_height: FloatProperty(name="Eave offset", default=0)
     seed: IntProperty(name="Generation seed", default=0)
+    finish: BoolProperty(
+        name="Finished roof",
+        description="Build overhangs, thickness, ridge caps, gable walls and UVs "
+        "around the roof surface",
+        default=True,
+    )
+    eave_overhang: FloatProperty(name="Eave overhang", default=0.45, min=0, max=5, unit="LENGTH")
+    verge_overhang: FloatProperty(name="Verge overhang", default=0.3, min=0, max=5, unit="LENGTH")
+    thickness: FloatProperty(name="Thickness", default=0.1, min=0.001, max=2, unit="LENGTH")
+    ridge_height: FloatProperty(name="Ridge cap height", default=0.04, min=0, max=2, unit="LENGTH")
+    ridge_width: FloatProperty(name="Ridge cap width", default=0.24, min=0, max=2, unit="LENGTH")
+    levels: BoolProperty(
+        name="Level of detail copies",
+        description="Add hidden children: LOD1 without ridge caps, LOD2 with the "
+        "covering and gables only, which also serves as collision",
+        default=False,
+    )
+    gable_walls: BoolProperty(name="Gable walls", default=True)
     building: BoolProperty(
         name="Outlines are storeys",
-        description="Treat the selected outlines as the storeys of one building. "
-        "Place each outline at the height of its eaves",
+        description="Treat outlines that overlap in plan as the storeys of one "
+        "building. Place each outline at the height of its eaves",
         default=False,
     )
     lower_type: EnumProperty(
@@ -50,6 +68,12 @@ class RoofSettings(bpy.types.PropertyGroup):
     )
     lower_pitch: FloatProperty(name="Lower roof pitch", default=0.3, min=0.001, max=4)
     debug_cells: BoolProperty(name="Color roof regions", default=False)
+    tolerance: FloatProperty(
+        name="Outline tolerance",
+        description="Edges that agree within this distance are drawn on one line, "
+        "parallel or square",
+        default=0.01, min=0, max=0.5, precision=3, unit="LENGTH",
+    )
     hide_source: BoolProperty(name="Hide source footprint", default=True)
 
 
@@ -69,6 +93,7 @@ class GenerateRoof(bpy.types.Operator):
 
     def execute(self, context):
         from .blender_output import generate_objects, RoofRequest
+        from .core.finish import LEVELS, RoofFinish
         from .core.generation import GenerationSettings
 
         settings = context.scene.roof_generator
@@ -101,10 +126,23 @@ class GenerateRoof(bpy.types.Operator):
                 building=settings.building,
                 debug_cells=settings.debug_cells,
                 hide_source=settings.hide_source,
+                finish=RoofFinish(
+                    settings.eave_overhang,
+                    settings.verge_overhang,
+                    settings.thickness,
+                    settings.ridge_width,
+                    settings.ridge_height,
+                    settings.gable_walls,
+                ) if settings.finish else None,
+                tolerance=settings.tolerance,
+                levels=LEVELS if settings.levels else 1,
             )
         except (ValueError, RuntimeError) as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
+        narrow = [o.name for o, _ in generated if o.get("roof_overhang_share", 1) < 1]
+        if narrow:
+            self.report({"WARNING"}, "No room for the whole overhang: " + ", ".join(narrow))
         self.report(
             {"INFO"},
             f"{len(generated)} roofs, {sum(len(o.data.polygons) for o,_ in generated)} planar faces",
@@ -133,7 +171,13 @@ class RoofPanel(bpy.types.Panel):
             "seed",
             "building",
             *(("lower_type", "lower_pitch") if settings.building else ()),
-            "debug_cells",
+            "finish",
+            *(
+                ("eave_overhang", "verge_overhang", "thickness",
+                 "ridge_height", "ridge_width", "gable_walls", "levels")
+                if settings.finish else ("debug_cells",)
+            ),
+            "tolerance",
             "hide_source",
         ):
             self.layout.prop(settings, key)

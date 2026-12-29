@@ -130,14 +130,16 @@ class PolygonAngles(unittest.TestCase):
         domain=base.generation.interpretation.terminal_domain
         self.assertIsNone(domain)  # hip has no terminal selection domain
         domain=generate_roof(raw).generation.interpretation.terminal_domain
-        self.assertEqual(len(domain.opposed_edges),2)
         self.assertEqual(len(domain.triangular_caps),2)
-        self.assertEqual(len(domain.blocked_caps),1)
-        self.assertEqual(len(set(domain.opposed_edges)-set(domain.triangular_caps)),1)
+        # An edge between parallel neighbors is no end when they do not face it.
+        self.assertTrue(set(domain.opposed_edges)-set(domain.triangular_caps))
+        self.assertEqual(set(domain.blocked_caps)&set(domain.opposed_edges),set())
 
     def test_nonparallel_cap_and_all_eave_fallback_are_rejected_for_gable(self):
-        fp=analyze(acceptance('general_convex_quad'));incidence=wavefront(fp)
-        edge=cap_domain(fp,incidence)[0][0]
+        # The sides of these ends lie 27 degrees apart.
+        fp=analyze(((0,0),(12,0),(12,9),(0,3)));incidence=wavefront(fp)
+        available,_,blocked=cap_domain(fp,incidence)
+        edge=next(e for e in available if e in blocked)
         with self.assertRaisesRegex(UnsupportedRoofError,'opposed slope supports'):
             topology(PolygonRoof(fp,(edge,)))
         # A gable request does not become the otherwise supported triangular hip.
@@ -166,11 +168,17 @@ class PolygonAngles(unittest.TestCase):
             # Core projection covers the actual quantized boundary, not an ideal T.
             self.assertLess(unary_union([Polygon(np.asarray(result.spec.vertices)[list(f),:2])
                                          for f in result.spec.faces]).symmetric_difference(Polygon(points)).area,1e-8)
-        # A real eave angle difference is not absorbed as float32 rounding.
-        fp=analyze(((0,0),(12,0),(12,4.02),(0,4)))
+
+    def test_eaves_that_converge_a_little_keep_their_angle_below_one_ridge(self):
+        # The footprint stays as it is; the ridge between the eaves slopes a little.
+        points=((0,0),(12,0),(12,4.6),(6,4.3),(6,8),(0,8))
+        fp=analyze(points)
         available,_,blocked=cap_domain(fp,wavefront(fp))
-        self.assertTrue(available)
-        self.assertEqual(set(available),set(blocked))
+        self.assertTrue(set(available)-set(blocked))
+        roof=generate_roof(points)
+        witness(self,roof.mesh.graph,roof.mesh)
+        self.assertIn('ridge',roof.mesh.graph.inspect()['features'])
+        self.assertIn('gable_end',roof.mesh.graph.inspect()['features'])
 
     def test_developer_inspection_uses_the_canonical_oblique_model(self):
         from python.inspect_roof import inspect

@@ -7,7 +7,7 @@ from . import graph as graph_api
 from .footprint import Footprint
 from .errors import UnsupportedRoofError
 from .provenance import BoundaryPoint
-from .roof_intent import opposed_supports
+from .roof_intent import CONVERGENCE, opposed_supports
 from .roof_types import ROOF_TYPES
 from .wavefront import TOUCH, rings, wavefront, without_holes
 
@@ -135,7 +135,7 @@ def _meaning(structure, points, boundary, pair, owners):
     p, q = _inward(fp, first), _inward(fp, second)
     if first.upright or second.upright:
         return 'gable_foot' if math.dist(p, q) < 1e-6 else 'verge'
-    if abs(p[0]*q[0]+p[1]*q[1]+1) < 1e-8:
+    if math.dist(p, (-q[0], -q[1])) <= CONVERGENCE:
         return 'ridge'
     if math.dist(p, q) < 1e-8:
         below = [structure.fold is not None and (0. if f.start is None else f.start.rise) < structure.fold-TOUCH
