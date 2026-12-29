@@ -68,20 +68,6 @@ def opposed_supports(fp, edge):
     return math.dist(normals[0],tuple(-x for x in normals[1]))<=tolerance
 
 
-def cap_parameter(fp, edge):
-    """Equal-distance locus on the actual cap, including bounded input rounding."""
-    from .footprint import sub, cross
-    from .errors import UnsupportedRoofError
-    n=len(fp.vertices);a,b=fp.vertices[edge],fp.vertices[(edge+1)%n]
-    left=sub(a,fp.vertices[(edge-1)%n]);right=sub(fp.vertices[(edge+2)%n],b)
-    dl=cross(left,sub(b,a))/math.hypot(*left)
-    dr=cross(right,sub(a,b))/math.hypot(*right)
-    if dl<=0 or dr<=0:
-        raise UnsupportedRoofError('terminal cap lacks positive interior support distances')
-    if abs(dl-dr)<=1e-12*max(dl,dr):return .5
-    return dr/(dl+dr)
-
-
 @dataclass(frozen=True)
 class RoofIntent:
     region_id: str
@@ -235,25 +221,23 @@ class RoofIntent:
                         raise IntentError('constructed boundary contradicts declared intent')
 
 
-def cap_domain(fp, skeleton):
-    """Expose the existing disk rewrite's support conditions before selection.
+def cap_domain(fp, hip):
+    """Short ends that the all-eave roof closes with one triangular slope.
 
-    Shared node identity alone is not a conflict: opposite square caps can
-    coexist. A conflict exists when selecting one disk would consume a slope
-    sector needed by another. These are construction constraints, not new
-    architectural relation names or a priority between ends.
+    Such an end can become a gable by letting its two neighbors run through to
+    the wall. Two ends conflict when one needs the slope the other removes.
+    These are candidates and compatibility, not a preference between ends.
     """
-    loops = list(skeleton.faces)
-    n = len(fp.vertices)
-    if any(f[0]>=n or f[1]!=(f[0]+1)%n for f in loops):
-        raise IntentError('skeleton original-edge identity changed')
-    caps = {f[0]:f[2] for f in loops if len(f)==3 and f[2]>=n}
-    conflicts = set(); blocked = set()
+    n=len(fp.vertices)
+    caps={s.eaves[0]:s.loop[2] for s in hip.slopes
+          if len(s.loop)==3 and len(s.eaves)==1 and s.loop[2]>=n}
+    conflicts=set();blocked=set()
     for edge,node in caps.items():
         if not opposed_supports(fp,edge):
             blocked.add(edge)
         for pair in ((node,(edge+1)%n),(edge,node)):
-            owners=[f[0] for f in loops if f[0]!=edge and pair in tuple(zip(f,f[1:]+f[:1]))]
+            owners=[s.eaves[0] for s in hip.slopes if s.eaves[0]!=edge and
+                    pair in tuple(zip(s.loop,s.loop[1:]+s.loop[:1]))]
             if len(owners)!=1:
                 blocked.add(edge)
             elif owners[0] in caps:

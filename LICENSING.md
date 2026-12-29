@@ -14,8 +14,6 @@ corresponding source as required, and license covered modifications under the GP
 ## Dependencies
 
 The addon runtime uses Python's standard library and Blender (GPL).
-The bundled `py_straight_skeleton` 0.1.0 algorithm source is BSD-3-Clause,
-copyright ICON, 2024. Its license accompanies the source and addon ZIP.
 Development-only independent test oracles use NumPy and Shapely (BSD-3-Clause)
 and GEOS (LGPL-2.1).
 Redistribution must satisfy each applicable license, including preservation

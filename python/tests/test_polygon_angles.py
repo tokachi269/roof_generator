@@ -62,19 +62,19 @@ class PolygonAngles(unittest.TestCase):
 
     def test_square_polygon_junction_gets_its_height_from_planes(self):
         fp=analyze(((0,0),(10,0),(10,10),(0,10)))
-        graph,_=topology(PolygonRoof(fp,(),'hip'),wavefront(fp))
+        graph=topology(PolygonRoof(fp,(),'hip'))
         mesh=solve(graph,problem(graph))
         witness(self,graph,mesh)
         self.assertAlmostEqual(max(p[2] for p in mesh.vertices)*fp.frame.scale,2.5)
         self.assertEqual(len(graph.faces),4)
         self.assertEqual(sum(e.kind=='hip' for e in graph.edges),4)
 
-    def test_terminal_disk_uses_opposed_supports_without_right_angles(self):
+    def test_terminal_gable_uses_opposed_supports_without_right_angles(self):
         for name in ('parallelogram','trapezoid','oblique_L'):
             fp=analyze(acceptance(name)); incidence=wavefront(fp)
             available,_,blocked=cap_domain(fp,incidence)
             ends=tuple(e for e in available if e not in blocked)
-            graph,_=topology(PolygonRoof(fp,ends),incidence)
+            graph=topology(PolygonRoof(fp,ends))
             mesh=solve(graph,problem(graph))
             witness(self,graph,mesh)
             self.assertTrue(ends)
@@ -82,7 +82,7 @@ class PolygonAngles(unittest.TestCase):
             self.assertEqual(sum(e.kind=='gable_end' for e in graph.edges),2*len(ends))
 
     def test_failed_event_never_retries_quad_or_changes_roof_type(self):
-        with patch('roof_generator.core.wavefront.compute_skeleton',side_effect=RuntimeError('bad event')):
+        with patch('roof_generator.core.wavefront._Front.link',side_effect=UnsupportedRoofError('unresolved polygon roof event')):
             with self.assertRaisesRegex(UnsupportedRoofError,'unresolved polygon roof event'):
                 generate_roof(acceptance('trapezoid'),GenerationSettings('hip'))
 
@@ -139,7 +139,7 @@ class PolygonAngles(unittest.TestCase):
         fp=analyze(acceptance('general_convex_quad'));incidence=wavefront(fp)
         edge=cap_domain(fp,incidence)[0][0]
         with self.assertRaisesRegex(UnsupportedRoofError,'opposed slope supports'):
-            topology(PolygonRoof(fp,(edge,)),incidence)
+            topology(PolygonRoof(fp,(edge,)))
         # A gable request does not become the otherwise supported triangular hip.
         with self.assertRaisesRegex(UnsupportedRoofError,'no opposed-support terminal'):
             generate_roof(((0,0),(8,0),(2,6)))

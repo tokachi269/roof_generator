@@ -2,28 +2,33 @@
 
 ## Geometry and model contract
 
-Applies to packaged 1.5.0. Footprint analysis, indexed Graph incidence, declared
+Applies to the current source, which is newer than the packaged 1.5.0 ZIP. Footprint analysis, indexed Graph incidence, declared
 support planes and fixed-plane embedding use actual geometric directions.
-The bounded bundled Straight Skeleton accepts normalized simple polygons,
-including nonorthogonal input in the model domains below.
+`core/wavefront.py` moves every exterior edge line inward together: an eave at
+unit speed, a gable end not at all. Whenever parts of the moving front touch, one
+contact operation cuts, cancels and reconnects the whole front; there is no
+separate collapse, split or gable case. It accepts normalized simple polygons at
+any angle. The exact kernel in `python/roof_kernel` is its independent test oracle.
 
 Two polygon model classes use the same incidence and downstream pipeline:
 
 - **Hip:** every exterior edge is explicitly an eave. No gable selection,
   rectangular partition or axis preference is involved.
-- **Terminal gable:** selected exterior edges replace oriented triangular caps
-  by their two incident slope sectors. Each cap must have two unique sectors,
-  and their inward unit normals must be opposed within the bounded numerical
-  allowance below. Other exterior
-  edges are explicitly eaves. This is a mixed hip/gable model, not a promise
+- **Terminal gable:** selected exterior edges are stationary walls in the same
+  wavefront. Candidates are the ends that the all-eave roof closes with one
+  triangular slope and whose neighboring inward normals are opposed within the
+  bounded numerical allowance below. Other exterior edges are explicitly eaves. This is a mixed hip/gable model, not a promise
   of pure gables at every building end.
 
 The local condition involves parallel support lines, not a 90-degree corner.
 For equal pitch and eave height, their equality locus is the line midway between
 the supports. A straight cap edge joining the supports meets that line at its
-midpoint even when oblique. The preserved skeleton event lies on the same
-locus. Thus the existing disk replacement and BoundaryPoint(edge, 0.5) remain
-geometrically derived, without changing incidence after geometry solving.
+midpoint even when oblique. The wavefront reaches the wall on the same locus, so
+the ridge end needs no later replacement of faces.
+
+A role assignment that needs a vertical wall inside the footprint is unsupported
+and reported as such (`interior_wall`). A corner between two gable walls touches
+no eave; its height comes from its slope plane.
 
 Blender stores vertex coordinates in float32: a nominally parallel branch with
 decimal coordinates can have neighboring directions differing by about `1e-7`.
@@ -33,9 +38,8 @@ length-dependent bound reflects coordinate noise; its ceiling prevents a short
 edge from admitting meaningful angle changes. A 0.1-degree eave difference is
 outside this allowance. No support vector or footprint vertex is rotated.
 
-For bounded rounding, use the actual equal-distance cap parameter
-`t=d_right(a)/(d_left(b)+d_right(a))`; exactly parallel supports give `t=0.5`.
-Its boundary XY remains fixed. Form ridge direction from the real incident plane
+The ridge end is the point where the two neighboring fronts meet on the wall;
+exactly parallel supports give the midpoint. Its boundary XY remains fixed. Form ridge direction from the real incident plane
 equations and leave ridge Z variable where nonparallel eaves do not justify a
 constant-width height anchor. The linear solver consumes these constraints
 unchanged; it does not infer a different topology. This small GeometryProblem
@@ -44,7 +48,7 @@ supports or accepting nonplanar output.
 
 Triangular incidence is a separate condition: opposed neighboring boundary
 supports alone do not guarantee a triangular terminal cap. Unavailable or
-conflicting disks must remain inspectable. No coordinate perturbation,
+conflicting ends must remain inspectable. No coordinate perturbation,
 rectification, Boolean, alternate seed or runtime retry repairs a failed event.
 
 ## Exterior interpretation
@@ -73,8 +77,8 @@ Hip is generated only when explicitly requested.
 
 `wavefront` produces bounded immutable incidence for a normalized simple polygon.
 `PolygonRoof` declares exterior ends and roof type. Cap-domain selection operates
-on exterior support relations and disk conflicts. `polygon_roof.topology` applies
-the existing disk replacement, facet aggregation and indexed incidence contract.
+on exterior support relations and end conflicts. `polygon_roof.topology` applies
+the wavefront of the declared roles and the indexed incidence contract.
 `GeometryProblem` declares real source planes; `plane_embedding` solves fixed
 coordinates. `RoofMesh` validates the unchanged cycles. Blender only exports them.
 

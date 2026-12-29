@@ -72,7 +72,7 @@ class LineWavefront(unittest.TestCase):
 
     def test_concave_inputs_do_not_call_cap_solver_or_polygon_boolean(self):
         points=((0,0),(10,0),(10,3),(3,3),(3,9),(0,9))
-        with (patch('roof_generator.core.wavefront.compute_skeleton',side_effect=AssertionError('ordinary skeleton')),
+        with (patch('roof_generator.core.wavefront.wavefront',side_effect=AssertionError('ordinary skeleton')),
               patch('roof_generator.core.solve.solve',side_effect=AssertionError('embedding'))):
             result=construct(*model(points,(1,4)))
         witness(self,result)

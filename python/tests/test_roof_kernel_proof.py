@@ -58,7 +58,7 @@ class BoundaryKernelProof(unittest.TestCase):
     def test_nonparallel_gable_is_declared_before_construction(self):
         points=((0,0),(9,0),(11,3),(8,7),(1,6))
         path,intent=build(points,('EAVE','GABLE','EAVE','GABLE','GABLE'))
-        with (patch('roof_generator.core.wavefront.compute_skeleton',side_effect=AssertionError('ordinary SS')),
+        with (patch('roof_generator.core.wavefront.wavefront',side_effect=AssertionError('ordinary SS')),
               patch('roof_generator.core.solve.solve',side_effect=AssertionError('embedding'))):
             result=construct(path,intent)
         independent(self,result)

@@ -44,9 +44,10 @@ There is no retry between those routes after failure.
 
 `PolygonRoof` owns physical support and explicit exterior gable edges. Rectangle
 cuts are analysis/provenance, not independent completed roofs. `roof_intent` and
-`roof_preference` own end domains and axis preference; `wavefront` bounds bundled
-ordinary-skeleton incidence; `polygon_roof` owns terminal-cap disk replacement
-and final indexed incidence. Partial/interfering caps are not guessed.
+`roof_preference` own end domains and axis preference; `wavefront` builds the
+incidence of every slope directly from the declared edge roles; `polygon_roof`
+names its edges and publishes the indexed graph. Partial/interfering caps are not
+guessed.
 
 All candidate models must finish their declared searches before selection.
 Stable geometry-based IDs and namespaced seed digests choose among validated

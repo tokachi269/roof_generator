@@ -142,10 +142,14 @@ def problem(graph, pitch=0.5, eave_height=0.0):
         for a, b in zip(graph.outline, graph.outline[1:] + graph.outline[:1])
     ]
     heights = {}
+    at_eave = {i for e in graph.edges if e.kind == "eave" for i in e.vertices}
     for i, v in enumerate(graph.vertices):
-        if v.role == "corner" or graph.roof_type == "flat":
+        # A corner between two gable walls touches no eave: its slope is already
+        # above the eave there, exactly as at the end of a ridge.
+        raised = v.role == "ridge_end" or v.role == "corner" and i not in at_eave
+        if graph.roof_type == "flat" or v.role == "corner" and not raised:
             heights[i] = eave_height
-        elif v.role == "ridge_end":
+        elif raised:
             width = lengths[v.boundary.edge] if v.boundary is not None else min(lengths)
             if graph.roof_type == "gable" and v.boundary is not None:
                 face = next(f for f in graph.faces if i in f.loop)

@@ -119,7 +119,7 @@ def candidates(fp, settings):
     incidence=wavefront(fp,max_work=settings.max_work)
     if settings.roof_type=='hip':
         interpretation=PolygonInterpretation(fp,(),(PolygonRoof(fp,(),'hip'),))
-        return _embed_models(interpretation,incidence,settings,{():[]},{},work=incidence.work)
+        return _embed_models(interpretation,settings,{():[]},{},work=incidence.work)
     available,conflicts,blocked=cap_domain(fp,incidence)
     if not fp.orthogonal:
         domain=TerminalDomain(tuple(e for e in range(len(fp.vertices)) if opposed_supports(fp,e)),
@@ -132,7 +132,7 @@ def candidates(fp, settings):
                                      max_candidates=settings.max_candidates)
         models=tuple(PolygonRoof(fp,c.selected) for c in pool.configurations)
         interpretation=PolygonInterpretation(fp,(),models,domain)
-        result=_embed_models(interpretation,incidence,settings,{m.gable_edges:[] for m in models},{},
+        result=_embed_models(interpretation,settings,{m.gable_edges:[] for m in models},{},
                             complete=pool.complete,reason=pool.reason,work=incidence.work+pool.work)
         if pool.complete and not models:
             rejected=(PolygonRejection('architecture','no opposed-support terminal gable cap'),)
@@ -162,11 +162,11 @@ def candidates(fp, settings):
             complete=False;reason='polygon roof candidate budget exhausted';break
     models=tuple(PolygonRoof(fp,ends) for ends in sorted(configurations))
     interpretation=PolygonInterpretation(fp,proposals,models)
-    return _embed_models(interpretation,incidence,settings,configurations,layouts,
+    return _embed_models(interpretation,settings,configurations,layouts,
                          complete=complete,reason=reason,work=work)
 
 
-def _embed_models(interpretation, incidence, settings, configurations, layouts, *,
+def _embed_models(interpretation, settings, configurations, layouts, *,
                   complete=True, reason=None, work=0):
     """One publisher validates every resolved polygon model before seed selection."""
     fp=interpretation.footprint
@@ -179,7 +179,7 @@ def _embed_models(interpretation, incidence, settings, configurations, layouts, 
             if aliases:
                 guide=min(aliases,key=lambda g:(g.proposal.id,g.proposal.source,g.axes))
                 intent=RoofIntent.from_caps(layouts[guide.proposal.id],tuple(a[0] for a in guide.axes),ends)
-            graph,_=topology(model,incidence)
+            graph=topology(model,max_work=settings.max_work)
             if aliases:intent.verify(graph)
             stage='geometry_problem';geometry=problem(graph,settings.pitch,settings.eave_height/fp.frame.scale)
             boundary=tuple(sorted(tuple(sorted((outline[e],outline[(e+1)%len(outline)]))) for e in ends))
