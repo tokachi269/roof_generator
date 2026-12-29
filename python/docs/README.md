@@ -21,7 +21,7 @@ Run `python python/check_docs.py` after changing links or frozen inputs.
 | Roof types | Dutch gable, half-hip, gambrel, mansard, and shed or flat roofs on any outline | [Roof types](current/ROOF_TYPES.md) |
 | Finish | Overhang, thickness, ridge caps, gable walls, UVs, levels of detail, outline tolerance and batches of buildings | [Finished roofs](current/ROOF_FINISH.md) |
 | Lots | Two-storey houses fitted to lots of any simple shape, with gaps and slant planes | [Houses on lots](current/LOT_HOUSES.md) |
-| Street, not packaged | Finished houses along one road: rooms, windows, equipment, gardens, road and wires, rendered at eye height by `python/blender_street.py` | [Town parameters](research/TOWN_PARAMETERS.md) |
+| Towns, not packaged | Lots, finished houses, poles and service drops between roads drawn in the `wire` project, rendered by `python/blender_street.py` | [Town design and its border to `wire`](current/TOWN.md), [parameters](research/TOWN_PARAMETERS.md) |
 | Full-Line kernel | Concave full-edge EAVE/GABLE source propagation, exact events and validated source complexes implemented | [Kernel contract](kernel/ROOF_KERNEL_CONTRACT.md), [algorithm](kernel/LINE_KERNEL_IMPLEMENTATION.md) |
 | Verified but not packaged | 1384 all-EAVE inputs and 720 fixed mixed-role assignments have frozen independent observations; 10 source complexes exported in Blender | [Evaluation](history/README.md); finite evidence, not universal coverage |
 | Mathematical obligations | Sufficient independent admissibility and zero-speed exhaustiveness/termination remain unproved | [Adoption gates](kernel/ROOF_KERNEL_CONTRACT.md#adoption-and-extension-gates) |

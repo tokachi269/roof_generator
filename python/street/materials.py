@@ -106,6 +106,12 @@ def make(key):
     return globals().get('_'+kind.replace(' ', '_'), _plain)(g, kind, *rest)
 
 
+def picture(path):
+    """A printed sign from an image file."""
+    g = Graph(path.name)
+    return g.finish(g.node('TexImage', image=bpy.data.images.load(str(path))).outputs[0], .5)
+
+
 def _tones(color, low, high):
     return linear(color, low), linear(color, high)
 

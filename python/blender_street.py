@@ -2,9 +2,11 @@
 """Render a town at eye height.
 
     blender -b --factory-startup --python python/blender_street.py -- \\
-        --town town.pickle --roads roads.json --output street.png --camera 6 1 2.4 0 2 90
+        --town town.pickle --roads roads.json --wires wires.json --drops drops.json \\
+        --output street.png --camera 6 1 2.4 0 2 90
 
-``town.pickle`` comes from ``build_town.py`` and ``roads.json`` from ``tools/wire_roads``.
+``town.pickle`` comes from ``build_town.py``, ``drops.json`` from ``connect_town.py``, the
+roads and wires from ``tools/wire_roads``.
 
 The camera is x, y, height, heading (0 = along +x, positive to the left), pitch and the
 horizontal field of view in degrees, as in a street view, so that photos of a similar
@@ -142,7 +144,74 @@ def roads(data):
     return parts
 
 
-def build(town, data):
+METALS = {'galv': '#9fa3a3', '亜鉛めっき': '#9a9e9d', '柱頂 亜鉛めっき': '#9fa3a3', 'dark': '#2c2f30'}
+
+
+def _on_pole(shape):
+    """Our surface for a named material of wire; signs keep the picture that wire has for them."""
+    name = shape['material'].split('.')[0]
+    if name.startswith('mat_concrete'):
+        return 'concrete', '#a09d95', .35
+    if name in METALS:
+        return 'metal', METALS[name]
+    if 'picture' in shape:
+        return 'picture', shape['picture']
+    color = '#%02x%02x%02x' % tuple(round(255*(12.92*c if c < .0031308 else 1.055*c**(1/2.4)-.055)) for c in shape['color'])
+    return ('ceramic' if name in ('porcelain', '玉碍子 釉薬') else 'plastic'), color
+
+
+def lines(wires, folder, collection):
+    """Poles, fittings and cables as wire has decided them."""
+    parts = Parts()
+    for cable in wires['cables']:
+        sides = 6 if cable['radius'] > .007 else 4
+        r, g, b = (cable['color'] >> k & 255 for k in (24, 16, 8))
+        # Bare aluminium keeps its colour, sheaths are black whatever wire marks them with.
+        material = ('metal', f'#{r:02x}{g:02x}{b:02x}') if min(r, g, b) > 150 else ('rubber', '#17171a')
+        parts.tube(material, cable['points'], cable['radius'], sides, False)
+    add(parts, 'cables', collection)
+    models = {}
+    for key, shapes in wires['shapes'].items():
+        hidden = models[key] = bpy.data.collections.new('pole '+key)
+        for shape in shapes:
+            mesh = bpy.data.meshes.new(key)
+            mesh.from_pydata(shape['vertices'], [], shape['faces'])
+            if 'uv' in shape:
+                layer = mesh.uv_layers.new()
+                for loop in mesh.loops:
+                    layer.data[loop.index].uv = shape['uv'][loop.vertex_index]
+            material = _on_pole(shape)
+            if material not in add.materials:
+                add.materials[material] = (materials.picture(folder/material[1]) if material[0] == 'picture' else materials.make(material))
+            mesh.materials.append(add.materials[material])
+            mesh.polygons.foreach_set('use_smooth', [True]*len(mesh.polygons))
+            mesh.set_sharp_from_angle(angle=math.radians(38))
+            hidden.objects.link(bpy.data.objects.new(key, mesh))
+    for i, (key, x, y, z, *turn, a, b, c) in enumerate(wires['placed']):
+        o = bpy.data.objects.new(f'{key} {i}', None)
+        o.instance_type, o.instance_collection = 'COLLECTION', models[key]
+        o.location, o.scale, o.rotation_euler = (x, y, z), (a, b, c), tuple(map(math.radians, turn))
+        collection.objects.link(o)
+
+
+def service(drops, collection):
+    parts = Parts()
+    for drop in drops.values():
+        for k, line in enumerate(drop['lines']):
+            parts.tube(('rubber', '#17171a'), line, .007 if k == 0 else .0035, 5, False)
+            # A shackle insulator on a small bracket, a clamp for the telephone line.
+            (x, y, z), (u, v, _) = line[-1], line[-2]
+            size = math.dist((x, y), (u, v))
+            dx, dy = (u-x)/size, (v-y)/size
+            parts.tube(('metal', '#9a9d9c'), [(x-.09*dx, y-.09*dy, z), (x+.03*dx, y+.03*dy, z)], .008, 6)
+            if k == 0:
+                parts.tube(('ceramic', '#d5d3cc'), [(x, y, z-.035), (x, y, z-.012), (x, y, z+.012), (x, y, z+.035)], [.028, .018, .018, .028], 10)
+        if drop['run']:
+            parts.tube(('plastic', '#b9b4a8'), drop['run'], .008, 6)
+    add(parts, 'service drops', collection)
+
+
+def build(town, data, wires, drops, folder):
     scene = bpy.context.scene
     for o in tuple(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -154,6 +223,8 @@ def build(town, data):
     base.polygon(('soil', 'earth'), ((-600, -600), (800, -600), (800, 800), (-600, 800)), -.2)
     add(roads(data), 'roads', scene.collection)
     add(base, 'ground', scene.collection)
+    lines(wires, folder, scene.collection)
+    service(drops, scene.collection)
     kinds = plants()
     for i, (kind, x, y, z, size, turn) in enumerate(props):
         o = bpy.data.objects.new(f'{kind} {i}', None)
@@ -177,13 +248,16 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--town', type=Path, required=True)
     parser.add_argument('--roads', type=Path, required=True)
+    parser.add_argument('--wires', type=Path, required=True)
+    parser.add_argument('--drops', type=Path, required=True)
     parser.add_argument('--camera', type=float, nargs=6, action='append', metavar=('X', 'Y', 'Z', 'HEADING', 'PITCH', 'VIEW'))
     parser.add_argument('--samples', type=int, default=96)
     parser.add_argument('--size', type=int, nargs=2, default=(1210, 908))
     parser.add_argument('--clouds', type=float, default=.55)
     parser.add_argument('--blend', type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
-    build(pickle.loads(args.town.read_bytes()), json.loads(args.roads.read_text(encoding='utf-8')))
+    data, wires, drops = (json.loads(p.read_text(encoding='utf-8')) for p in (args.roads, args.wires, args.drops))
+    build(pickle.loads(args.town.read_bytes()), data, wires, drops['drops'], args.wires.resolve().with_suffix(''))
     print('built', flush=True)
     materials.sky(math.radians(47), math.radians(205), args.clouds, .16)
     scene = bpy.context.scene

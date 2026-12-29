@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Front garden, fences, poles and wires."""
+"""Front garden, fences and parking."""
 import math
 
 from . import chance
 from .car import MODELS, car
-from .parts import Parts, Wall
+from .parts import Wall
 
 GROUND = .12
 
@@ -295,80 +295,3 @@ def _planting(props, front, a, b, deep, style, r):
         props.append((kind, *front.point(u, n, GROUND), size, r.uniform(0, 6.3)))
     if style.grime > .25 and b-a > 2. and deep > 2.2 and r.random() < .6:
         props.append(('tree', *front.point(r.uniform(a+.8, b-.8), -min(deep*.5, 1.6), GROUND), r.uniform(.75, 1.1), r.uniform(0, 6.3)))
-
-
-def poles(length, width, houses, seed):
-    """Concrete poles on one side with their wires; houses are service points."""
-    parts, r = Parts(), chance(seed, 'poles')
-    y = -.22
-    xs, x = [], -20.
-    while x < length+40:
-        xs.append(x)
-        x += r.uniform(24, 30)
-    tops = []
-    for i, x in enumerate(xs):
-        height = 10.2+r.uniform(-.3, .3)
-        parts.tube(('concrete', '#a09d95', .35), [(x, y, -.1), (x, y, height)], [.165, .1], 18)
-        for z in (2.6, 5.2, 7.6):
-            parts.tube(('metal', '#8d8f8e'), [(x, y, z), (x, y, z+.05)], .15-.0065*z+.018, 14)
-        if i % 2:
-            _guard(parts, x, y)
-        # Steps for climbing.
-        for k in range(10):
-            z, s = 2.2+.45*k, 1 if k % 2 else -1
-            parts.tube(('metal', '#77797a'), [(x+s*.1, y, z), (x+s*.27, y, z)], .009, 5)
-        arm = Wall((x, y-.9), (x, y+.9))
-        for z in (height-.35, height-1.):
-            parts.box(('metal', '#8b8d8c'), arm, (0, 1.8), (-.04, .04), (z, z+.075))
-        for z, count in ((height-.35, 3), (height-1., 3)):
-            for k in range(count):
-                q = arm.point(.12+.78*k, 0, z+.075)
-                parts.tube(('ceramic', '#d5d3cc'), [q, (q[0], q[1], q[2]+.05), (q[0], q[1], q[2]+.06), (q[0], q[1], q[2]+.15)], [.045, .045, .028, .028], 10)
-        if i % 2 == 0:
-            for s in (-.42, .42):
-                parts.tube(('metal', '#8f9290'), [(x, y+s, height-2.55), (x, y+s, height-2.5), (x, y+s, height-1.75), (x, y+s, height-1.7)], [.2, .23, .23, .15], 18)
-            parts.box(('metal', '#7d807f'), arm, (.3, 1.5), (-.05, .05), (height-2.62, height-2.55))
-        else:
-            parts.box(('metal', '#8e9190'), arm, (.55, .62), (.1, .16), (6., 6.05))
-        # Street light.
-        z = 5.4
-        parts.tube(('metal', '#9a9c9b'), [(x, y, z), (x, y-.5, z+.22), (x, y-.75, z+.25)], .02, 8)
-        parts.box(('metal', '#8b8d8d'), Wall((x-.09, y-.75), (x+.09, y-.75)), (0, .18), (-.05, .45), (z+.2, z+.28))
-        parts.box(('lamp', '#e8ebf0'), Wall((x-.06, y-.75), (x+.06, y-.75)), (0, .12), (0, .4), (z+.192, z+.2))
-        # Junction boxes of the telephone and cable lines.
-        parts.box(('plastic', '#3b3d3f'), arm, (.75, .95), (.12, .3), (5.75, 6.25))
-        for k in range(r.randint(2, 4)):
-            u = r.uniform(-1.6, 1.6)
-            parts.tube(('rubber', '#1b1b1c'), [(x+u-.28, y-.1, 6.1+.1*k), (x+u+.28, y-.1, 6.12+.1*k)], .05, 8)
-        # Slack cable loops down the pole.
-        for k in range(4):
-            a = r.uniform(0, 6.3)
-            loop = [(x+(.17+.09*math.sin(math.pi*t))*math.cos(a), y+(.17+.09*math.sin(math.pi*t))*math.sin(a), 7.3-1.5*t) for t in (j/8 for j in range(9))]
-            parts.tube(('rubber', '#1b1b1c'), loop, .009, 5, False)
-        tops.append((x, y, height))
-    for (x, y, h), (v, _, k) in zip(tops, tops[1:]):
-        for s in (-.78, 0, .78):
-            wire(parts, (x, y+s, h-.13), (v, y+s, k-.13), .42, .006)
-        for s in (-.78, 0, .78):
-            wire(parts, (x, y+s, h-.78), (v, y+s, k-.78), .5, .009)
-        for z, s, size in ((6.95, .16, .012), (6.75, -.16, .011), (6.4, -.12, .02), (6.2, -.14, .014), (6.05, .13, .024), (5.8, -.13, .012)):
-            wire(parts, (x, y+s, z), (v, y+s*r.choice((1, -1)), z+r.uniform(-.1, .1)), r.uniform(.45, .75), size)
-    for p in houses:
-        x, _, h = min(tops, key=lambda t: abs(t[0]-p[0]))
-        parts.tube(('ceramic', '#d5d3cc'), [(p[0], p[1], p[2]-.05), (p[0], p[1], p[2]+.05)], .022, 8)
-        wire(parts, (x, y, 7.), p, .3, .009)
-        wire(parts, (x+r.uniform(-1.5, 1.5), y-.1, 6.2), (p[0], p[1], p[2]-.25), .35, .006)
-    return parts, xs
-
-
-def wire(parts, a, b, sag, size):
-    points = []
-    for k in range(17):
-        t = k/16
-        points.append((a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t-4*sag*t*(1-t)))
-    parts.tube(('rubber', '#151516'), points, size, 5, False)
-
-
-def _guard(parts, x, y):
-    for k in range(9):
-        parts.tube(('plastic', '#b98f2a' if k % 2 else '#1d1d1c'), [(x, y, .25+.15*k), (x, y, .4+.15*k)], .172, 16, False)

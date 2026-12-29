@@ -7,6 +7,7 @@ from blender_generate_buildings import building_roofs, plan_house
 
 from . import chance
 from .blocks import length
+from .drops import attachments
 from .house import Site, build_house
 from .parts import Parts, Wall
 from .roadside import _reach, garden
@@ -25,6 +26,7 @@ class Place:
     roads: dict
     front: int
     fenced: list
+    street: int           # road of the front edge
 
 
 @dataclass
@@ -37,7 +39,8 @@ class House:
     parts: Parts
     props: list
     uses: list
-    service: tuple        # where the wires reach the house
+    attachments: list     # where a service drop may arrive
+    meter: tuple          # end of the pipe from the electricity meter, or None
 
 
 def place_of(lot):
@@ -47,7 +50,7 @@ def place_of(lot):
     # Of two roads the wider frontage usually gets the door and the car.
     front = max((i for i in roads if ring[i].name[0] != 'corner'), key=lambda i: length(ring, i))
     fenced = [i for i, s in enumerate(ring) if s.name[0] == 'cut' and s.s[0] < s.s[1]]
-    return Place(lot.key, [s.a for s in ring], roads, front, fenced)
+    return Place(lot.key, [s.a for s in ring], roads, front, fenced, ring[front].name[1])
 
 
 def house_on(place, developed, now, plan=None):
@@ -70,7 +73,7 @@ def house_on(place, developed, now, plan=None):
         beyond = [w+2 for i, w in place.roads.items() if d[0]*walls[i].n[0]+d[1]*walls[i].n[1] > .7]
         return _reach(ring, p, d)+max(beyond, default=.8)
     specs = [q.spec for _, q in results]
-    parts, entrance = build_house(storeys, TOPS, style, Site(clear, (-NORTH[0], -NORTH[1]), front.n), key, specs)
+    parts, entrance, meter = build_house(storeys, TOPS, style, Site(clear, (-NORTH[0], -NORTH[1]), front.n), key, specs)
     paint = {'covering': style.roof, 'trim': ('paint', style.trim), 'ridge': ('metal', style.roof[1]),
              'gable': (*style.walls, round(style.grime, 2))}
     for spec in specs:
@@ -79,10 +82,8 @@ def house_on(place, developed, now, plan=None):
             parts.face(paint[spec.group_names[group]], *(points[i] for i in f))
     props = []
     uses = garden(parts, props, place, storeys[0], entrance, style)
-    top = max((Wall(a, b) for a, b in zip(storeys[-1], storeys[-1][1:]+storeys[-1][:1])),
-              key=lambda w: w.n[0]*front.n[0]+w.n[1]*front.n[1])
     return House(place, year, results[-1][0].roof_type, storeys, building['plan'], parts, props, uses,
-                 top.point(top.length*.85, .02, TOPS[len(storeys)-1]-.55))
+                 attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
 
 
 def _roofs(style, front, r):

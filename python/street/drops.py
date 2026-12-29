@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Service drops: from the lines of a street to the houses.
+
+A house only says where a line may arrive and from which directions. Lines and poles come
+from wire and know no houses. What belongs together is decided here.
+"""
+from dataclasses import dataclass
+import math
+
+from .parts import Wall
+
+POWER, PHONE = (102,), (104, 105)     # bundle templates of wire: low voltage; telephone, cable, fibre
+LONGEST = 35.
+OVER_ROAD = 5.                        # height that a line keeps above a road
+CLEAR = .4                            # from the walls of other houses
+STAY = 4.                             # metres of detour before a drop moves to another pole
+
+
+@dataclass(frozen=True)
+class Attachment:
+    point: tuple
+    heading: float        # middle of the directions from which a line may arrive
+    arc: float
+
+
+@dataclass(frozen=True)
+class Pole:
+    point: tuple
+    streets: frozenset    # segments of the streets whose lines it carries
+    power: tuple          # points at which a drop may leave
+    phone: tuple
+
+
+def attachments(outline, z):
+    """Below the eaves: three quarters of a turn at an outer corner, half a turn on a long wall."""
+    walls = [Wall(a, b) for a, b in zip(outline, outline[1:]+outline[:1])]
+    result = []
+    for before, wall in zip(walls[-1:]+walls[:-1], walls):
+        turn = before.u[0]*wall.u[1]-before.u[1]*wall.u[0]
+        if turn > .3:
+            n = before.n[0]+wall.n[0], before.n[1]+wall.n[1]
+            size = math.hypot(*n)
+            result.append(Attachment((wall.a[0]+.08*n[0]/size, wall.a[1]+.08*n[1]/size, z), math.atan2(n[1], n[0]), 1.5*math.pi))
+        if wall.length > 4.:
+            result.append(Attachment(wall.point(wall.length/2, .08, z), math.atan2(wall.n[1], wall.n[0]), math.pi))
+    return result
+
+
+def poles(routes, wires):
+    """The poles with the ends of the lines that hang on them."""
+    if wires['version'] != 1:
+        raise ValueError(f"unknown version {wires['version']} of the wires")
+    streets = {}
+    for route in routes:
+        for p in route['points']:
+            streets.setdefault(tuple(p), set()).update(route['roads'])
+    found = {p: ([], []) for p in streets}
+    for cable in wires['cables']:
+        group = 0 if cable['kind'] in POWER else 1 if cable['kind'] in PHONE else None
+        if group is None:
+            continue
+        points = cable['points']
+        for run in (points, points[::-1]):
+            p = min(found, key=lambda p: math.dist(p[:2], run[0][:2]))
+            if math.dist(p[:2], run[0][:2]) > 1.5:
+                continue
+            # A power drop leaves at the pole, a telephone line anywhere close to it.
+            found[p][group].extend([tuple(run[0])] if group == 0 else [tuple(q) for q in run[::4] if .5 < math.dist(q[:2], p[:2]) < 3.])
+    return [Pole(p, frozenset(streets[p]), tuple(power), tuple(phone)) for p, (power, phone) in found.items() if power]
+
+
+def connect(houses, standing, before=None):
+    """Drops by lot, and the lots without one. ``before`` is an earlier result to stay with."""
+    before = before or {}
+    homes = [(h, _middle(h.place.points)) for h in houses]
+    result, refused = {}, []
+    for house, middle in homes:
+        around = [h for h, m in homes if h is not house and math.dist(m, middle) < LONGEST+25.]
+        near = [p for p in standing if math.dist(p.point[:2], middle) < LONGEST+10.]
+        old = before.get(house.place.key)
+        options = [o for p in near for i in range(len(house.attachments))
+                   if (o := _option(house, i, p, around, old))]
+        # The lines of the street at the door come first.
+        options = [o for o in options if o[1]] or options
+        if not options:
+            refused.append(f'lot {house.place.key}: no line within {LONGEST:g} m that clears the houses and the road')
+            continue
+        _, _, i, pole = min(options, key=lambda o: o[0])
+        at = house.attachments[i].point
+        lines = [_hanging(min(pole.power, key=lambda q: math.dist(q, at)), at)]
+        if pole.phone:
+            low = at[0], at[1], at[2]-.22
+            lines.append(_hanging(min(pole.phone, key=lambda q: math.dist(q, low)), low))
+        result[house.place.key] = {'pole': list(pole.point), 'attachment': i, 'lines': lines, 'run': _run(house, at)}
+    return result, refused
+
+
+def _option(house, i, pole, around, old):
+    spot = house.attachments[i]
+    start = min(pole.power, key=lambda q: math.dist(q, spot.point))
+    a, b = spot.point[:2], start[:2]
+    length = math.dist(a, b)
+    off = abs(math.remainder(math.atan2(b[1]-a[1], b[0]-a[0])-spot.heading, 2*math.pi))
+    if length > LONGEST or off > spot.arc/2-math.radians(8):
+        return None
+    if _distance(a, b, house.storeys[-1]) < .04:
+        return None
+    if any(len(h.storeys) >= len(house.storeys) and _distance(a, b, h.storeys[-1]) < CLEAR for h in around):
+        return None
+    foreign, own = 0, house.place.points
+    line = _hanging(start, spot.point)
+    for x, y, z in line:
+        if _inside((x, y), own):
+            continue
+        if any(_inside((x, y), h.place.points) for h in around):
+            foreign += 1
+        elif z < OVER_ROAD:
+            return None
+    cost = length+4.*foreign*length/len(line)
+    if old and old['attachment'] == i and math.dist(old['pole'][:2], pole.point[:2]) < 2.5:
+        cost -= STAY
+    return cost, house.place.street in pole.streets, i, pole
+
+
+def _hanging(a, b, count=16):
+    sag = .0009*math.dist(a, b)**2
+    return [tuple(round(p+(q-p)*t-(4*sag*t*(1-t) if k == 2 else 0.), 4) for k, (p, q) in enumerate(zip(a, b)))
+            for t in (i/count for i in range(count+1))]
+
+
+def _run(house, start):
+    """Along the wall below the eaves to the pipe of the meter, where it reaches that high."""
+    end, ring = house.meter, house.storeys[-1]
+    if end is None or abs(end[2]-start[2]) > .3:
+        return []
+    walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
+
+    def where(p):
+        """Wall and distance along it."""
+        return min(((i, min(max((p[0]-w.a[0])*w.u[0]+(p[1]-w.a[1])*w.u[1], 0.), w.length)) for i, w in enumerate(walls)),
+                   key=lambda o: math.dist(walls[o[0]].point(o[1], 0, 0)[:2], p[:2]))
+    (i, u), (j, v) = where(start), where(end)
+    n, z = len(walls), end[2]
+    corners = [(w.a[0]+.025*(w.n[0]+q.n[0]), w.a[1]+.025*(w.n[1]+q.n[1]), z) for q, w in zip(walls[-1:]+walls[:-1], walls)]
+    ways = []
+    if i == j:
+        ways.append([])
+    else:
+        ways.append([corners[(i+1+k) % n] for k in range((j-i) % n)])
+        ways.append([corners[(i-k) % n] for k in range((i-j) % n)])
+    first, last = walls[i].point(u, .025, z), walls[j].point(v, .025, z)
+    runs = [[start, first, *way, last] for way in ways]
+    return min(runs, key=lambda r: sum(map(math.dist, r, r[1:])))
+
+
+def _middle(points):
+    return tuple(sum(p[k] for p in points)/len(points) for k in (0, 1))
+
+
+def _inside(p, ring):
+    inside = False
+    for (ax, ay), (bx, by) in zip(ring, [*ring[1:], ring[0]]):
+        if (ay > p[1]) != (by > p[1]) and p[0] < ax+(p[1]-ay)*(bx-ax)/(by-ay):
+            inside = not inside
+    return inside
+
+
+def _distance(a, b, ring):
+    """From a stretch to an outline; a stretch wholly inside does not occur here."""
+    def point(p, a, b):
+        d = b[0]-a[0], b[1]-a[1]
+        t = min(max(((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1])/(d[0]**2+d[1]**2), 0.), 1.)
+        return math.dist(p, (a[0]+t*d[0], a[1]+t*d[1]))
+
+    def side(a, b, p):
+        return (b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]) > 0
+    least = math.inf
+    for c, d in zip(ring, [*ring[1:], ring[0]]):
+        if side(a, b, c) != side(a, b, d) and side(c, d, a) != side(c, d, b):
+            return 0.
+        least = min(least, point(a, c, d), point(b, c, d), point(c, a, b), point(d, a, b))
+    return least

@@ -7,7 +7,7 @@ from . import chance
 
 SPAN, SHORTEST, LONGEST = 29., 14., 44.
 INSET = .22           # from the edge of the road, on the gutter
-BESIDE = 4.5          # from the mouth of a street, for a pole that serves both
+BESIDE = 4.5, 11.     # from the mouth of a street: good, and just possible, for a pole that serves both
 STRAIGHT = math.radians(40)
 
 
@@ -40,27 +40,30 @@ def routes(roads, openings, seed, before=()):
         if length < 16.:
             continue
         here = {i for i, _ in street}
-        meetings = [(t, max(segments[o]['width'] for o in joints[n]-here)/2+BESIDE) for t, n in passed if joints[n]-here]
+        meetings = [(t, max(segments[o]['width'] for o in joints[n]-here)/2) for t, n in passed if joints[n]-here]
         options = []
         for side in ('left', 'right'):
             candidates = _candidates(street, side, segments, edges, closed, old)
             candidates = [c for c in candidates if all(math.dist(c[1][:2], p[:2]) > 6. for p in standing)]
-            candidates = [(t, p, stand, cost-8.*any(abs(t-m) < w for m, w in meetings)) for t, p, stand, cost in candidates]
+            candidates = [(*c, 0., {m: gain for m, w in meetings if (gain := sum(4.*(abs(c[0]-m) < w+reach) for reach in BESIDE))})
+                          for c in candidates]
             for t, n in passed:
-                along = max(segments[i]['width'] for i in joints[n] & here)/2+BESIDE
+                along = max(segments[i]['width'] for i in joints[n] & here)/2+BESIDE[t in (0., length)]
                 across = max((segments[i]['width'] for i in joints[n]-here), default=0.)/2+.5
                 near = min(standing, key=lambda p: math.dist(p[:2], nodes[n]), default=None)
                 if near and math.dist(near[:2], nodes[n]) < math.hypot(along, across):
-                    candidates.append((t, near, None, -50.))
+                    # Lines that leave the street pass over gardens, so their span is to be short.
+                    off = min(math.dist(near[:2], p[:2]) for i in joints[n] & here for q in ('left', 'right') for p in edges[i, q]['points'])
+                    candidates.append((t, near, None, -50., max(0., off-3.), {}))
             cost, line = _line(sorted(candidates, key=lambda c: c[0]), length)
             options.append((cost+chance(seed, f'side {street[0][0]} {side}').random(), side, line))
         _, side, line = min(options, key=lambda o: o[0])
-        if len(line) < 2:
+        if not line:
             continue
-        standing += [p for _, p, stand, _ in line if stand]
+        standing += [p for _, p, stand, *_ in line if stand]
         result.append({'seed': chance(seed, f'wires {street[0][0]}').randrange(1, 1 << 30), 'side': -1 if side == 'left' else 1,
-                       'roads': [i for i, _ in street], 'points': [list(p) for _, p, _, _ in line],
-                       'stands': [list(stand) for _, _, stand, _ in line if stand]})
+                       'roads': [i for i, _ in street], 'points': [list(p) for _, p, *_ in line],
+                       'stands': [list(stand) for _, _, stand, *_ in line if stand]})
     return result
 
 
@@ -146,18 +149,22 @@ def _candidates(street, side, segments, edges, closed, old):
 
 
 def _line(candidates, length):
-    """The cheapest row of poles: even spans, ends close to the ends of the street."""
+    """The cheapest row of poles: even spans, ends close to the ends of the street, and one
+    pole, not several, beside every meeting."""
     best = []
-    for j, (t, _, _, cost) in enumerate(candidates):
-        options = [(max(0., (t-10.)/7)**2, None)]
-        for i, (s, *_) in enumerate(candidates[:j]):
+    for j, (t, _, _, cost, off, beside) in enumerate(candidates):
+        gain = sum(beside.values())
+        options = [(max(0., (t-10.)/7)**2-gain, None)]
+        for i, (s, *_, away, passed) in enumerate(candidates[:j]):
             if SHORTEST <= t-s <= LONGEST:
-                options.append((best[i][0]+((t-s-SPAN)/7)**2, i))
+                twice = sum(min(passed[m], beside[m]) for m in passed.keys() & beside)
+                options.append((best[i][0]+((t-s-SPAN)/7)**2+max(off, away)*(t-s)/8-gain+twice, i))
         least, i = min(options, key=lambda o: o[0])
         best.append((least+cost, i))
-    if not best:
+    ends = [(c+max(0., (length-candidates[j][0]-10.)/7)**2, j) for j, (c, i) in enumerate(best) if i is not None]
+    if not ends:
         return math.inf, []
-    total, j = min((c+max(0., (length-candidates[j][0]-10.)/7)**2, j) for j, (c, _) in enumerate(best))
+    total, j = min(ends)
     line = []
     while j is not None:
         line.append(candidates[j])

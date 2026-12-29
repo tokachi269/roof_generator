@@ -85,10 +85,10 @@ def build_house(storeys, tops, style, site, seed, roofs):
         _balcony(parts, *balcony, style, wall if style.second_place != 'ground' else second, tops)
     _porch(parts, entrance, style, balcony, recess)
     _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess)
-    _equipment(parts, floors, style, site, seed, tops, entrance)
+    meter = _equipment(parts, floors, style, site, seed, tops, entrance)
     if chance(seed, 'aerial').random() < (.6 if style.grime > .1 else .15):
         _aerial(parts, roofs, chance(seed, 'aerial place'))
-    return parts, entrance
+    return parts, entrance, meter
 
 
 def _recess(walls, openings, entrance, depth=.91):
@@ -154,6 +154,13 @@ def _covers(w, v):
     offsets = [((p[0]-v.a[0])*v.n[0]+(p[1]-v.a[1])*v.n[1]) for p in (w.a, w.b)]
     middle = ((w.a[0]+w.b[0])/2-v.a[0])*v.u[0]+((w.a[1]+w.b[1])/2-v.a[1])*v.u[1]
     return max(map(abs, offsets)) < .02 and 0 < middle < v.length and w.n[0]*v.n[0]+w.n[1]*v.n[1] > .99
+
+
+def _carries(w, v, u):
+    """The wall w has the point u of the wall v below or on it."""
+    x, y, _ = v.point(u, 0, 0)
+    along, off = ((x-w.a[0])*d[0]+(y-w.a[1])*d[1] for d in (w.u, w.n))
+    return abs(off) < .02 and 0 < along < w.length and w.n[0]*v.n[0]+w.n[1]*v.n[1] > .99
 
 
 def _inset(w, depth):
@@ -433,7 +440,9 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, r
 
 
 def _equipment(parts, floors, style, site, seed, tops, entrance):
-    """Meters, hoods and air conditioning where the wall is free of windows."""
+    """Meters, hoods and air conditioning where the wall is free of windows.
+
+    Returns the upper end of the pipe that rises from the electricity meter."""
     r = chance(seed, 'equipment')
     walls, openings, _ = floors[0]
     grime = round(style.grime, 2)
@@ -447,13 +456,16 @@ def _equipment(parts, floors, style, site, seed, tops, entrance):
         return min(spots, key=lambda u: abs(u-wanted), default=None)
 
     facing = sorted(walls, key=lambda w: -(w.n[0]*site.road[0]+w.n[1]*site.road[1]))
+    meter = None
     for w in facing[:2]:
         u = free(w, 0, .12, entrance[1]+1.3 if w is entrance[0] else w.length*.2)
         if u is None:
             continue
         parts.box(('plastic', '#d8d4c8'), w, (u-.09, u+.09), (0, .11), (1.72, 2.04))
         parts.box(('glass', 'dark'), w, (u-.055, u+.055), (.11, .114), (1.86, 1.98))
-        parts.tube(('plastic', '#cfcabd'), [w.point(u, .03, 2.04), w.point(u, .03, tops[-1]-.5)], .014, 8)
+        high = max(top for (row, _, _), top in zip(floors, tops) if any(_carries(v, w, u) for v in row))
+        meter = w.point(u, .03, high-.5)
+        parts.tube(('plastic', '#cfcabd'), [w.point(u, .03, 2.04), meter], .014, 8)
         break
     sides = sorted(walls, key=lambda w: w.n[0]*site.sun[0]+w.n[1]*site.sun[1])
     for w in sides[:2]:
@@ -485,6 +497,7 @@ def _equipment(parts, floors, style, site, seed, tops, entrance):
             if any(o.wall is on and abs(o.u-along) < o.width/2+.45 and o.z < .9 for o in openings) or (on is entrance[0] and abs(along-entrance[1]) < 1.6):
                 continue
             _cooler(parts, on, along, 2.35 if storey == 0 else 5.2, grime)
+    return meter
 
 
 def _aerial(parts, roofs, r):

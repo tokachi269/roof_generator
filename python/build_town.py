@@ -4,7 +4,8 @@
     python python/build_town.py roads.json town.pickle --plan plan.json
 
 ``roads.json`` comes from ``tools/wire_roads``. ``plan.json`` is written on the first run
-and read on the next, so that the houses stay when the roads were edited a little.
+and read on the next, so that the houses stay when the roads were edited a little. The
+same holds for ``--poles``, the input of ``tools/wire_roads/export_wires.mts``.
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -15,6 +16,7 @@ import sys
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1]/'addon')]
 
+from street.poles import routes
 from street.town import build
 
 
@@ -24,6 +26,7 @@ def main():
     parser.add_argument('town', type=Path)
     parser.add_argument('--plan', type=Path)
     parser.add_argument('--openings', type=Path, help='driveways, to be lowered in the roads')
+    parser.add_argument('--poles', type=Path, help='where the poles stand')
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--developed', type=int, default=1978)
     parser.add_argument('--now', type=int, default=2025)
@@ -38,6 +41,12 @@ def main():
         args.plan.write_text(json.dumps(town.plan), encoding='utf-8')
     if args.openings:
         args.openings.write_text(''.join('%d %s %.3f %.3f\n' % o for o in town.openings), encoding='utf-8')
+    if args.poles:
+        before = json.loads(args.poles.read_text(encoding='utf-8'))['routes'] if args.poles.exists() else ()
+        lines = routes(roads, town.openings, args.seed, before)
+        args.poles.write_text(json.dumps({'version': 1, 'routes': lines}), encoding='utf-8')
+        served = {i for line in lines for i in line['roads']}
+        print('roads without poles:', [s['id'] for s in roads['segments'] if s['id'] not in served])
     print(f'{len(town.houses)} houses on {len(town.plan)} blocks')
     for why in town.refused:
         print('left out:', why)

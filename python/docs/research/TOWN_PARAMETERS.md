@@ -21,21 +21,17 @@ decision or another lot never changes the ones that exist.
 
 ## Generator
 
-`python/street` holds one module per cause: `plan.py` (lots, house, roof), `styles.py` (period),
-`rooms.py`, `house.py` and `windows.py`, `roadside.py`, `car.py`. None of them needs Blender.
-`materials.py` and `python/blender_street.py` turn the result into procedural materials and
-renders:
-
-```
-blender -b --factory-startup --python python/blender_street.py -- \
-    --output street.png --houses 5 --seed 1 --camera 5 -2.6 2.4 0 2 90
-```
+`python/street` holds one module per cause: `blocks.py` and `division.py` (lots), `plan.py`
+(house, roof), `styles.py` (period), `rooms.py`, `house.py` and `windows.py`, `roadside.py`,
+`car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
+`python/blender_street.py` turn the result into procedural materials and renders. The commands
+are listed in [Town design](../current/TOWN.md).
 
 The camera takes position, heading, pitch and field of view, so that a street view of a
-similar road can be put beside the picture. `python/tests/test_street.py` checks that rooms
-fill the storey, windows never overlap and a small edit of a lot keeps house, roof and style.
+similar road can be put beside the picture. The tests `test_street.py`, `test_town.py` and
+`test_service.py` cover rooms and houses, blocks and lots, poles and service drops.
 
-Not there yet: roads that bend or slope, houses with more than two storeys, apartment
+Not there yet: roads that slope, houses with more than two storeys, apartment
 buildings, signs, close-up cars, export with baked textures for a game engine.
 
 ## Colours

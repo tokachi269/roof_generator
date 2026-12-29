@@ -47,6 +47,10 @@ up, and undoing them brings the first house back. The batch script writes the pl
 chosen roof into its report; copied into the building as `"plan"` they apply to the next run.
 A lot that gets another number of corners is not turned along, only checked.
 
+The roof of the plan stays as long as it rises no more than 0.3 m above a slant plane. A square
+house has two gable roofs that are equally good, and the seed picks one by the exact position.
+With `ridge_along` the ridge follows `reference_direction` instead and never turns with an edit.
+
 Measured on 57 lots of one town, both corners at the road moved by a random offset. "Changed"
 means that old and new ground floor share less than 80 % of their common area:
 
@@ -55,6 +59,16 @@ means that old and new ground floor share less than 80 % of their common area:
 | up to 0.05 m | 8 | 0 |
 | up to 0.2 m | 19 | 0 |
 | up to 0.5 m | 26 | 1 |
+
+Measured on a town of 150 houses between the roads of [wire](TOWN.md), every junction and road
+end moved at random. All 150 lots stayed in every case:
+
+| Offset in each direction | Changed houses |
+| --- | --- |
+| up to 0.2 m, ends only | 0 |
+| up to 0.5 m | 1 |
+| up to 1 m | 4 |
+| up to 2 m | 12 |
 
 ## Limits of the model
 
