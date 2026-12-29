@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Houses fitted to lots, checked with Shapely against the limits themselves."""
+import python
+import math
+import random
+import sys
+import unittest
+from pathlib import Path
+
+from shapely.geometry import LineString, Point, Polygon
+
+from roof_generator.core.errors import UnsupportedRoofError
+from roof_generator.core.lot import Lot, LotLimits, house_on_lot, within_slants
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from blender_generate_buildings import building_roofs, plan_house
+from example_town import town
+
+LOTS = {
+    'square': (((0, 0), (11, 0), (11, 12.5), (0, 12.5)), {0: 5}),
+    'narrow': (((0, 0), (5.5, 0), (5.5, 16), (0, 16)), {0: 4}),
+    'slanted': (((0, 0), (10, 1.5), (11.5, 13), (-1.5, 11)), {0: 5}),
+    'triangle': (((0, 0), (17, 0), (3, 13)), {0: 5}),
+    'flag': (((0, 0), (2.5, 0), (2.5, 11), (13, 11), (13, 22), (0, 22)), {0: 4}),
+    'corner': (((0, 0), (9, 0), (12, 3), (12, 12), (0, 11)), {0: 5, 1: 6, 2: 6}),
+    'small': (((0, 0), (7, .6), (6.4, 8.5), (-.4, 8)), {0: 4}),
+}
+TOPS = 3.3, 6.15
+
+
+class Houses(unittest.TestCase):
+    def assert_fits(self, lot, storeys, limits=LotLimits()):
+        whole = Polygon(lot.points)
+        below = whole
+        for outline, top in zip(storeys, TOPS):
+            house = Polygon(outline)
+            self.assertTrue(house.is_valid and house.exterior.is_ccw)
+            self.assertLess(house.difference(below).area, 1e-6)
+            below = house
+            ring = lot.points
+            for i, (a, b) in enumerate(zip(ring, ring[1:]+ring[:1])):
+                distance = LineString((a, b)).distance(house)
+                road = lot.roads.get(i)
+                self.assertGreater(distance, (limits.road_gap if road else limits.gap)-1e-6)
+                if road:
+                    self.assertLessEqual(top, limits.road_slant*(distance+road)+1e-6)
+        self.assertLess(Polygon(storeys[0]).area, limits.coverage*1.35*whole.area)
+        self.assertTrue(within_slants(lot, [(*p, z) for o, z in zip(storeys, TOPS) for p in o]))
+
+    def test_lots_of_many_shapes(self):
+        for name, (points, roads) in LOTS.items():
+            for seed in (0, 1):
+                with self.subTest(name=name, seed=seed):
+                    lot = Lot(points, roads)
+                    storeys = house_on_lot(lot, TOPS, seed=seed)
+                    self.assertEqual(len(storeys), 2)
+                    self.assertEqual(storeys, house_on_lot(lot, TOPS, seed=seed))
+                    self.assert_fits(lot, storeys)
+
+    def test_the_house_follows_the_lot(self):
+        shapes = {name: house_on_lot(Lot(*LOTS[name]), TOPS)[0] for name in LOTS}
+        def slanting(outline):
+            turns = [math.atan2(b[1]-a[1], b[0]-a[0]) % (math.pi/2) for a, b in zip(outline, outline[1:]+outline[:1])]
+            return max(min(abs(t-turns[0]), math.pi/2-abs(t-turns[0])) for t in turns) > .05
+        self.assertFalse(slanting(shapes['square']))
+        self.assertTrue(slanting(shapes['triangle']))
+        self.assertTrue(slanting(shapes['corner']))
+        # The rear part of a flag lot carries the house, not its access.
+        self.assertGreater(min(y for _, y in shapes['flag']), 11)
+
+    def test_slant_planes(self):
+        lot = Lot(*LOTS['square'])
+        # North: 5 m on the boundary and 1.25 m more for every metre to the south.
+        self.assertTrue(within_slants(lot, [(5, 11.5, 6.24)]))
+        self.assertFalse(within_slants(lot, [(5, 11.5, 6.26)]))
+        # Road: 1.25 times the distance to its far side.
+        self.assertTrue(within_slants(lot, [(5, 1, 7.49)]))
+        self.assertFalse(within_slants(lot, [(5, 1, 7.51)]))
+        # The rear lot is not limited by edges that lie beside it.
+        self.assertTrue(within_slants(Lot(*LOTS['flag']), [(6, 14, 9)]))
+
+    def test_refusals(self):
+        with self.assertRaisesRegex(UnsupportedRoofError, 'no house fits'):
+            house_on_lot(Lot(((0, 0), (4, 0), (4, 4), (0, 4)), {0: 4}))
+        with self.assertRaisesRegex(ValueError, 'counterclockwise'):
+            Lot(((0, 0), (0, 9), (9, 9), (9, 0)), {0: 4})
+        with self.assertRaisesRegex(ValueError, 'road'):
+            Lot(((0, 0), (9, 0), (9, 9), (0, 9)), {})
+
+    def test_roofs_stay_over_their_lot(self):
+        buildings = town(random.Random(5), 1, 2)['buildings']
+        self.assertGreater(len(buildings), 12)
+        for building in buildings:
+            with self.subTest(name=building['name']):
+                building = plan_house(building)
+                whole = Polygon(building['lot']['points'])
+                for _, result in building_roofs(building):
+                    for v in result.spec.vertices:
+                        x, y = (a+b for a, b in zip(v[:2], result.spec.location))
+                        self.assertTrue(whole.covers(Point(x, y)))
+
+
+class Layout(unittest.TestCase):
+    def test_lots_do_not_overlap(self):
+        for seed in range(6):
+            lots = [Polygon(l['points']) for l in town(random.Random(seed), 2, 2)['lots']]
+            self.assertTrue(all(p.is_valid and p.exterior.is_ccw for p in lots))
+            for i, p in enumerate(lots):
+                self.assertLess(sum(p.intersection(q).area for q in lots[:i]), 1e-3)
+
+
+if __name__ == '__main__':
+    unittest.main()

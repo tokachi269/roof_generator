@@ -11,6 +11,15 @@ The input is a list of buildings, or an object with "defaults" and "buildings":
      "lower_type": "hip", "lower_pitch": 0.3, "finish": {"eave_overhang": 0.6},
      "storeys": [{"outline": [[0, 0], [12, 0], [12, 9], [0, 9]], "elevation": 3.0}]}
 
+Instead of "storeys" a building can name its lot. The house is then fitted to it:
+
+    {"name": "house_2", "elevations": [3.3, 6.15],
+     "lot": {"points": [[0, 0], [10, 1.5], [11, 13], [-1, 11]], "roads": {"0": 5}},
+     "limits": {"gap": 0.6}, "roofs": [{"roof_type": "gable"}, {"roof_type": "flat"}]}
+
+"roads" gives the road width for each lot edge on a road, counted from 0. The first
+entry of "roofs" that stays inside the lot and below its slant planes is used.
+
 "elevation" is the height of the eaves. A storey can override the roof settings of
 its building. A building that has no valid roof is left out and named in the report
 with its reason; the others are still written. The output format follows the file
@@ -27,15 +36,51 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addon"))
 from roof_generator.core.errors import UnsupportedRoofError
 from roof_generator.core.finish import LEVELS, RoofFinish
 from roof_generator.core.generation import GenerationSettings
+from roof_generator.core.lot import Lot, LotLimits, contains, house_on_lot, within_slants
 from roof_generator.mesh_input import StoreyMesh, generate_storey_meshes
 
 SETTINGS = {f.name for f in fields(GenerationSettings)}
-OTHER = {"name", "storeys", "tolerance", "lower_type", "lower_pitch", "finish"}
+OTHER = {"name", "storeys", "tolerance", "lower_type", "lower_pitch", "finish", "lot", "limits", "elevations", "roofs"}
+
+
+def plan_house(building):
+    """The building with the storeys that fit its lot."""
+    lot = Lot(building["lot"]["points"], building["lot"]["roads"],
+              building["lot"].get("north", (0, 1)))
+    elevations = building.get("elevations", (3.3, 6.15))
+    storeys = house_on_lot(lot, elevations, LotLimits(**building.get("limits", {})),
+                           building.get("seed", 0))
+    return {**building, "storeys": [{"outline": o, "elevation": z} for o, z in zip(storeys, elevations)]}
 
 
 def building_roofs(building, defaults=None, levels=1):
     """Settings and mesh results of one JSON building; raises with the reason."""
     building = {**(defaults or {}), **building}
+    if "lot" not in building:
+        return _roofs(building, levels)
+    if "storeys" not in building:
+        building = plan_house(building)
+    lot = Lot(building["lot"]["points"], building["lot"]["roads"],
+              building["lot"].get("north", (0, 1)))
+    limits = LotLimits(**building.get("limits", {}))
+    reasons = []
+    for roof in building.get("roofs", ({},)):
+        try:
+            results = _roofs({**building, **roof}, levels)
+        except UnsupportedRoofError as exc:
+            reasons.append(str(exc))
+            continue
+        points = [tuple(a + b for a, b in zip(v, r.spec.location)) for _, r in results for v in r.spec.vertices]
+        if not contains(lot, points):
+            reasons.append("the roof reaches over the lot boundary")
+        elif not within_slants(lot, points, limits):
+            reasons.append("the roof rises above a slant plane")
+        else:
+            return results
+    raise UnsupportedRoofError("no roof fits on the lot: " + "; ".join(dict.fromkeys(reasons)))
+
+
+def _roofs(building, levels):
     unknown = set(building) - SETTINGS - OTHER
     if unknown:
         raise ValueError("unknown building settings: " + ", ".join(sorted(unknown)))

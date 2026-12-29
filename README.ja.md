@@ -27,6 +27,7 @@ Blender 4.3以降で、面を張った平面footprintから編集可能な屋根
 建物の外壁は別途作成します。1つのJSONから街全体の屋根を一括生成して`.blend`・`.glb`・
 `.gltf`・`.fbx`に書き出すscriptもあります。
 [仕上げと一括生成](python/docs/current/ROOF_FINISH.md)を参照してください。
+外形の代わりに敷地と道路を渡すと、[敷地に合わせた家](python/docs/current/LOT_HOUSES.md)も作ります。
 
 屋根接続は建物全体で構成してから、決定済みのGraphを固定してsolveします。
 [文書索引](python/docs/README.md)で配布版・未統合kernel・過去の評価を区別し、
@@ -42,7 +43,7 @@ terminalモデルには、隣接する軒supportの平行・逆向き関係と�
 
 ## インストールと使い方
 
-1. [`roof_generator-1.6.0.zip`](packages/roof_generator-1.6.0.zip) を **Download raw file** で保存します。
+1. [`roof_generator-1.7.0.zip`](packages/roof_generator-1.7.0.zip) を **Download raw file** で保存します。
 2. **Edit → Preferences → Add-ons → Install from Disk**でインストールし、**Roof Generator**を有効にします。
 3. Object Modeで、面を張った平面footprint meshを選択します。
 4. サイドバー（**N**）→ **Roof**で屋根種別、勾配、軒高offset、seedを設定し、**Generate roofs**を押します。
@@ -83,7 +84,7 @@ EAVE/GABLEから凹形状のcomplexを厳密なevent演算で構築します。
 python -m pip install -r python/requirements.txt  # 開発用oracleのみ
 python -m unittest discover -s python/tests
 python python/build_addon.py
-blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip dist/roof_generator-1.6.0.zip
+blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip dist/roof_generator-1.7.0.zip
 ```
 
 `addon/roof_generator/core/`が生成pipelineを所有します。Blender adapterは

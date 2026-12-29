@@ -1,13 +1,13 @@
-# Packaged addon contract (1.6.0)
+# Packaged addon contract (1.7.0)
 
-Authority for the distributable `packages/roof_generator-1.6.0.zip`, checked
+Authority for the distributable `packages/roof_generator-1.7.0.zip`, checked
 against `addon/roof_generator/__init__.py` and `core/generation.py`.
 The separate `python/roof_kernel/` implementation is not shipped in this ZIP.
 The [documentation index](../README.md) owns the cross-system status and next gates.
 
-Three parts have their own page: [roofs per storey](STOREY_ROOFS.md),
-[roof types](ROOF_TYPES.md), and [finished roofs, levels of detail and
-batches](ROOF_FINISH.md).
+Four parts have their own page: [roofs per storey](STOREY_ROOFS.md),
+[roof types](ROOF_TYPES.md), [finished roofs, levels of detail and
+batches](ROOF_FINISH.md), and [houses on lots](LOT_HOUSES.md).
 
 ## Input and supported model domains
 

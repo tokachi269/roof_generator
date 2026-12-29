@@ -28,7 +28,8 @@ nonplanar inputs and incomplete searches fail explicitly.
 UVs in metres, and optional level-of-detail copies. Turn it off to get only the roof
 surface with its open perimeter. House walls are a separate modeling task. A script
 builds the roofs of a whole town from one JSON file and writes `.blend`, `.glb`, `.gltf`
-or `.fbx`; see [finished roofs and batches](python/docs/current/ROOF_FINISH.md).
+or `.fbx`; see [finished roofs and batches](python/docs/current/ROOF_FINISH.md). It can
+also start from lots and roads and [fit every house to its lot](python/docs/current/LOT_HOUSES.md).
 
 Roof junctions are constructed globally before fixed embedding.
 The [documentation index](python/docs/README.md) separates the packaged release,
@@ -46,7 +47,7 @@ it does not infer a gable from every parallel edge pair.
 
 ## Installation and use
 
-1. Download [`roof_generator-1.6.0.zip`](packages/roof_generator-1.6.0.zip) with **Download raw file**.
+1. Download [`roof_generator-1.7.0.zip`](packages/roof_generator-1.7.0.zip) with **Download raw file**.
 2. Use **Edit → Preferences → Add-ons → Install from Disk**, then enable **Roof Generator**.
 3. Select filled planar footprint meshes in Object Mode.
 4. Open the sidebar (**N**) → **Roof**, set type, pitch, eave offset and seed, then **Generate roofs**.
@@ -89,7 +90,7 @@ This kernel is not yet the packaged addon's generation path.
 python -m pip install -r python/requirements.txt  # development oracles only
 python -m unittest discover -s python/tests
 python python/build_addon.py
-blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip dist/roof_generator-1.6.0.zip
+blender -b --factory-startup --python-exit-code 1 --python python/blender_smoke_test.py -- --zip dist/roof_generator-1.7.0.zip
 ```
 
 `addon/roof_generator/core/` owns the pipeline. `addon/roof_generator/` contains

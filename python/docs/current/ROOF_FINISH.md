@@ -1,6 +1,7 @@
 # Finished roofs, levels of detail and batches
 
-In the package since 1.6.0. Owners: `core/finish.py` builds the body of a roof,
+In the package since 1.6.0. [Houses fitted to lots](LOT_HOUSES.md) have their own page.
+Owners: `core/finish.py` builds the body of a roof,
 `core/alignment.py` cleans outlines, `mesh_input.py` joins them with the roof model and
 `python/blender_generate_buildings.py` runs many buildings.
 
@@ -51,9 +52,10 @@ The input format is described in the script. The output is `.blend`, `.glb`, `.g
 `.fbx`. A building without a valid roof is left out and named in the report with its
 reason; the exit code stays 0. Only roofs and gable walls are written, not house walls.
 
-`example_town.py` lays out an ordinary Japanese suburb: narrow roads, small lots, a
-0.91 m module, mostly two full storeys with gable, shed, hip and flat roofs. The shares
-are plausible choices, not survey data.
+`example_town.py` lays out the lots of an ordinary Japanese suburb: narrow roads that are
+not quite parallel, slanted lots, cut corners and rear lots with a narrow access. The
+generator fits every house to its lot. The shares of roof types are plausible choices,
+not survey data.
 
 ## Checks
 
