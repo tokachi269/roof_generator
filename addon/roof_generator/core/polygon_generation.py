@@ -2,6 +2,7 @@
 """Polygon support and resolved ends to complete, embedded, seeded roofs."""
 from dataclasses import asdict, dataclass
 import json
+import math
 
 from .cells import decompose
 from .errors import UnsupportedRoofError, GenerationIssue
@@ -13,6 +14,7 @@ from .roof_preference import recommend
 from .roof_regions import minimum_regions
 from .seed import choose, derive, point_identity
 from .solve import problem, solve
+from .roof_types import ROOF_TYPES
 from .wavefront import wavefront
 from .constraints import check_planes
 
@@ -41,8 +43,8 @@ class PolygonTopology:
         for edge in self.graph.edges:
             if edge.boundary is not None:
                 role=self.architecture.role(edge.boundary.edge)
-                expected='gable_end' if role=='gable' else role
-                if edge.kind!=expected:
+                own_eave=edge.kind=='eave' and any(e==edge.boundary.edge for e,_ in self.architecture.changes)
+                if edge.kind!=role and not own_eave:
                     raise UnsupportedRoofError('polygon graph contradicts resolved roof ends')
 
     def inspect_features(self):
@@ -118,11 +120,26 @@ class PolygonCandidates:
 
 
 def candidates(fp, settings):
+    kind=ROOF_TYPES[settings.roof_type]
+    if kind.plane:
+        climbs=_climbs(fp,settings.reference_direction) if settings.roof_type=='shed' else None
+        interpretation=PolygonInterpretation(fp,(),(PolygonRoof(fp,(),settings.roof_type,climbs=climbs),))
+        return _embed_models(interpretation,settings,{():[]},{})
     incidence=wavefront(fp,max_work=settings.max_work)
-    if settings.roof_type=='hip':
-        interpretation=PolygonInterpretation(fp,(),(PolygonRoof(fp,(),'hip'),))
+    fold=settings.fold_share*incidence.run if kind.fold else None
+
+    def model(ends):
+        changes=tuple((e,settings.end_share*_end_run(fp,incidence,e)) for e in ends) if kind.changes else ()
+        return PolygonRoof(fp,ends,settings.roof_type,changes,fold)
+
+    if not kind.ends:
+        interpretation=PolygonInterpretation(fp,(),(model(()),))
         return _embed_models(interpretation,settings,{():[]},{},work=incidence.work)
     available,conflicts,blocked=cap_domain(fp,incidence)
+    if not kind.gable_first:
+        # A gable inside the roof stands on its own slope between two others.
+        beside={e for w in fp.walls for e in (fp.previous[w],fp.following[w])}
+        available=tuple(e for e in available if e not in beside)
     if not fp.orthogonal or fp.walls:
         domain=TerminalDomain(tuple(e for e in range(len(fp.vertices)) if opposed_supports(fp,e)),
                               available,conflicts,blocked)
@@ -134,7 +151,7 @@ def candidates(fp, settings):
                                      max_candidates=settings.max_candidates)
         # A roof leaning on a wall closes without a gable where it has no end.
         choices=[c.selected for c in pool.configurations] or ([()] if fp.walls and pool.complete else [])
-        models=tuple(PolygonRoof(fp,ends) for ends in choices)
+        models=tuple(model(ends) for ends in choices)
         interpretation=PolygonInterpretation(fp,(),models,domain)
         result=_embed_models(interpretation,settings,{m.gable_edges:[] for m in models},{},
                             complete=pool.complete,reason=pool.reason,work=incidence.work+pool.work)
@@ -164,10 +181,42 @@ def candidates(fp, settings):
             configurations.setdefault(option.selected,[]).append(Guide(proposal,option.axis_domains))
         if len(configurations)>settings.max_candidates:
             complete=False;reason='polygon roof candidate budget exhausted';break
-    models=tuple(PolygonRoof(fp,ends) for ends in sorted(configurations))
+    models=tuple(model(ends) for ends in sorted(configurations))
     interpretation=PolygonInterpretation(fp,proposals,models)
     return _embed_models(interpretation,settings,configurations,layouts,
                          complete=complete,reason=reason,work=work)
+
+
+def _end_run(fp, incidence, end):
+    """Horizontal run at which an end closes when it is a slope."""
+    slope=next(s for s in incidence.slopes if s.eaves==(end,))
+    (ax,ay),(bx,by),(x,y)=(incidence.points[v] for v in slope.loop)
+    return ((bx-ax)*(y-ay)-(by-ay)*(x-ax))/math.dist((ax,ay),(bx,by))
+
+
+def _climbs(fp, reference_direction):
+    """Direction of a shed: up from one of the edges, away from no wall.
+
+    Water may run along the wall of a higher storey but not toward it. Of the
+    remaining directions the one that leans most on the walls is taken, then the
+    one closest to the declared rise, across the reference direction.
+    """
+    origin=fp.frame.world_xy((0.,0.))
+    normals=[]
+    for i,j in enumerate(fp.following):
+        a,b=fp.vertices[i],fp.vertices[j];size=math.dist(a,b)
+        normals.append((-(b[1]-a[1])/size,(b[0]-a[0])/size,size))
+    walls=[normals[w] for w in fp.walls]
+    u=reference_direction;size=math.hypot(*u);rise=(-u[1]/size,u[0]/size)
+
+    def preference(d):
+        world=tuple(p-o for p,o in zip(fp.frame.world_xy(d),origin));length=math.hypot(*world)
+        return (round(-sum(s*(x*d[0]+y*d[1]) for x,y,s in walls),9),
+                round(sum(p*q for p,q in zip(world,rise))/length,9),*(round(x,9) for x in d))
+    choices=[n[:2] for n in normals if all(n[0]*x+n[1]*y<1e-9 for x,y,_ in walls)]
+    if not choices:
+        raise UnsupportedRoofError('a shed roof has no direction that falls away from all walls')
+    return max(choices,key=preference)
 
 
 def _embed_models(interpretation, settings, configurations, layouts, *,
@@ -185,10 +234,11 @@ def _embed_models(interpretation, settings, configurations, layouts, *,
                 guide=min(aliases,key=lambda g:(g.proposal.id,g.proposal.source,g.axes))
                 intent=RoofIntent.from_caps(layouts[guide.proposal.id],tuple(a[0] for a in guide.axes),ends)
             graph=topology(model,max_work=settings.max_work)
-            if aliases:intent.verify(graph)
-            stage='geometry_problem';geometry=problem(graph,settings.pitch,settings.eave_height/fp.frame.scale)
+            if aliases:intent.verify(graph,{e for e,_ in model.changes})
+            fold=None if model.fold is None else (model.fold,settings.fold_pitch)
+            stage='geometry_problem';geometry=problem(graph,settings.pitch,settings.eave_height/fp.frame.scale,fold)
             boundary=tuple(sorted(tuple(sorted((outline[e],outline[fp.following[e]]))) for e in ends))
-            namespace='global_roof' if model.roof_type=='gable' else 'global_roof_hip'
+            namespace='global_roof' if model.roof_type=='gable' else 'global_roof_'+model.roof_type
             code=derive(0,namespace,json.dumps((tuple(sorted(outline)),boundary,*walls)))
             constructed.append(PolygonTopology(code,model,tuple(aliases),graph,geometry))
             stage='embedding';check_planes(geometry);mesh=solve(graph,geometry)

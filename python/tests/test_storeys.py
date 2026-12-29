@@ -68,7 +68,7 @@ class StoreyRoofs(unittest.TestCase):
     def test_wall_that_ends_on_a_straight_side_drains_through_a_valley(self):
         roof = lean((((0, 0), (5, 0), (5, 5), (5, 10), (0, 10)),), [1])
         self.assertEqual(kinds(roof)['valley'], 1)
-        self.assertEqual(sum(f.wall_slope is not None for f in roof.mesh.graph.faces), 1)
+        self.assertEqual(sum(f.start is not None for f in roof.mesh.graph.faces), 1)
         self.assert_roof(roof, 50)
 
     def test_slope_around_a_small_storey_is_cut_into_faces_without_holes(self):
@@ -131,8 +131,8 @@ class StoreyRoofs(unittest.TestCase):
         ring = box(0, 0, 9, 9)[::-1]
         with self.assertRaisesRegex(UnsupportedRoofError, 'no eave to drain to'):
             lean((ring[::-1],), range(4))
-        with self.assertRaisesRegex(UnsupportedRoofError, 'gable or hip'):
-            lean((box(0, 0, 9, 3),), [2], 'flat')
+        with self.assertRaisesRegex(UnsupportedRoofError, 'falls away from all walls'):
+            lean((ring[::-1], box(3, 3, 3, 3)[::-1]), range(4, 8), 'shed')
 
     def test_meshes_share_one_building_frame(self):
         def world(points, z):

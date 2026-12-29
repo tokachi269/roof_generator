@@ -31,9 +31,9 @@ A storey that is covered completely gets no roof. Mesh edges carry `wall` (6) an
 ## Refused with a reason
 
 - A lower roof that rises above the eaves of the storey it leans on.
-- An area enclosed by walls on all sides: it has no eave to drain to.
+- An area enclosed by walls on all sides, unless its roof is flat.
 - Outlines that overlap at the same height, or that are not parallel.
-- Flat or shed roofs leaning on a wall.
+- A shed that no direction can drain away from all walls. See [roof types](ROOF_TYPES.md).
 - Courtyards: an outline mesh itself still has no holes.
 
 ## Checks

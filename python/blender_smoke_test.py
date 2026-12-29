@@ -32,8 +32,12 @@ def validate(obj, normal=(0, 0, 1)):
     try:
         assert all(e.is_boundary or e.is_manifold for e in bm.edges)
         assert all(v.is_manifold for v in bm.verts)
+        upright = [item.value for item in obj.data.attributes["roof_upright_i"].data]
+        up = Vector(normal).normalized()
         assert all(
-            f.calc_area() > 1e-8 and f.normal.dot(Vector(normal)) > 0 for f in bm.faces
+            f.calc_area() > 1e-8
+            and (abs(f.normal.dot(up)) < 1e-5 if upright[f.index] else f.normal.dot(up) > 0)
+            for f in bm.faces
         )
         assert all(
             abs((v.co - f.verts[0].co).dot(f.normal)) < 2e-5
@@ -113,6 +117,7 @@ def main():
     assert not (Path(roof_generator.__file__).parent / "dependencies.py").exists()
     from roof_generator.blender_output import generate_objects, RoofRequest
     from roof_generator.core.generation import GenerationSettings
+    from roof_generator.core.roof_types import ROOF_TYPES
     from roof_generator.core.errors import UnsupportedRoofError
 
     for obj in tuple(bpy.data.objects):
@@ -120,8 +125,10 @@ def main():
     rows = []
     fixtures = [
         ("rectangle_" + kind, ((0, 0), (12, 0), (12, 6), (0, 6)), kind)
-        for kind in ("gable", "hip", "shed", "flat")
+        for kind in ROOF_TYPES
     ]
+    corner = ((0, 0), (14, 0), (14, 6), (6, 6), (6, 11), (0, 11))
+    fixtures += [("corner_" + kind, corner, kind) for kind in ROOF_TYPES]
     fixtures.append(
         (
             "compound_flat",

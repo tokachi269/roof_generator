@@ -67,7 +67,7 @@ class RectangleGraphTests(unittest.TestCase):
             "gable": (6, 2, {"ridge": 1, "eave": 2, "gable_end": 4}),
             "hip": (6, 4, {"ridge": 1, "hip": 4, "eave": 4}),
             "flat": (4, 1, {"eave": 4}),
-            "shed": (4, 1, {"eave": 2, "gable_end": 2}),
+            "shed": (4, 1, {"eave": 1, "crest": 1, "gable_end": 2}),
         }
         for kind, (vertices, faces, labels) in expected.items():
             with self.subTest(kind=kind):

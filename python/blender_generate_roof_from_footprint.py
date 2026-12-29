@@ -24,6 +24,7 @@ ADDON_DIR = SCRIPT_DIR.parent / "addon"
 if str(ADDON_DIR) not in sys.path:
     sys.path.insert(0, str(ADDON_DIR))
 from roof_generator.blender_output import generate_object
+from roof_generator.core.roof_types import ROOF_TYPES
 
 
 def main():
@@ -33,9 +34,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--object-name", default=OBJECT_NAME)
     parser.add_argument("--mesh-name", default=None)
-    parser.add_argument(
-        "--roof-type", choices=["flat", "gable", "hip", "shed"], default=ROOF_TYPE
-    )
+    parser.add_argument("--roof-type", choices=sorted(ROOF_TYPES), default=ROOF_TYPE)
     parser.add_argument("--pitch", type=float, default=PITCH)
     parser.add_argument("--eave-height", type=float, default=EAVE_HEIGHT)
     parser.add_argument("--seed", type=int, default=0)

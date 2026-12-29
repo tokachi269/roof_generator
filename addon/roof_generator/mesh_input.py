@@ -4,7 +4,6 @@
 from collections import defaultdict
 from dataclasses import dataclass, replace
 import math
-from types import SimpleNamespace
 from .mesh_frame import (
     MeshSpec,
     PlaneFrame,
@@ -112,7 +111,7 @@ def source_outline(xy, faces):
     if not _valid_drawing(
         outline,
         xy,
-        tuple(SimpleNamespace(loop=f) for f in faces),
+        faces,
         set(loop),
         {edge: "source" for edge in incidence},
     ):
@@ -167,7 +166,7 @@ def _mesh_spec(name, roofs, frame, elevation, mesh_origin):
     anchor = tuple(frame.origin if mesh_origin is None else mesh_origin)
     if len(anchor) != 3 or not all(math.isfinite(x) for x in anchor):
         raise UnsupportedRoofError("mesh origin must be a finite world 3D point")
-    metric, faces, cells, groups, features = [], [], [], [], {}
+    metric, faces, cells, upright, groups, features = [], [], [], [], [], {}
     for part, roof in enumerate(roofs):
         start = len(metric)
         for p in roof.mesh.vertices:
@@ -175,6 +174,7 @@ def _mesh_spec(name, roofs, frame, elevation, mesh_origin):
             metric.append((x, y, z + elevation))
         faces.extend(tuple(start + i for i in f) for f in roof.mesh.faces)
         cells.extend(f.cells[0] for f in roof.mesh.graph.faces)
+        upright.extend(int(f.upright) for f in roof.mesh.graph.faces)
         groups.extend(
             part if len(roofs) > 1 else owners[0] for owners in roof.mesh.face_cells
         )
@@ -189,7 +189,7 @@ def _mesh_spec(name, roofs, frame, elevation, mesh_origin):
         tuple(faces),
         anchor,
         (0.42, 0.17, 0.085, 1),
-        {"roof_cell_i": tuple(cells)},
+        {"roof_cell_i": tuple(cells), "roof_upright_i": tuple(upright)},
         features,
         tuple(groups),
     )

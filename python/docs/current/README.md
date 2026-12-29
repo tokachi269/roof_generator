@@ -5,7 +5,8 @@ against `addon/roof_generator/__init__.py` and `core/generation.py` at `62809e7`
 The separate `python/roof_kernel/` implementation is not shipped in this ZIP.
 The [documentation index](../README.md) owns the cross-system status and next gates.
 
-The source after 1.5.0 also builds [roofs per storey](STOREY_ROOFS.md).
+The source after 1.5.0 also builds [roofs per storey](STOREY_ROOFS.md) and more
+[roof types](ROOF_TYPES.md).
 
 ## Input and supported model domains
 

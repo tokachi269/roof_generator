@@ -10,6 +10,7 @@ from .footprint import EPS, sub, rectangle, area, inside, on_segment, cross, _in
 
 
 from .mesh import RoofMesh
+from .wavefront import TOUCH
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,10 @@ class GeometryProblem:
     ridge_directions: tuple[tuple[tuple[int, int], tuple[float, float]], ...] = ()
     slope_constraints: tuple[
         tuple[int, tuple[float, float, float], tuple[float, float], float], ...
+    ] = ()
+    # Upright faces: a point and the horizontal direction across the face.
+    upright_constraints: tuple[
+        tuple[int, tuple[float, float], tuple[float, float]], ...
     ] = ()
 
     def __post_init__(self):
@@ -79,6 +84,24 @@ class GeometryProblem:
                 raise UnsupportedRoofError("invalid explicit roof slope constraint")
 
 
+@dataclass(frozen=True)
+class Section:
+    """Height over the horizontal run from the eaves, common to all slopes.
+
+    Up to the run ``fold`` the slopes rise with ``fold_pitch``, then with ``pitch``.
+    """
+
+    pitch: float
+    fold: float = 0.0
+    fold_pitch: float = 1.0
+
+    def pitch_at(self, run):
+        return self.fold_pitch if run < self.fold - TOUCH else self.pitch
+
+    def height(self, run):
+        return min(run, self.fold) * self.fold_pitch + max(0.0, run - self.fold) * self.pitch
+
+
 def _support(face):
     if face.support is not None:
         return face.support
@@ -89,8 +112,8 @@ def _support(face):
 
 def _spring(graph, face):
     """Where the slope starts: a point, its inward direction and rise there."""
-    if face.wall_slope is not None:
-        start = face.wall_slope
+    if face.start is not None:
+        start = face.start
         return start.point, start.inward, start.rise
     a, vector = _eave_line(graph, face)
     size = math.hypot(*vector)
@@ -115,7 +138,7 @@ def _eave_line(graph, face):
     return a, vector
 
 
-def problem(graph, pitch=0.5, eave_height=0.0):
+def problem(graph, pitch=0.5, eave_height=0.0, fold=None):
     """SGA21-ready variables and nonflat anchors; no topology/plane decisions."""
     if (
         not math.isfinite(pitch)
@@ -123,15 +146,12 @@ def problem(graph, pitch=0.5, eave_height=0.0):
         or not math.isfinite(eave_height)
     ):
         raise UnsupportedRoofError("positive finite pitch and finite eave required")
+    section = Section(pitch) if fold is None else Section(pitch, *fold)
     if graph.roof_type != "flat":
         for face in graph.faces:
             _spring(graph, face)
     if graph.roof_type == "shed":
-        eave = graph.faces[0].eaves[0]
-        a, b = graph.outline[eave], graph.outline[(eave + 1) % len(graph.outline)]
-        vector = sub(b, a)
-        length = math.hypot(*vector)
-        inward = (-vector[1] / length, vector[0] / length)
+        a, inward, _ = _spring(graph, graph.faces[0])
         vertices = tuple(
             (
                 *v.seed,
@@ -154,11 +174,17 @@ def problem(graph, pitch=0.5, eave_height=0.0):
     # A single-quadrilateral roof is a primitive with its own height anchors.
     quadrilateral = (
         len(graph.outline) == 4
+        and graph.roof_type in ("gable", "hip")
         and not rectangle(graph.outline)
         and all(e.kind != "wall" for e in graph.edges)
     )
     heights = {}
-    at_eave = {i for e in graph.edges if e.kind == "eave" for i in e.vertices}
+    # The eave of an end that starts to climb later lies higher.
+    at_eave = {
+        i for e in graph.edges
+        if e.kind == "eave" and graph.faces[e.faces[0]].start is None
+        for i in e.vertices
+    }
     for i, v in enumerate(graph.vertices):
         # A corner between two gable ends or higher walls touches no eave: its
         # slope is already above the eave there, exactly as at a ridge end.
@@ -167,10 +193,10 @@ def problem(graph, pitch=0.5, eave_height=0.0):
             heights[i] = eave_height
         elif raised:
             if v.boundary is not None:
-                face = next(f for f in graph.faces if i in f.loop)
+                face = next(f for f in graph.faces if i in f.loop and not f.upright)
                 origin, inward, rise = _spring(graph, face)
                 distance = sum(x * y for x, y in zip(sub(v.seed, origin), inward))
-                heights[i] = eave_height + pitch * (rise + distance)
+                heights[i] = eave_height + section.height(rise) + section.pitch_at(rise) * distance
             else:
                 heights[i] = eave_height + pitch * min(lengths) / 2
     for edge in graph.edges:
@@ -196,7 +222,10 @@ def problem(graph, pitch=0.5, eave_height=0.0):
         width = abs(sum(x * y for x, y in zip(sub(b, a), inward)))
         if width <= EPS:
             raise UnsupportedRoofError("interior ridge has coincident receiving eaves")
-        height = eave_height + pitch * (width + low + high) / 2
+        # Both slopes are cut by one section, so they carry the same pitch here.
+        height = eave_height + (
+            section.pitch_at(low) * width + section.height(low) + section.height(high)
+        ) / 2
         for v in edge.vertices:
             if v in heights and abs(heights[v] - height) > 4 * EPS:
                 raise UnsupportedRoofError("interior ridge height anchors conflict")
@@ -230,11 +259,15 @@ def problem(graph, pitch=0.5, eave_height=0.0):
                     vector = actual
             size = math.hypot(*vector)
             directions.append((edge.vertices, tuple(v / size for v in vector)))
-    slopes = []
+    slopes, uprights = [], []
     if graph.roof_type != "flat":
         for fi, face in enumerate(graph.faces):
             origin, inward, rise = _spring(graph, face)
-            slopes.append((fi, (*origin, eave_height + pitch * rise), inward, pitch))
+            if face.upright:
+                uprights.append((fi, origin, inward))
+                continue
+            slopes.append((fi, (*origin, eave_height + section.height(rise)), inward,
+                           section.pitch_at(rise)))
     return GeometryProblem(
         seeds,
         tuple(f.loop for f in graph.faces),
@@ -243,6 +276,7 @@ def problem(graph, pitch=0.5, eave_height=0.0):
         tuple(sorted(heights.items())),
         tuple(directions),
         tuple(slopes),
+        tuple(uprights),
     )
 
 
@@ -317,8 +351,8 @@ def embed(graph, geometry):
     """Solve coordinates only, leaving surface validation to RoofMesh."""
     if geometry.faces != tuple(f.loop for f in graph.faces):
         raise UnsupportedRoofError("solve problem changes roof incidence")
-    if graph.roof_type == "flat" or (
-        graph.roof_type in {"shed", "gable"} and rectangle(graph.outline)
+    if graph.roof_type in {"flat", "shed"} or (
+        graph.roof_type == "gable" and rectangle(graph.outline)
         and all(f.cells == (0,) for f in graph.faces)
         and all(e.kind != "wall" for e in graph.edges)
     ):

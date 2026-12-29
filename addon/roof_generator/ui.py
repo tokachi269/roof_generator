@@ -10,14 +10,30 @@ from bpy.props import (
     PointerProperty,
 )
 
+from .core.roof_types import ROOF_TYPES
+
 
 class RoofSettings(bpy.types.PropertyGroup):
     roof_type: EnumProperty(
         name="Roof type",
-        items=[(k, k.title(), "") for k in ("gable", "hip", "shed", "flat")],
+        items=[(k, t.label, "") for k, t in ROOF_TYPES.items()],
         default="gable",
     )
     pitch: FloatProperty(name="Pitch", default=0.5, min=0.001, max=4)
+    end_share: FloatProperty(
+        name="Gable break",
+        description="Where the end changes between slope and gable, as a share of "
+        "its rise",
+        default=0.5, min=0.05, max=0.95, subtype="FACTOR",
+    )
+    fold_pitch: FloatProperty(
+        name="Pitch below the fold", default=1.5, min=0.001, max=10
+    )
+    fold_share: FloatProperty(
+        name="Fold position",
+        description="Share of the deepest horizontal run where the pitch changes",
+        default=0.4, min=0.05, max=0.95, subtype="FACTOR",
+    )
     eave_height: FloatProperty(name="Eave offset", default=0)
     seed: IntProperty(name="Generation seed", default=0)
     building: BoolProperty(
@@ -29,7 +45,7 @@ class RoofSettings(bpy.types.PropertyGroup):
     lower_type: EnumProperty(
         name="Lower roof type",
         description="Roof parts that lean on the wall of a higher storey",
-        items=[(k, k.title(), "") for k in ("gable", "hip")],
+        items=[(k, t.label, "") for k, t in ROOF_TYPES.items()],
         default="gable",
     )
     lower_pitch: FloatProperty(name="Lower roof pitch", default=0.3, min=0.001, max=4)
@@ -71,6 +87,9 @@ class GenerateRoof(bpy.types.Operator):
                         settings.pitch,
                         settings.eave_height,
                         settings.seed,
+                        end_share=settings.end_share,
+                        fold_pitch=settings.fold_pitch,
+                        fold_share=settings.fold_share,
                     ),
                     lower_type=settings.lower_type,
                     lower_pitch=settings.lower_pitch,
@@ -102,9 +121,14 @@ class RoofPanel(bpy.types.Panel):
 
     def draw(self, context):
         settings = context.scene.roof_generator
+        kinds = [ROOF_TYPES[settings.roof_type]]
+        if settings.building:
+            kinds.append(ROOF_TYPES[settings.lower_type])
         for key in (
             "roof_type",
             "pitch",
+            *(("end_share",) if any(k.changes for k in kinds) else ()),
+            *(("fold_pitch", "fold_share") if any(k.fold for k in kinds) else ()),
             "eave_height",
             "seed",
             "building",

@@ -6,7 +6,7 @@ from .core.generation import GenerationSettings
 from .core.errors import UnsupportedRoofError
 
 FEATURE_CODES = {"ridge": 1, "hip": 2, "valley": 3, "eave": 4, "gable_end": 5,
-                 "wall": 6, "seam": 7}
+                 "wall": 6, "seam": 7, "crest": 8, "fold": 9, "gable_foot": 10, "verge": 11}
 
 
 @dataclass(frozen=True)

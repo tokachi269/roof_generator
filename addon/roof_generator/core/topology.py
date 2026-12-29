@@ -83,8 +83,8 @@ def _rectangle_graph(
         for i in range(4):
             semantics[_key(i, (i + 1) % 4)] = (
                 "eave"
-                if roof_type == "flat" or i in (base, (base + 2) % 4)
-                else "gable_end"
+                if roof_type == "flat" or i == base
+                else "crest" if i == (base + 2) % 4 else "gable_end"
             )
     elif roof_type == "hip" and abs(lengths[base] - lengths[(base + 1) % 4]) <= 1e-9:
         seeds.append((0, 0))
@@ -772,8 +772,8 @@ def quadrilateral_graph(footprint, roof_type, *, eave=0):
         semantics = {
             _key(i, (i + 1) % 4): (
                 "eave"
-                if roof_type == "flat" or i in (eave, (eave + 2) % 4)
-                else "gable_end"
+                if roof_type == "flat" or i == eave
+                else "crest" if i == (eave + 2) % 4 else "gable_end"
             )
             for i in range(4)
         }

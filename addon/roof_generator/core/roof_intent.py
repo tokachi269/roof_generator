@@ -205,12 +205,17 @@ class RoofIntent:
             gaps.append((-1, 'no representable gable end'))
         return CapIntent(tuple(selected), tuple(gaps))
 
-    def verify(self, graph):
-        """Observe graph boundary incidence, never change it to fit the guide."""
+    def verify(self, graph, changing=()):
+        """Observe graph boundary incidence, never change it to fit the guide.
+
+        A ``changing`` end is partly eave and partly gable, as its model declares.
+        """
         from .footprint import EPS
         if graph.outline != self.outline:
             raise IntentError('graph belongs to a different exterior boundary')
         for expected in self.intervals:
+            if expected.edge in changing:
+                continue
             lo, hi = expected.interval
             for edge in graph.edges:
                 span = edge.boundary

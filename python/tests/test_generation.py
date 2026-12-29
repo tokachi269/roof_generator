@@ -32,7 +32,7 @@ class GenerationProof(unittest.TestCase):
         self.assertEqual(r.mesh.faces, g.geometry_problem.faces)
         self.assertEqual(r.mesh.graph, g.selected.graph)
 
-    def test_flat_compound_consumes_all_cuts_without_pitched_prior(self):
+    def test_flat_compound_is_one_face_without_internal_edges(self):
         for name in (
             "orthogonal_U",
             "cross",
@@ -52,10 +52,6 @@ class GenerationProof(unittest.TestCase):
                     p[2] == 3 / r.generation.footprint.frame.scale
                     for p in r.mesh.vertices
                 )
-            )
-            self.assertEqual(
-                r.mesh.graph.faces[0].cells,
-                tuple(range(len(r.generation.selected.architecture.members))),
             )
 
 

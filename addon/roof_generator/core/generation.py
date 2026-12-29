@@ -11,6 +11,7 @@ from .architecture_selection import recommend, Recommendation, Policy
 from .topology_candidates import TopologyCandidate, TopologyCandidates
 from .solve import solve
 from .mesh import RoofMesh
+from .roof_types import ROOF_TYPES
 from .seed import derive
 if TYPE_CHECKING:
     from .roof_candidates import RoofCandidates
@@ -29,9 +30,16 @@ class GenerationSettings:
     max_candidates: int = 4096
     max_work: int = 65536
     max_axis_assignments: int = 4096
+    # Dutch gable: share of the end's rise where its gable starts. Half-hip: where
+    # its gable stops.
+    end_share: float = 0.5
+    # Gambrel and mansard: pitch below the fold, and the share of the deepest run
+    # where the fold lies.
+    fold_pitch: float = 1.5
+    fold_share: float = 0.4
 
     def __post_init__(self):
-        if self.roof_type not in {"gable", "hip", "shed", "flat"}:
+        if self.roof_type not in ROOF_TYPES:
             raise ValueError("unsupported roof type")
         if (
             not math.isfinite(self.pitch)
@@ -40,6 +48,10 @@ class GenerationSettings:
             or not math.isfinite(self.eave_height)
         ):
             raise ValueError("positive finite pitch and finite eave height required")
+        if not all(0 < x < 1 for x in (self.end_share, self.fold_share)):
+            raise ValueError("end and fold shares must lie between 0 and 1")
+        if not 0 < self.fold_pitch < math.inf:
+            raise ValueError("positive finite fold pitch required")
         if (
             len(self.reference_direction) != 2
             or not all(math.isfinite(x) for x in self.reference_direction)
@@ -87,14 +99,8 @@ def prepare(fp, settings=GenerationSettings()):
     search = candidates(
         fp, max_candidates=settings.max_candidates, max_work=settings.max_work
     )
-    # A pitched-roof evaluation is not a flat-roof prior. None retains the
-    # minimum family without ranking; interpretation stays roof-independent.
-    policy = (
-        None
-        if settings.roof_type == "flat"
-        else Policy(metres_per_unit=settings.metres_per_unit)
-    )
-    interpretation = recommend(search, policy, defer_ranking=True)
+    interpretation = recommend(search, Policy(metres_per_unit=settings.metres_per_unit),
+                               defer_ranking=True)
     from .roof_candidates import roof_candidates
     pool = roof_candidates(fp,interpretation,settings)
     return Generation(fp, settings, interpretation, pool, pool.select(settings.seed))
@@ -102,14 +108,11 @@ def prepare(fp, settings=GenerationSettings()):
 
 def uses_polygon_model(fp, roof_type):
     """Input/model dispatch shared with staged inspection, never failure retry."""
-    if fp.walls:
-        if len(fp.walls) == len(fp.vertices):
-            raise UnsupportedRoofError('an area enclosed by higher storeys has no eave to drain to')
-        if roof_type not in ('gable','hip'):
-            raise UnsupportedRoofError('a lower roof against a wall must be gable or hip')
-        return True
-    return roof_type=='hip' or (roof_type=='gable' and
-           (fp.orthogonal or len(fp.vertices)!=4 or bool(fp.reflex)))
+    if len(fp.walls) == len(fp.vertices) and roof_type != 'flat':
+        raise UnsupportedRoofError('an area enclosed by higher storeys has no eave to drain to')
+    # Only a gable on a quadrilateral without parallel sides is another model.
+    return (roof_type!='gable' or bool(fp.walls) or fp.orthogonal or len(fp.vertices)!=4
+            or bool(fp.reflex))
 
 
 def generate_roof(points, settings=GenerationSettings()):

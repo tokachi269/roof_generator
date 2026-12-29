@@ -23,7 +23,7 @@ def _valid_drawing(outline, seeds, faces, locations, semantics, following=None):
         for j, q in enumerate(seeds[:i])
     ) or any(not inside(p, outline, following) for i, p in enumerate(seeds) if i not in locations):
         return False
-    if any(area(tuple(seeds[i] for i in f.loop)) <= EPS**2 for f in faces):
+    if any(area(tuple(seeds[i] for i in loop)) <= EPS**2 for loop in faces):
         return False
     edges = tuple(semantics)
     for index, (a, b) in enumerate(edges):
@@ -125,7 +125,8 @@ def ridge_seeds(
     for vertex, row in zip(variables, rows):
         p, d = lines[vertex]
         result[vertex] = tuple(p[k] + row[-1] * d[k] for k in (0, 1))
-    if not _valid_drawing(outline, result, faces, locations, semantics):
+    loops = tuple(f.loop for f in faces)
+    if not _valid_drawing(outline, result, loops, locations, semantics):
         # Backtrack only disposable XY, towards each local pair's declared ridge axes'
         # common point. That coincident limit is never emitted. This keeps the
         # graph, both axes and boundary fixed while finding a noncrossing seed.
@@ -155,7 +156,7 @@ def ridge_seeds(
                     + fraction * (original[vertex][k] - targets[vertex][k])
                     for k in (0, 1)
                 )
-            if _valid_drawing(outline, result, faces, locations, semantics):
+            if _valid_drawing(outline, result, loops, locations, semantics):
                 break
         else:
             raise UnsupportedRoofError("no nondegenerate interior ridge initializer")
@@ -181,7 +182,7 @@ def middle_seeds(outline, seeds, faces, locations, semantics, host_ports, slots)
         result[junction] = (
             axis if equal else tuple((opening[k] + axis[k]) / 2 for k in (0, 1))
         )
-    if not _valid_drawing(outline, result, faces, locations, semantics):
+    if not _valid_drawing(outline, result, tuple(f.loop for f in faces), locations, semantics):
         raise UnsupportedRoofError("middle-junction initializer has no valid drawing")
     return tuple(result)
 

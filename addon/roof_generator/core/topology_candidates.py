@@ -178,7 +178,7 @@ def validate_authority(architecture, composition, geometry, axes):
     if not _valid_drawing(
         graph.outline,
         tuple(v.seed for v in graph.vertices),
-        graph.faces,
+        tuple(f.loop for f in graph.faces),
         locations,
         {e.vertices: e.kind for e in graph.edges},
     ):
@@ -268,23 +268,6 @@ def build_candidates(
                 else:
                     score = 0
                     resolved = resolve(architecture, tuple(m.axes[0] for m in architecture.members))
-                shed_edge = None
-                if roof_type == "shed" and len(d.cells) == 1:
-                    # The declared reference frame fixes directional intent;
-                    # cyclic vertex order cannot reverse the low eave.
-                    u = reference_direction
-                    rise = (-u[1], u[0])
-                    world = tuple(
-                        d.footprint.frame.world_xy(p) for p in d.footprint.vertices
-                    )
-                    shed_edge = max(
-                        range(4),
-                        key=lambda i: (
-                            -(world[(i + 1) % 4][1] - world[i][1]) * rise[0]
-                            + (world[(i + 1) % 4][0] - world[i][0]) * rise[1]
-                        )
-                        / math.dist(world[i], world[(i + 1) % 4]),
-                    )
                 configs = roof_configurations(resolved, evaluation.symmetry) if roof_type == "gable" else (None,)
                 found = False
                 for index, ends in enumerate(configs):
@@ -299,7 +282,7 @@ def build_candidates(
                         tuple((j.cells, j.kind) for j in ends.joints) if ends else ()))
                     try:
                         stage = "composition"
-                        composition = compose(authority, roof_type, shed_edge=shed_edge)
+                        composition = compose(authority, roof_type)
                         stage = "geometry_problem"
                         geometry = problem(composition.graph, pitch, eave_height / d.footprint.frame.scale)
                         stable_id = candidate_id(authority.architecture, composition, axes, identity)
@@ -346,25 +329,7 @@ def _quadrilateral_candidates(
         fp = architecture.decomposition.footprint
         identity = point_identity(fp, reference_direction)
         partition_key = partition_id(architecture.decomposition, reference_direction)
-        if roof_type == "gable":
-            eaves = (0, 1)
-        elif roof_type == "shed":
-            u = reference_direction
-            rise = (-u[1], u[0])
-            world = tuple(fp.frame.world_xy(p) for p in fp.vertices)
-            eaves = (
-                max(
-                    range(4),
-                    key=lambda i: (
-                        -(world[(i + 1) % 4][1] - world[i][1]) * rise[0]
-                        + (world[(i + 1) % 4][0] - world[i][0]) * rise[1]
-                    )
-                    / math.dist(world[i], world[(i + 1) % 4]),
-                ),
-            )
-        else:
-            eaves = (0,)
-        for eave in eaves:
+        for eave in (0, 1) if roof_type == "gable" else (0,):
             try:
                 graph = quadrilateral_graph(fp, roof_type, eave=eave)
                 composition = primitive_composition(graph)

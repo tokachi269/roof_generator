@@ -9,23 +9,28 @@ from .errors import UnsupportedRoofError
 from .provenance import BoundaryPoint, BoundarySpan
 from .footprint import Point, one_ring
 
-# A "wall" edge is where the roof meets a higher storey. A "seam" joins two faces
-# of one slope that surrounds a storey, because a face cannot have a hole.
-EXTERIOR = frozenset(("eave", "gable_end", "wall"))
-KINDS = frozenset(("ridge", "hip", "valley", "seam")) | EXTERIOR
+# A "wall" edge is where the roof meets a higher storey, a "crest" the high end of
+# a single slope. A "seam" joins two faces of one slope that surrounds a storey,
+# because a face cannot have a hole. At a "fold" the slope changes its pitch. An
+# upright gable inside the roof stands on a "gable_foot" below its "verge" edges.
+EXTERIOR = frozenset(("eave", "gable_end", "wall", "crest"))
+KINDS = frozenset(
+    ("ridge", "hip", "valley", "seam", "fold", "gable_foot", "verge")
+) | EXTERIOR
 
 
 @dataclass(frozen=True)
-class WallSlope:
-    """A slope without an eave: it starts at one point and climbs along a wall.
+class FaceStart:
+    """Plane of a face that no eave declares: a point, and the way it climbs.
 
-    ``rise`` is the horizontal run from the eave to that point, so its height is
-    the pitch times the rise.
+    ``rise`` is the horizontal run from the eaves that reaches the height of the
+    point. An ``upright`` face is a gable standing across ``inward``.
     """
 
     point: Point
     inward: Point
     rise: float
+    upright: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,7 +49,11 @@ class RoofFace:
     # Selected supporting exterior eave line when this face has no incident
     # eave. This is geometry authority, separate from physical edge ownership.
     support: int | None = None
-    wall_slope: WallSlope | None = None
+    start: FaceStart | None = None
+
+    @property
+    def upright(self):
+        return self.start is not None and self.start.upright
 
 
 @dataclass(frozen=True)
@@ -192,6 +201,24 @@ class RoofGraph:
             ):
                 raise UnsupportedRoofError("nonmanifold vertex link")
 
+    def plan(self):
+        """Faces and edges seen from above, where upright faces are only lines."""
+        faces = tuple(f.loop for f in self.faces if not f.upright)
+        edges = {e.vertices: e.kind for e in self.edges}
+        for face in (f for f in self.faces if f.upright):
+            x, y = face.start.inward
+            order = sorted(face.loop, key=lambda v: self.vertices[v].seed[0] * y - self.vertices[v].seed[1] * x)
+            for a, b in zip(face.loop, face.loop[1:] + face.loop[:1]):
+                i, j = sorted((order.index(a), order.index(b)))
+                between = order[i + 1:j]
+                if not between:
+                    continue
+                kind = edges.pop(tuple(sorted((a, b))))
+                for pair in zip(order[i:j], order[i + 1:j + 1]):
+                    edges.setdefault(tuple(sorted(pair)), kind)
+                faces = tuple(_through(loop, order[i:j + 1]) for loop in faces)
+        return faces, edges
+
     def inspect(self):
         """Read the authoritative graph; do not derive semantics from geometry."""
         from dataclasses import asdict
@@ -210,6 +237,18 @@ class RoofGraph:
             "features": dict(Counter(e.kind for e in self.edges)),
             "face_adjacency": [e.faces for e in self.edges if len(e.faces) == 2],
         }
+
+
+def _through(loop, path):
+    """Let the edge between the ends of a path run along the whole path."""
+    result = []
+    for a, b in zip(loop, loop[1:] + loop[:1]):
+        result.append(a)
+        if (a, b) == (path[0], path[-1]):
+            result.extend(path[1:-1])
+        elif (b, a) == (path[0], path[-1]):
+            result.extend(path[-2:0:-1])
+    return tuple(result)
 
 
 def _connected(graph):

@@ -33,18 +33,19 @@ class RoofMesh:
                 for j, q in enumerate(self.vertices[:i])
             ):
                 raise UnsupportedRoofError("mesh has coincident graph vertices")
+        faces, edges = self.graph.plan()
         if not _valid_drawing(
             self.graph.outline,
             tuple(p[:2] for p in self.vertices),
-            self.graph.faces,
+            faces,
             {i for i, v in enumerate(self.graph.vertices) if v.boundary is not None},
-            {e.vertices: e.kind for e in self.graph.edges},
+            edges,
             self.graph.following,
         ):
             raise UnsupportedRoofError("mesh has an invalid footprint projection")
         for face in self.graph.faces:
             points = tuple(self.vertices[i] for i in face.loop)
-            if area(tuple(p[:2] for p in points)) <= EPS**2:
+            if not face.upright and area(tuple(p[:2] for p in points)) <= EPS**2:
                 raise UnsupportedRoofError("mesh face has nonpositive projection")
             # Oriented polygon normal, not the first fan triangle: a concave
             # face can start at a reflex vertex while its cycle remains CCW.
@@ -62,7 +63,12 @@ class RoofMesh:
             normal = tuple(v / size for v in candidate) if size > EPS**2 else None
             if (
                 normal is None
-                or normal[2] <= 0
+                or (
+                    abs(normal[2]) > EPS * 20
+                    or normal[0] * face.start.inward[0] + normal[1] * face.start.inward[1] >= 0
+                    if face.upright
+                    else normal[2] <= 0
+                )
                 or any(
                     abs(sum((p[k] - points[0][k]) * normal[k] for k in range(3)))
                     > EPS * 20

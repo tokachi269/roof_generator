@@ -9,11 +9,15 @@ def plane_equations(problem):
         (face, (-pitch * inward[0], -pitch * inward[1], 1.0),
          origin[2] - pitch * sum(origin[k] * inward[k] for k in (0, 1)))
         for face, origin, inward, pitch in problem.slope_constraints
+    ) + tuple(
+        (face, (*inward, 0.0), sum(origin[k] * inward[k] for k in (0, 1)))
+        for face, origin, inward in problem.upright_constraints
     )
 
 
 def has_fixed_planes(problem):
-    return {face for face, *_ in problem.slope_constraints} == set(range(len(problem.faces)))
+    declared = problem.slope_constraints + problem.upright_constraints
+    return {face for face, *_ in declared} == set(range(len(problem.faces)))
 
 
 def check_planes(problem, tolerance=1e-8):
