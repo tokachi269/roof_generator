@@ -80,6 +80,9 @@ the housing survey of 2018, the last period carried on to today.
 2019 and September 2023 ([national survey](https://www.stat.go.jp/data/jyutaku/2023/pdf/kouzou_gaiyou.pdf)),
 some 3 % each year. An old house therefore mostly shows newer paint or boards.
 
+Houses of one street were built around the same time and are kept alike. `streets` says how much
+the street decides (.4, assumed). It moves years between streets, not the shares of the town.
+
 Lots in the old quarters of Sumida (Mukojima, Kyojima, Oshiage), same source: under 50 m² 27.5 %, to 60 m²
 10.1 %, to 80 m² 17.8 %, to 100 m² 17.1 %, to 200 m² 17.0 %, more 2.4 %. A block is divided into
 holdings first and each holding for lots of its own size. The generator still makes too few
@@ -124,7 +127,10 @@ that sheds water onto it (`Parts.water`); the materials read the distance from i
 | Damp and shade | Green, in places reddish brown algae on the north side and low down | [builders](https://www.lrtk.lefixea.com/blog-js/exterior-wall-inspection245); the colours and amounts are assumed |
 | Bare concrete ages all over | Even film, most below the top and at the foot, without a sharp border | measured in pictures, below |
 
-Everything only darkens the surface, so its texture stays visible. Paint resets the wall, not the
+| Sun on roofs | The coat bleaches towards grey | observed (Adachi, Machida) |
+| Water that stays on roofs | Dark green growth at the lower edges of the courses, lichen spots, more to the north | moss after some ten years, [roofers](https://itp.ne.jp/kurashi-column/roof-exterior/article139/); amounts assumed |
+
+Dirt on walls only darkens the surface, so its texture stays visible. Paint resets the wall, not the
 garden wall. Compared with four street views, wall against asphalt in the same light:
 
 | Block wall | Brightness, median | Brightest to darkest 5 % | Top row to middle |

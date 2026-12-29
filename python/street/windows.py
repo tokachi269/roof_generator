@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import math
 
+from .styles import SILVER
+
 OUT, IN = .028, -.07      # the frame stands a little in front of the wall
 
 
@@ -184,11 +186,20 @@ def door(parts, o, style):
     if not style.door:
         # Sliding leaves of frosted glass, one behind the other.
         middle = (u0+u1)/2
-        bars = [z0+(z1-z0)*k for k in (.22, .48, .74)]
+        # Upright slats before the glass on the brown ones, cross bars on the plain ones.
+        lattice = style.sash != SILVER
+        bars = [] if lattice else [z0+(z1-z0)*k for k in (.22, .48, .74)]
         _sash(parts, w, metal, 'frosted', u0+.04, middle+.03, z0+.02, z1-.04, -.045, bars)
         _sash(parts, w, metal, 'frosted', middle-.03, u1-.04, z0+.02, z1-.04, -.015, bars)
         for a, b, n in ((u0+.04, middle+.03, -.045), (middle-.03, u1-.04, -.015)):
             parts.box(metal, w, (a, b), (n-.012, n+.012), (z0+.02, z0+.3))
+            count = round((b-a)/.062)
+            for k in range(1, count) if lattice else ():
+                u = a+(b-a)*k/count
+                parts.box(metal, w, (u-.009, u+.009), (n, n+.02), (z0+.3, z1-.06))
+            parts.box(('metal', '#3a3836'), w, (b-.045, b-.02) if a == u0+.04 else (a+.02, a+.045), (n, n+.022), (z0+.85, z0+1.05))
+        # Shoe cupboard and the light of the hall behind the glass.
+        parts.box(('room', '#5b4a3a'), w, (u0+.06, u0+.5), (-.3, -.12), (z0, z0+1.05))
         parts.face(('room', '#77736a'), *(w.point(u, -.35, z) for u, z in ((u0, z0), (u1, z0), (u1, z1), (u0, z1))))
         return
     leaf = u0+.04, u0+.9

@@ -5,7 +5,9 @@ Only causes are set here: how many houses stand from which years, how large the 
 what may be built on them. Storeys, garages, styles, fences and gardens follow from
 them, house by house. Sources and guesses: docs/research/TOWN_PARAMETERS.md.
 """
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
+import math
+from statistics import NormalDist
 
 from . import chance
 
@@ -26,6 +28,7 @@ class District:
     now: int = 2025
     row: float = .3                       # lots that one builder built up in a row
     vacant: float = .04                   # lots without a house
+    streets: float = .4                   # how much of a house its street decides: age, care, plants
     lot: float = 125.
     spread: float = .3                    # of the lot sizes from one holding to the next
     front: float = 7.6
@@ -43,7 +46,7 @@ class District:
     open: float = .3                      # front gardens without a fence, on newer houses
 
     def __post_init__(self):
-        for name in ('row', 'vacant', 'coverage', 'cars', 'price', 'green', 'upkeep', 'open'):
+        for name in ('row', 'streets', 'vacant', 'coverage', 'cars', 'price', 'green', 'upkeep', 'open'):
             if not 0 <= getattr(self, name) <= 1:
                 raise ValueError(f'{name} is a share from 0 to 1')
         object.__setattr__(self, 'ages', tuple(map(tuple, self.ages)))
@@ -113,12 +116,28 @@ def builders(key, count, district):
     return result[:count]
 
 
-def year_of(seed, district):
-    """Drawn from the houses that stand today."""
-    r = chance(seed, 'year')
+def year_of(seed, district, street=None):
+    """Drawn from the houses that stand today. Houses of a street were built around the same
+    time, without a change to how many of the town come from which years."""
+    place = chance(seed, 'year').gauss(0., 1.)
+    if street is not None:
+        place = math.sqrt(1-district.streets)*place+math.sqrt(district.streets)*chance(street, 'year').gauss(0., 1.)
+    left = NormalDist().cdf(place)*sum(n for _, n in district.ages)
     ends = [year for year, _ in district.ages[1:]]+[district.now+1]
-    k = r.choices(range(len(ends)), [n for _, n in district.ages])[0]
-    return r.randrange(district.ages[k][0], ends[k])
+    for (start, n), end in zip(district.ages, ends):
+        if left < n:
+            break
+        left -= n
+    return min(int(start+(end-start)*left/n), end-1) if n else start
+
+
+def on_street(district, street):
+    """Neighbours follow each other in how they plant, keep and fence their places."""
+    r = chance(street, 'neighbours')
+
+    def like(value):
+        return min(max(value+r.gauss(0., .35*district.streets), 0.), 1.)
+    return replace(district, green=like(district.green), upkeep=like(district.upkeep), open=like(district.open))
 
 
 def renewed(seed, year, district):

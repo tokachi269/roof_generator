@@ -100,7 +100,7 @@ wireは変更しない。`tools/wire_roads`がwireのソースとWASMを読む�
 
 `plan.json`、`poles.json`、`drops.json`は次の回に前回の計画として読まれる。
 
-`--district`は街の型で、`suburb`、`estate`、`inner`、`villas`か、値を変えるJSONファイルを指定する。型の中身は[街の要素](../research/TOWN_PARAMETERS.md)にある。同じ`plan.json`を違う型で使うと、区画と家の形は前の型のまま残る。型を変えるときは新しい`plan.json`から始める。
+`--district`は街の型で、`suburb`、`estate`、`inner`、`villas`か、値を変えるJSONファイルを指定する。型の中身は[街の要素](../research/TOWN_PARAMETERS.md)にある。同じ`plan.json`を違う型で使うと、区画と家の形は前の型のまま残る。型を変えるときは新しい`plan.json`から始める。家ごとの計画は面する通りの名前も持つ。これを持たない古い`plan.json`は使えないので、作り直す。
 
 ## BlenderとWeb
 

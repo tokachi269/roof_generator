@@ -186,6 +186,11 @@ class Districts(unittest.TestCase):
         total = sum(n for _, n in SUMIDA)
         for (start, n), end in zip(SUMIDA, [*(y for y, _ in SUMIDA[1:]), 2026]):
             self.assertAlmostEqual(sum(start <= y < end for y in years)/4000, n/total, delta=.025)
+        # A street has its own time, the town keeps its shares.
+        years = [[year_of(f'{k}/{i}', DISTRICTS['inner'], k) for i in range(20)] for k in range(400)]
+        old = [sum(y < 1971 for y in street)/20 for street in years]
+        self.assertAlmostEqual(sum(old)/400, SUMIDA[0][1]/total, delta=.03)
+        self.assertGreater(sum(x > .4 for x in old), 20)
         with self.assertRaises(ValueError):
             read({'ages': [[1990, 1], [1980, 1]]})
 

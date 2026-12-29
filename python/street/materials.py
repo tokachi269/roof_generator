@@ -167,6 +167,27 @@ def weathered(g, color, grime, film=0.):
     return color
 
 
+def overgrown(g, color, grime, edge=0.):
+    """Roofs: the sun bleaches the coat, dust trails down the slope, and lichen and moss settle
+    where water stays longest: at the lower edges of the courses, to the north, in patches."""
+    if not grime:
+        return color
+    u, _v, p = g.surface()
+    fall = g.node('SeparateXYZ', {0: g.node('Attribute', attribute_name='flow').outputs['Vector']}).outputs[0]
+    grey = g.node('RGBToBW', {0: color}).outputs[0]
+    bleached = g.math('MULTIPLY', g.math('ADD', .3, g.math('MULTIPLY', g.noise(p, .5, 5., .65), .4)), grime)
+    chalk = g.mix(.55, g.combine(grey, grey, grey), linear('#726e65'))
+    color = g.mix(bleached, color, chalk)
+    color = g.mix(g.math('MULTIPLY', runs(g, u, fall, .09, 2.5), .45*grime), color, linear('#6f6a60'), 'MULTIPLY')
+    north = g.ramp(g.node('SeparateXYZ', {0: g.node('NewGeometry').outputs['Normal']}).outputs[1], -.35, .2, .15, 1.)
+    patch = g.ramp(g.noise(p, .7, 7., .72), .3, .62)
+    grown = g.math('MULTIPLY', g.math('MULTIPLY', north, patch), g.math('ADD', .5, g.math('MULTIPLY', edge, .6)))
+    fine = g.ramp(g.noise(p, 38., 4., .7), .3, .6, .25, 1.)
+    color = g.mix(g.math('MINIMUM', g.math('MULTIPLY', g.math('MULTIPLY', grown, fine), 1.5*grime), .8), color, linear('#4f523c'))
+    spots = g.math('MULTIPLY', g.ramp(g.node('TexVoronoi', {'Vector': p, 'Scale': 13.}).outputs['Distance'], .24, .14), g.ramp(g.noise(p, 1.9, 4.), .5, .62))
+    return g.mix(g.math('MULTIPLY', g.math('MULTIPLY', spots, north), .5*grime), color, linear('#a09f8e'))
+
+
 def make(key):
     kind, *rest = key
     g = Graph(' '.join(map(str, key)))
@@ -269,38 +290,42 @@ def _ribs(g, _, color, grime):
     return g.finish(weathered(g, base, grime), .5, g.bump(g.ramp(wave, .1, .35), .009, .9), Metallic=.15)
 
 
-def _seam(g, _, color):
+def _seam(g, _, color, grime=0.):
     """Metal roof with standing seams along the slope."""
     u, v, p = g.surface()
     wave = g.math('ABSOLUTE', g.math('SUBTRACT', g.math('FRACT', g.math('DIVIDE', u, .333)), .5))
     line = g.ramp(wave, .47, .49)
     base = g.mix(g.noise(p, .7, 4.), *_tones(color, .9, 1.1))
-    return g.finish(g.mix(line, base, linear(color, .6)), .42, g.bump(line, .025, 1.), Metallic=.3)
+    rust = g.math('MULTIPLY', g.ramp(g.noise(p, 3.2, 7., .75), .63, .75), max(0., grime-.3))
+    base = g.mix(rust, overgrown(g, base, grime*.7), linear('#6b4630'))
+    return g.finish(g.mix(line, base, linear(color, .6)), .42+.3*grime, g.bump(line, .025, 1.), Metallic=.3*(1-grime))
 
 
-def _deck(g, _, color):
+def _deck(g, _, color, grime=0.):
     """Sealed sheet of a flat roof."""
     u, v, p = g.surface()
     return g.finish(g.mix(g.noise(p, .8, 6., .7), *_tones(color, .7, 1.1)), .85)
 
 
-def _slate(g, _, color):
+def _slate(g, _, color, grime=0.):
     u, v, p = g.surface()
     uv = g.combine(u, v)
-    tone, fac = g.bricks(uv, .455, .182, .0025, *_tones(color, .78, 1.2), linear(color, .3), .5)
-    tone = g.mix(g.math('MULTIPLY', g.noise(p, .5, 5.), .5), tone, linear(color, 1.2))
+    tone, fac = g.bricks(uv, .455, .182, .0025, *_tones(color, .82, 1.12), linear(color, .4), .5)
+    tone = g.mix(g.math('MULTIPLY', g.noise(p, .5, 5.), .5), tone, linear(color, 1.1))
     tone = g.mix(g.math('MULTIPLY', g.noise(p, 400., 2.), .2), tone, linear('#8a8783', .6))
     step = g.math('FRACT', g.math('DIVIDE', v, .182))
+    tone = overgrown(g, tone, grime, g.ramp(step, .4, .04))
     tone = g.mix(g.math('LESS_THAN', step, .035), tone, linear(color, .22))
     return g.finish(tone, .8, g.bump(g.math('SUBTRACT', 1., step), .007, 1.))
 
 
-def _tile(g, _, color):
+def _tile(g, _, color, grime=0.):
     u, v, p = g.surface()
     tone, fac = g.bricks(g.combine(u, v), .3, .28, .003, *_tones(color, .8, 1.25), linear(color, .4), .0)
     tone = g.mix(g.math('MULTIPLY', g.noise(p, 1.5, 5.), .6), tone, linear('#6e6a5d'))
     step = g.math('FRACT', g.math('DIVIDE', v, .28))
     wave = g.math('SINE', g.math('MULTIPLY', u, 20.94))
+    tone = overgrown(g, tone, grime*.8, g.ramp(wave, .2, -.9))
     tone = g.mix(g.math('LESS_THAN', step, .05), tone, linear(color, .2))
     return g.finish(tone, .7, g.bump(g.math('ADD', g.math('MULTIPLY', wave, .8), g.math('SUBTRACT', 1., step)), .018, 1.))
 
@@ -456,7 +481,7 @@ def _glass(g, _, kind):
     fresnel = g.node('Fresnel', {'IOR': 1.62})
     if kind == 'frosted':
         normal = g.bump(g.node('TexVoronoi', {'Vector': p, 'Scale': 130.}, feature='SMOOTH_F1').outputs[0], .004)
-        through = g.node('BsdfPrincipled', {'Base Color': linear('#b9c4c2'), 'Roughness': .35, 'Transmission Weight': .55, 'Normal': normal}).outputs[0]
+        through = g.node('BsdfPrincipled', {'Base Color': linear('#a9b3b0'), 'Roughness': .3, 'Transmission Weight': .85, 'Normal': normal}).outputs[0]
     else:
         # Panes are never perfectly flat.
         normal = g.bump(g.noise(p, .9, 1.), .004)

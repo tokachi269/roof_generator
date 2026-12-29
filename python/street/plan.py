@@ -8,7 +8,7 @@ from blender_generate_buildings import building_roofs, plan_house
 
 from . import chance
 from .blocks import area, length
-from .district import renewed, storeys_of, year_of
+from .district import on_street, renewed, storeys_of, year_of
 from .drops import attachments
 from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
@@ -77,7 +77,10 @@ def house_on(place, district, plan=None, builder=None):
     """The finished house of a lot; ``plan`` keeps it when the lot was edited. ``builder``
     names who built a row of houses, which then share their year and style."""
     key, ring = place.key, tuple(place.points)
-    year = year_of(builder or key, district)
+    # An edit may turn the front of a corner lot to the other road, but not the age of its house.
+    street = plan['street'] if plan else f"{key.rsplit('/', 1)[0]}/{place.street}"
+    year = year_of(builder, district) if builder else year_of(key, district, street)
+    district = on_street(district, street)
     style = style_of(year, builder or key, key, district.price, district.upkeep, district.now, renewed(key, year, district))
     r = chance(key, 'roof')
     count = len(plan['storeys']) if plan else storeys_of(key, year, place.size, district)
@@ -107,7 +110,7 @@ def house_on(place, district, plan=None, builder=None):
     ground = garage.ground if garage else storeys[0]
     specs = [q.spec for _, q in results]
     parts, entrance, meter = build_house(storeys, TOPS, style, site, key, specs, garage)
-    paint = {'covering': style.roof, 'trim': ('paint', style.trim, style.grime), 'ridge': ('metal', style.roof[1], style.grime),
+    paint = {'covering': (*style.roof, style.grime), 'trim': ('paint', style.trim, style.grime), 'ridge': ('metal', style.roof[1], style.grime),
              'gable': (*style.walls, style.grime)}
     for spec in specs:
         points = [tuple(a+b for a, b in zip(v, spec.location)) for v in spec.vertices]
@@ -117,7 +120,7 @@ def house_on(place, district, plan=None, builder=None):
                 parts.shelter(paint['gable'])
     props = []
     uses = garden(parts, props, place, ground, entrance, style, year, district, car)
-    return House(place, year, results[-1][0].roof_type, storeys, building['plan'], parts, props, uses,
+    return House(place, year, results[-1][0].roof_type, storeys, {**building['plan'], 'street': street}, parts, props, uses,
                  attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
 
 
