@@ -9,6 +9,7 @@ them are compared by one score. The limits follow common Japanese rules, but thi
 no legal check.
 """
 from dataclasses import dataclass
+from itertools import combinations_with_replacement
 import math
 import random
 
@@ -122,6 +123,17 @@ def house_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0):
     The seed varies the wanted size and how much of the ground floor the upper one
     covers, so equal lots do not all get the same house.
     """
+    return plan_on_lot(lot, elevations, limits, seed)[0]
+
+
+def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=None):
+    """The storeys on the lot, and the plan to pass on after the next edit.
+
+    A plan is the pair of a lot and the storeys that were planned for it. That house
+    moves along with the edited lot and gives up a strip where it must. The plan itself
+    stays, so many small edits do not add up. It is only replaced when a new house would
+    be clearly better.
+    """
     rng = random.Random(seed)
     rules = _Limits(lot, limits)
     ground_area = area(lot.points)
@@ -136,6 +148,9 @@ def house_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0):
             x, y = -y, x
         directions.setdefault((round(x, 6), round(y, 6)), (x, y))
     slots = _car_slots(lot, rules)
+    kept = _kept_house(rules, *plan, elevations, wanted, slots) if plan else None
+    if kept and kept[0] >= wanted*(1+(PARKING if slots else 0)-KEEP):
+        return kept[1], plan
     # Most houses have equal floors. Their ground floor keeps the limits of the top.
     share = 1. if rng.random() < .65 else rng.uniform(.6, .85)
     found = []
@@ -146,8 +161,12 @@ def house_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0):
                 found.append(shape)
         if found:
             break
+    if not found and kept:
+        return kept[1], plan
     if not found:
         raise UnsupportedRoofError('no house fits on the lot')
+    if kept and max(f[0] for f in found) < kept[0]+KEEP*wanted:
+        return kept[1], plan
     storeys = [max(found, key=lambda f: f[0])[1:]]
     left = ground_area*limits.floor_area-area(storeys[0][0])
     for height in elevations[1:]:
@@ -161,7 +180,129 @@ def house_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0):
             below = above[1]
         storeys.append((below, axis))
         left -= area(below)
-    return tuple(outline for outline, _ in storeys)
+    storeys = tuple(outline for outline, _ in storeys)
+    return storeys, (lot, storeys)
+
+
+# A new house replaces the planned one when it is better by this share of the wanted
+# floor area.
+KEEP = .3
+
+
+def _kept_house(rules, old_lot, storeys, elevations, wanted, slots):
+    """The planned house on the edited lot, with its score, or None."""
+    move = _motion(old_lot.points, rules.lot.points)
+    storeys = [tuple(move(p) for p in outline) for outline in storeys]
+    best = None
+    for cost, house in _smaller_houses(storeys):
+        if best and cost > best[2]:
+            break
+        shift = _shift(rules, house, elevations)
+        if shift is None:
+            continue
+        house = tuple(tuple((x+shift[0], y+shift[1]) for x, y in o) for o in house)
+        ground = house[0]
+        score = _worth(area(ground), wanted, _corner_cost(ground))-cost
+        parts = _convex_parts(ground)
+        if any(all(_apart(slot, part) for part in parts) for slot in slots):
+            score += PARKING*wanted
+        if best is None or score > best[0]:
+            best = score, house, cost
+    return best
+
+
+def _motion(old, new):
+    """Rigid motion that carries the old lot best onto the new one."""
+    if len(old) != len(new) or old == new:
+        return lambda p: p
+    n = len(old)
+    a = sum(p[0] for p in old)/n, sum(p[1] for p in old)/n
+    b = sum(p[0] for p in new)/n, sum(p[1] for p in new)/n
+    c = s = 0.
+    for p, q in zip(old, new):
+        px, py, qx, qy = p[0]-a[0], p[1]-a[1], q[0]-b[0], q[1]-b[1]
+        c += px*qx+py*qy
+        s += px*qy-py*qx
+    size = math.hypot(c, s)
+    c, s = c/size, s/size
+    return lambda p: (b[0]+c*(p[0]-a[0])-s*(p[1]-a[1]), b[1]+s*(p[0]-a[0])+c*(p[1]-a[1]))
+
+
+def _shift(rules, storeys, elevations):
+    """Smallest move of the house that satisfies all limits, up to one module."""
+    def fits(dx, dy):
+        return all(_clear(rules, tuple((x+dx, y+dy) for x, y in o), z) for o, z in zip(storeys, elevations))
+    if fits(0., 0.):
+        return 0., 0.
+    for ring in range(1, 11):
+        r = ring*MODULE/10
+        for k in range(24):
+            shift = r*math.cos(k*math.pi/12), r*math.sin(k*math.pi/12)
+            if fits(*shift):
+                return shift
+    return None
+
+
+def _smaller_houses(storeys):
+    """The house itself, then houses with walls moved inward by half modules."""
+    ground = storeys[0]
+    walls = tuple(zip(ground, ground[1:]+ground[:1]))
+    for steps in range(5):
+        for moved in combinations_with_replacement(walls, steps):
+            house = storeys
+            for a, b in dict.fromkeys(moved):
+                house = [_wall_inward(o, a, b, moved.count((a, b))*MODULE/2) for o in house]
+                if None in house:
+                    break
+            else:
+                yield .5*steps, house
+
+
+def _wall_inward(outline, a, b, depth):
+    """The outline with everything outside the moved line of the wall a-b cut off."""
+    size = math.dist(a, b)
+    inward = (a[1]-b[1])/size, (b[0]-a[0])/size
+    result = []
+    for p, q in zip(outline, outline[1:]+outline[:1]):
+        s, t = ((r[0]-a[0])*inward[0]+(r[1]-a[1])*inward[1]-depth for r in (p, q))
+        if s >= -1e-9:
+            result.append(p)
+        if (s > 1e-9 and t < -1e-9) or (s < -1e-9 and t > 1e-9):
+            f = s/(s-t)
+            result.append((p[0]+f*(q[0]-p[0]), p[1]+f*(q[1]-p[1])))
+    if len(result) < 4 or any(math.dist(p, q) < SHORTEST_WALL for p, q in zip(result, result[1:]+result[:1])):
+        return None
+    return tuple(result)
+
+
+def _corner_cost(outline):
+    turns = [_turn(*c)/(math.dist(*c[:2])*math.dist(*c[1:])) for c in _triples(outline)]
+    return len(outline)-4+(1.5 if any(abs(abs(t)-1) > 1e-3 for t in turns) else 0)
+
+
+def _convex_parts(outline):
+    """An outline with at most one inner corner as convex parts."""
+    turns = [_turn(*c) for c in _triples(outline)]
+    inner = [i for i, t in enumerate(turns) if t < 0]
+    if not inner:
+        return (outline,)
+    i = inner[0]
+    ring = outline[i:]+outline[:i]
+    # Extend the wall before the inner corner until it meets the other side.
+    p, u = ring[0], (ring[0][0]-ring[-1][0], ring[0][1]-ring[-1][1])
+    best = None
+    for k in range(1, len(ring)-1):
+        a, b = ring[k], ring[k+1]
+        v = b[0]-a[0], b[1]-a[1]
+        turn = u[0]*v[1]-u[1]*v[0]
+        if abs(turn) < 1e-12:
+            continue
+        t = ((a[0]-p[0])*v[1]-(a[1]-p[1])*v[0])/turn
+        f = ((a[0]-p[0])*u[1]-(a[1]-p[1])*u[0])/turn
+        if t > 1e-9 and -1e-9 <= f <= 1+1e-9 and (best is None or t < best[0]):
+            best = t, k, (p[0]+t*u[0], p[1]+t*u[1])
+    _, k, q = best
+    return ring[:k+1]+(q,), (p, q)+ring[k+1:]
 
 
 def _best_shape(rules, axis, height, region, wanted, slots):

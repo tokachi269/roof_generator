@@ -10,7 +10,7 @@ from pathlib import Path
 from shapely.geometry import LineString, Point, Polygon
 
 from roof_generator.core.errors import UnsupportedRoofError
-from roof_generator.core.lot import Lot, LotLimits, house_on_lot, within_slants
+from roof_generator.core.lot import Lot, LotLimits, house_on_lot, plan_on_lot, within_slants
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_generate_buildings import building_roofs, plan_house
@@ -67,6 +67,49 @@ class Houses(unittest.TestCase):
         self.assertTrue(slanting(shapes['corner']))
         # The rear part of a flag lot carries the house, not its access.
         self.assertGreater(min(y for _, y in shapes['flag']), 11)
+
+    def test_small_edits_keep_the_house(self):
+        def likeness(a, b):
+            a, b = Polygon(a[0]), Polygon(b[0])
+            return a.intersection(b).area/a.union(b).area
+        rng = random.Random(2)
+        for name, (points, roads) in LOTS.items():
+            with self.subTest(name=name):
+                lot = Lot(points, roads)
+                storeys, plan = plan_on_lot(lot, TOPS)
+                self.assertEqual(plan, (lot, storeys))
+                self.assertEqual(plan_on_lot(lot, TOPS, plan=plan), (storeys, plan))
+                moved = points
+                for _ in range(8):
+                    moved = [(x+rng.uniform(-.07, .07), y+rng.uniform(-.07, .07)) for x, y in moved]
+                    edited = Lot(moved, roads)
+                    house, kept = plan_on_lot(edited, TOPS, plan=plan)
+                    self.assertIs(kept, plan)
+                    self.assertGreater(likeness(storeys, house), .75)
+                    self.assert_fits(edited, house)
+                # Undoing the edits brings the first house back.
+                self.assertEqual(plan_on_lot(lot, TOPS, plan=plan)[0], storeys)
+
+    def test_a_large_edit_plans_a_new_house(self):
+        plan = plan_on_lot(Lot(*LOTS['narrow']), TOPS)[1]
+        wide = Lot(((0, 0), (12, 0), (12, 16), (0, 16)), {0: 4})
+        storeys, new = plan_on_lot(wide, TOPS, plan=plan)
+        self.assertEqual(new, (wide, storeys))
+        self.assertGreater(Polygon(storeys[0]).area, 1.3*Polygon(plan[1][0]).area)
+
+    def test_the_plan_keeps_the_roof(self):
+        building = town(random.Random(5), 1, 1)['buildings'][0]
+        building = plan_house(building)
+        building_roofs(building)
+        plan = building['plan']
+        points = [(x+.03, y) if i == 1 else (x, y) for i, (x, y) in enumerate(building['lot']['points'])]
+        edited = {k: v for k, v in building.items() if k != 'storeys'} | {'lot': {**building['lot'], 'points': points}}
+        edited['roofs'] = building['roofs'][:]
+        edited = plan_house(edited)
+        roof = plan['roof']
+        building_roofs(edited)
+        self.assertIs(edited['plan'], plan)
+        self.assertEqual(plan['roof'], roof)
 
     def test_slant_planes(self):
         lot = Lot(*LOTS['square'])

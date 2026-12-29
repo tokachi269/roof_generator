@@ -17,6 +17,9 @@ Instead of "storeys" a building can name its lot. The house is then fitted to it
      "lot": {"points": [[0, 0], [10, 1.5], [11, 13], [-1, 11]], "roads": {"0": 5}},
      "limits": {"gap": 0.6}, "roofs": [{"roof_type": "gable"}, {"roof_type": "flat"}]}
 
+The report holds the "plan" of such a building. Copied into the building, it keeps the
+house and its roof when the lot is edited a little. A large edit replaces the plan.
+
 "roads" gives the road width for each lot edge on a road, counted from 0. The first
 entry of "roofs" that stays inside the lot and below its slant planes is used.
 
@@ -36,21 +39,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addon"))
 from roof_generator.core.errors import UnsupportedRoofError
 from roof_generator.core.finish import LEVELS, RoofFinish
 from roof_generator.core.generation import GenerationSettings
-from roof_generator.core.lot import Lot, LotLimits, contains, house_on_lot, within_slants
+from roof_generator.core.lot import Lot, LotLimits, contains, plan_on_lot, within_slants
 from roof_generator.mesh_input import StoreyMesh, generate_storey_meshes
 
 SETTINGS = {f.name for f in fields(GenerationSettings)}
-OTHER = {"name", "storeys", "tolerance", "lower_type", "lower_pitch", "finish", "lot", "limits", "elevations", "roofs"}
+OTHER = {"name", "storeys", "tolerance", "lower_type", "lower_pitch", "finish", "lot", "limits", "elevations", "roofs", "plan"}
 
 
 def plan_house(building):
-    """The building with the storeys that fit its lot."""
-    lot = Lot(building["lot"]["points"], building["lot"]["roads"],
-              building["lot"].get("north", (0, 1)))
+    """The building with the storeys that fit its lot and the plan behind them."""
+    lot, old = _lot(building["lot"]), building.get("plan")
     elevations = building.get("elevations", (3.3, 6.15))
-    storeys = house_on_lot(lot, elevations, LotLimits(**building.get("limits", {})),
-                           building.get("seed", 0))
-    return {**building, "storeys": [{"outline": o, "elevation": z} for o, z in zip(storeys, elevations)]}
+    previous = old and (_lot(old["lot"]), old["storeys"])
+    storeys, plan = plan_on_lot(lot, elevations, LotLimits(**building.get("limits", {})),
+                                building.get("seed", 0), previous)
+    if plan is not previous:
+        old = {"lot": building["lot"], "storeys": plan[1]}
+    return {**building, "plan": old,
+            "storeys": [{"outline": o, "elevation": z} for o, z in zip(storeys, elevations)]}
+
+
+def _lot(data):
+    return Lot(data["points"], data["roads"], data.get("north", (0, 1)))
 
 
 def building_roofs(building, defaults=None, levels=1):
@@ -60,11 +70,12 @@ def building_roofs(building, defaults=None, levels=1):
         return _roofs(building, levels)
     if "storeys" not in building:
         building = plan_house(building)
-    lot = Lot(building["lot"]["points"], building["lot"]["roads"],
-              building["lot"].get("north", (0, 1)))
+    lot, plan = _lot(building["lot"]), building.get("plan", {})
     limits = LotLimits(**building.get("limits", {}))
     reasons = []
-    for roof in building.get("roofs", ({},)):
+    choices = list(enumerate(building.get("roofs", ({},))))
+    # The roof of the plan comes first, the others keep their order.
+    for index, roof in sorted(choices, key=lambda c: c[0] != plan.get("roof")):
         try:
             results = _roofs({**building, **roof}, levels)
         except UnsupportedRoofError as exc:
@@ -76,6 +87,7 @@ def building_roofs(building, defaults=None, levels=1):
         elif not within_slants(lot, points, limits):
             reasons.append("the roof rises above a slant plane")
         else:
+            plan["roof"] = index
             return results
     raise UnsupportedRoofError("no roof fits on the lot: " + "; ".join(dict.fromkeys(reasons)))
 
@@ -130,11 +142,16 @@ def main():
         row = {"name": building["name"]}
         rows.append(row)
         try:
-            results = building_roofs(building, defaults, args.levels)
+            building = {**defaults, **building}
+            if "lot" in building and "storeys" not in building:
+                building = plan_house(building)
+            results = building_roofs(building, levels=args.levels)
         except (UnsupportedRoofError, ValueError, KeyError, TypeError) as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"
             continue
         roofs = [create_roof(building["name"], settings, r) for settings, r in results]
+        if "plan" in building:
+            row["plan"] = building["plan"]
         row["objects"] = [o.name for o in roofs]
         row["triangles"] = sum(len(p.vertices) - 2 for o in roofs for p in o.data.polygons)
         row["overhang_share"] = min((r.overhang for _, r in results if r.overhang is not None), default=None)

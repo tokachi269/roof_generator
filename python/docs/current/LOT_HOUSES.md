@@ -1,6 +1,6 @@
 # Houses fitted to lots
 
-In the package since 1.7.0. `core/lot.py` turns a lot and its roads into storey outlines;
+In the package since 1.7.0, plans that survive edits are newer and not in a ZIP yet. `core/lot.py` turns a lot and its roads into storey outlines;
 the ordinary [storey roofs](STOREY_ROOFS.md) follow from them. It is available in Python
 and in `python/blender_generate_buildings.py`, not yet in the Blender panel.
 
@@ -34,6 +34,27 @@ choice. An upper floor without room is left out.
 The batch script then takes the first entry of `roofs` that stays inside the lot and below
 the slant planes, including overhangs and ridges. A lot without a house, or a house without
 a roof, is named in the report.
+
+## Edits of the road or lot
+
+`plan_on_lot` returns the storeys and a plan: the lot and the house as first planned. With
+that plan the house stays when the lot is edited. It moves along with the lot, shifts by up
+to one module where a limit requires it, and otherwise moves walls inward by half modules. A
+new house replaces it only when it is better by 30 % of the wanted floor area.
+
+Every edit starts from the plan, not from the last result. Small edits therefore do not add
+up, and undoing them brings the first house back. The batch script writes the plan and the
+chosen roof into its report; copied into the building as `"plan"` they apply to the next run.
+A lot that gets another number of corners is not turned along, only checked.
+
+Measured on 57 lots of one town, both corners at the road moved by a random offset. "Changed"
+means that old and new ground floor share less than 80 % of their common area:
+
+| Offset | Changed without a plan | Changed with the plan |
+| --- | --- | --- |
+| up to 0.05 m | 8 | 0 |
+| up to 0.2 m | 19 | 0 |
+| up to 0.5 m | 26 | 1 |
 
 ## Limits of the model
 
