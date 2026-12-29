@@ -56,8 +56,8 @@ def opposed_supports(fp, edge):
     """Actual neighboring inward normals; numerical allowance, no rectification."""
     from .footprint import EPS
     normals=[];lengths=[]
-    for support in ((edge-1)%len(fp.vertices),(edge+1)%len(fp.vertices)):
-        a,b=fp.vertices[support],fp.vertices[(support+1)%len(fp.vertices)]
+    for support in (fp.previous[edge],fp.following[edge]):
+        a,b=fp.vertices[support],fp.vertices[fp.following[support]]
         size=math.dist(a,b)
         lengths.append(size)
         normals.append((-(b[1]-a[1])/size,(b[0]-a[0])/size))
@@ -225,18 +225,22 @@ def cap_domain(fp, hip):
     """Short ends that the all-eave roof closes with one triangular slope.
 
     Such an end can become a gable by letting its two neighbors run through to
-    the wall. Two ends conflict when one needs the slope the other removes.
+    the end wall. A neighbor that is itself the wall of a higher storey already
+    stands there. Two ends conflict when one needs the slope the other removes.
     These are candidates and compatibility, not a preference between ends.
     """
     n=len(fp.vertices)
     caps={s.eaves[0]:s.loop[2] for s in hip.slopes
-          if len(s.loop)==3 and len(s.eaves)==1 and s.loop[2]>=n}
+          if len(s.loop)==3 and len(s.eaves)==1 and (s.loop[2]>=n or fp.walls)}
     conflicts=set();blocked=set()
     for edge,node in caps.items():
         if not opposed_supports(fp,edge):
             blocked.add(edge)
-        for pair in ((node,(edge+1)%n),(edge,node)):
-            owners=[s.eaves[0] for s in hip.slopes if s.eaves[0]!=edge and
+        after=fp.following[edge]
+        for pair,neighbor in (((node,after),after),((edge,node),fp.previous[edge])):
+            if neighbor in fp.walls:
+                continue
+            owners=[s.eaves[0] for s in hip.slopes if s.eaves and s.eaves[0]!=edge and
                     pair in tuple(zip(s.loop,s.loop[1:]+s.loop[:1]))]
             if len(owners)!=1:
                 blocked.add(edge)

@@ -34,12 +34,14 @@ class PolygonTopology:
     def __post_init__(self):
         fp=self.architecture.footprint
         if self.graph.outline!=fp.vertices or self.graph.source_edges!=fp.source_edges or \
+           self.graph.following!=fp.following or \
            self.geometry.faces!=tuple(f.loop for f in self.graph.faces) or \
            self.graph.roof_type!=self.architecture.roof_type:
             raise UnsupportedRoofError('polygon geometry contradicts resolved support')
         for edge in self.graph.edges:
             if edge.boundary is not None:
-                expected='gable_end' if edge.boundary.edge in self.architecture.gable_edges else 'eave'
+                role=self.architecture.role(edge.boundary.edge)
+                expected='gable_end' if role=='gable' else role
                 if edge.kind!=expected:
                     raise UnsupportedRoofError('polygon graph contradicts resolved roof ends')
 
@@ -121,7 +123,7 @@ def candidates(fp, settings):
         interpretation=PolygonInterpretation(fp,(),(PolygonRoof(fp,(),'hip'),))
         return _embed_models(interpretation,settings,{():[]},{},work=incidence.work)
     available,conflicts,blocked=cap_domain(fp,incidence)
-    if not fp.orthogonal:
+    if not fp.orthogonal or fp.walls:
         domain=TerminalDomain(tuple(e for e in range(len(fp.vertices)) if opposed_supports(fp,e)),
                               available,conflicts,blocked)
         remaining=settings.max_work-incidence.work
@@ -130,7 +132,9 @@ def candidates(fp, settings):
                                      'combined polygon work budget exhausted',incidence.work,())
         pool=terminal_configurations(available,conflicts,blocked,max_work=remaining,
                                      max_candidates=settings.max_candidates)
-        models=tuple(PolygonRoof(fp,c.selected) for c in pool.configurations)
+        # A roof leaning on a wall closes without a gable where it has no end.
+        choices=[c.selected for c in pool.configurations] or ([()] if fp.walls and pool.complete else [])
+        models=tuple(PolygonRoof(fp,ends) for ends in choices)
         interpretation=PolygonInterpretation(fp,(),models,domain)
         result=_embed_models(interpretation,settings,{m.gable_edges:[] for m in models},{},
                             complete=pool.complete,reason=pool.reason,work=incidence.work+pool.work)
@@ -172,6 +176,7 @@ def _embed_models(interpretation, settings, configurations, layouts, *,
     fp=interpretation.footprint
     identity=point_identity(fp,settings.reference_direction)
     outline=tuple(identity(p) for p in fp.vertices);valid=[];constructed=[];rejected=[]
+    walls=[sorted(sorted((outline[e],outline[fp.following[e]])) for e in fp.walls)] if fp.walls else []
     for model in interpretation.models:
         ends=model.gable_edges;aliases=configurations[ends]
         stage='topology'
@@ -182,9 +187,9 @@ def _embed_models(interpretation, settings, configurations, layouts, *,
             graph=topology(model,max_work=settings.max_work)
             if aliases:intent.verify(graph)
             stage='geometry_problem';geometry=problem(graph,settings.pitch,settings.eave_height/fp.frame.scale)
-            boundary=tuple(sorted(tuple(sorted((outline[e],outline[(e+1)%len(outline)]))) for e in ends))
+            boundary=tuple(sorted(tuple(sorted((outline[e],outline[fp.following[e]]))) for e in ends))
             namespace='global_roof' if model.roof_type=='gable' else 'global_roof_hip'
-            code=derive(0,namespace,json.dumps((tuple(sorted(outline)),boundary)))
+            code=derive(0,namespace,json.dumps((tuple(sorted(outline)),boundary,*walls)))
             constructed.append(PolygonTopology(code,model,tuple(aliases),graph,geometry))
             stage='embedding';check_planes(geometry);mesh=solve(graph,geometry)
             valid.append(PolygonCandidate(code,model,tuple(aliases),graph,geometry,mesh))

@@ -20,6 +20,19 @@ class RoofSettings(bpy.types.PropertyGroup):
     pitch: FloatProperty(name="Pitch", default=0.5, min=0.001, max=4)
     eave_height: FloatProperty(name="Eave offset", default=0)
     seed: IntProperty(name="Generation seed", default=0)
+    building: BoolProperty(
+        name="Outlines are storeys",
+        description="Treat the selected outlines as the storeys of one building. "
+        "Place each outline at the height of its eaves",
+        default=False,
+    )
+    lower_type: EnumProperty(
+        name="Lower roof type",
+        description="Roof parts that lean on the wall of a higher storey",
+        items=[(k, k.title(), "") for k in ("gable", "hip")],
+        default="gable",
+    )
+    lower_pitch: FloatProperty(name="Lower roof pitch", default=0.3, min=0.001, max=4)
     debug_cells: BoolProperty(name="Color roof regions", default=False)
     hide_source: BoolProperty(name="Hide source footprint", default=True)
 
@@ -59,11 +72,14 @@ class GenerateRoof(bpy.types.Operator):
                         settings.eave_height,
                         settings.seed,
                     ),
+                    lower_type=settings.lower_type,
+                    lower_pitch=settings.lower_pitch,
                 )
                 for o in sources
             )
             generated = generate_objects(
                 requests,
+                building=settings.building,
                 debug_cells=settings.debug_cells,
                 hide_source=settings.hide_source,
             )
@@ -91,6 +107,8 @@ class RoofPanel(bpy.types.Panel):
             "pitch",
             "eave_height",
             "seed",
+            "building",
+            *(("lower_type", "lower_pitch") if settings.building else ()),
             "debug_cells",
             "hide_source",
         ):

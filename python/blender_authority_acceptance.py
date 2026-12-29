@@ -96,21 +96,21 @@ def main():
         row = {"name": record["name"], "status": "unsupported", "image": record["name"] + "/meshes.png"}
         before = set(bpy.data.objects)
         captured = []
-        prepare = blender_output._prepare
+        prepare = blender_output._separate
         def observe_prepare(*arguments, **keywords):
             prepared = prepare(*arguments, **keywords)
-            captured.append(prepared)
+            captured.extend(result for _, result in prepared)
             return prepared
         # Observe the real operator result. A separate XY generation can pick
         # a different candidate after Blender float32/frame conversion.
-        blender_output._prepare = observe_prepare
+        blender_output._separate = observe_prepare
         try:
             result = bpy.ops.roof_generator.generate()
         except RuntimeError as exc:
             result = {"CANCELLED"}
             row["reason"] = str(exc)
         finally:
-            blender_output._prepare = prepare
+            blender_output._separate = prepare
         if result == {"FINISHED"}:
             obj = bpy.context.active_object
             validate(obj)

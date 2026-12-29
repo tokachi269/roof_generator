@@ -4,6 +4,7 @@
 from dataclasses import dataclass
 import math
 from typing import TYPE_CHECKING
+from .errors import UnsupportedRoofError
 from .footprint import analyze, Footprint
 from .partition_candidates import candidates
 from .architecture_selection import recommend, Recommendation, Policy
@@ -75,7 +76,10 @@ class GeneratedRoof:
 
 
 def prepare_generation(points, settings=GenerationSettings()):
-    fp = analyze(points)
+    return prepare(analyze(points), settings)
+
+
+def prepare(fp, settings=GenerationSettings()):
     if uses_polygon_model(fp,settings.roof_type):
         from .polygon_generation import candidates as polygon_candidates
         pool=polygon_candidates(fp,settings)
@@ -98,12 +102,22 @@ def prepare_generation(points, settings=GenerationSettings()):
 
 def uses_polygon_model(fp, roof_type):
     """Input/model dispatch shared with staged inspection, never failure retry."""
+    if fp.walls:
+        if len(fp.walls) == len(fp.vertices):
+            raise UnsupportedRoofError('an area enclosed by higher storeys has no eave to drain to')
+        if roof_type not in ('gable','hip'):
+            raise UnsupportedRoofError('a lower roof against a wall must be gable or hip')
+        return True
     return roof_type=='hip' or (roof_type=='gable' and
            (fp.orthogonal or len(fp.vertices)!=4 or bool(fp.reflex)))
 
 
 def generate_roof(points, settings=GenerationSettings()):
-    generation = prepare_generation(points, settings)
+    return generate(analyze(points), settings)
+
+
+def generate(fp, settings=GenerationSettings()):
+    generation = prepare(fp, settings)
     from .roof_candidates import RoofCandidates
     from .polygon_generation import PolygonCandidates
     mesh = (generation.candidates.mesh(generation.selected)

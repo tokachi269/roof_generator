@@ -17,6 +17,7 @@ Run `python python/check_docs.py` after changing links or frozen inputs.
 | --- | --- | --- |
 | Distributed addon 1.5.0 | Ordinary polygon incidence + declared terminal-gable choices, fixed embedding; native bases and editable meshes | [Release contract](current/README.md) |
 | Unreleased source | Slopes built directly from edge roles by `core/wavefront.py`; the bundled Straight Skeleton is removed; checked against the full-Line kernel in `python/tests/test_wavefront.py` | [Angle contract](current/ARBITRARY_ANGLE_ROOFS.md) |
+| Unreleased source: storeys | Lower roofs leaning on a higher storey, on one or more sides or all around | [Storey roofs](current/STOREY_ROOFS.md) |
 | Full-Line kernel | Concave full-edge EAVE/GABLE source propagation, exact events and validated source complexes implemented | [Kernel contract](kernel/ROOF_KERNEL_CONTRACT.md), [algorithm](kernel/LINE_KERNEL_IMPLEMENTATION.md) |
 | Verified but not packaged | 1384 all-EAVE inputs and 720 fixed mixed-role assignments have frozen independent observations; 10 source complexes exported in Blender | [Evaluation](history/README.md); finite evidence, not universal coverage |
 | Mathematical obligations | Sufficient independent admissibility and zero-speed exhaustiveness/termination remain unproved | [Adoption gates](kernel/ROOF_KERNEL_CONTRACT.md#adoption-and-extension-gates) |

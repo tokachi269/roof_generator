@@ -8,17 +8,28 @@ from .graph import RoofGraph, UnsupportedRoofError
 from .footprint import EPS, sub, rectangle, area, inside, on_segment, cross, _intersects
 
 
-def _valid_drawing(outline, seeds, faces, locations, semantics):
+def coincident_corners(outline):
+    """Corners at one position, where two parts of an outline touch."""
+    first = {}
+    return {i: first.setdefault(p, i) for i, p in enumerate(outline) if outline.count(p) > 1}
+
+
+def _valid_drawing(outline, seeds, faces, locations, semantics, following=None):
     """Metric initialization guard; never selects graph incidence/semantics."""
+    place = coincident_corners(outline) if following else {}
     if any(
-        math.dist(p, q) <= EPS for i, p in enumerate(seeds) for q in seeds[:i]
-    ) or any(not inside(p, outline) for i, p in enumerate(seeds) if i not in locations):
+        math.dist(p, q) <= EPS and place.get(i, i) != place.get(j, j)
+        for i, p in enumerate(seeds)
+        for j, q in enumerate(seeds[:i])
+    ) or any(not inside(p, outline, following) for i, p in enumerate(seeds) if i not in locations):
         return False
     if any(area(tuple(seeds[i] for i in f.loop)) <= EPS**2 for f in faces):
         return False
     edges = tuple(semantics)
     for index, (a, b) in enumerate(edges):
         for c, d in edges[:index]:
+            if place:
+                a, b, c, d = (place.get(v, v) for v in (a, b, c, d))
             shared = {a, b}.intersection((c, d))
             if not shared:
                 if _intersects(seeds[a], seeds[b], seeds[c], seeds[d]):
@@ -36,7 +47,7 @@ def _valid_drawing(outline, seeds, faces, locations, semantics):
                 ):
                     return False
         if (a not in locations or b not in locations) and not inside(
-            tuple((seeds[a][k] + seeds[b][k]) / 2 for k in (0, 1)), outline
+            tuple((seeds[a][k] + seeds[b][k]) / 2 for k in (0, 1)), outline, following
         ):
             return False
     return True

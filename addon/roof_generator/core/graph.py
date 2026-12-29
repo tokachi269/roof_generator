@@ -7,9 +7,25 @@ import math
 
 from .errors import UnsupportedRoofError
 from .provenance import BoundaryPoint, BoundarySpan
-from .footprint import Point
+from .footprint import Point, one_ring
 
-KINDS = frozenset(("ridge", "hip", "valley", "eave", "gable_end"))
+# A "wall" edge is where the roof meets a higher storey. A "seam" joins two faces
+# of one slope that surrounds a storey, because a face cannot have a hole.
+EXTERIOR = frozenset(("eave", "gable_end", "wall"))
+KINDS = frozenset(("ridge", "hip", "valley", "seam")) | EXTERIOR
+
+
+@dataclass(frozen=True)
+class WallSlope:
+    """A slope without an eave: it starts at one point and climbs along a wall.
+
+    ``rise`` is the horizontal run from the eave to that point, so its height is
+    the pitch times the rise.
+    """
+
+    point: Point
+    inward: Point
+    rise: float
 
 
 @dataclass(frozen=True)
@@ -28,6 +44,7 @@ class RoofFace:
     # Selected supporting exterior eave line when this face has no incident
     # eave. This is geometry authority, separate from physical edge ownership.
     support: int | None = None
+    wall_slope: WallSlope | None = None
 
 
 @dataclass(frozen=True)
@@ -46,8 +63,11 @@ class RoofGraph:
     faces: tuple[RoofFace, ...]
     edges: tuple[RoofEdge, ...]
     roof_type: str
+    following: tuple[int, ...] = None
 
     def __post_init__(self):
+        if self.following is None:
+            object.__setattr__(self, "following", one_ring(len(self.outline)))
         n = len(self.vertices)
         if len(self.outline) < 3 or len(self.source_edges) != len(self.outline):
             raise UnsupportedRoofError("invalid outline/provenance contract")
@@ -90,14 +110,14 @@ class RoofGraph:
                 if (
                     (a, b) != (d, c)
                     or edge.boundary is not None
-                    or edge.kind in {"eave", "gable_end"}
+                    or edge.kind in EXTERIOR
                 ):
                     raise UnsupportedRoofError("invalid oriented interior edge")
                 adjacency[i].add(j)
                 adjacency[j].add(i)
             else:
                 a, b = edge.vertices
-                if edge.boundary is None or edge.kind not in {"eave", "gable_end"}:
+                if edge.boundary is None or edge.kind not in EXTERIOR:
                     raise UnsupportedRoofError("perimeter lacks boundary ownership")
                 span = edge.boundary
                 if (
@@ -120,12 +140,13 @@ class RoofGraph:
                 last = hi
             if abs(last - 1) > 1e-9:
                 raise UnsupportedRoofError("unowned exterior boundary")
-        if any(len(v) != 2 for v in perimeter.values()) or not _connected(perimeter):
-            raise UnsupportedRoofError("graph boundary is not one cycle")
+        rings = _components(dict(enumerate(({i} for i in self.following))))
+        if any(len(v) != 2 for v in perimeter.values()) or _components(perimeter) != rings:
+            raise UnsupportedRoofError("graph boundary does not follow the outline rings")
         if len(self.faces) > 1 and not _connected(adjacency):
             raise UnsupportedRoofError("disconnected roof faces")
-        if n - len(self.edges) + len(self.faces) != 1:
-            raise UnsupportedRoofError("roof graph is not a disk")
+        if n - len(self.edges) + len(self.faces) != 2 - rings:
+            raise UnsupportedRoofError("roof graph does not cover the outline once")
         for face in self.faces:
             if face.support is not None and (
                 type(face.support) is not int or not 0 <= face.support < len(self.outline)
@@ -151,7 +172,7 @@ class RoofGraph:
                     raise UnsupportedRoofError("invalid fixed boundary point")
                 a, b = (
                     self.outline[p.edge],
-                    self.outline[(p.edge + 1) % len(self.outline)],
+                    self.outline[self.following[p.edge]],
                 )
                 expected = tuple(a[k] + p.t * (b[k] - a[k]) for k in (0, 1))
                 if math.dist(vertex.seed, expected) > 2e-8:
@@ -192,21 +213,30 @@ class RoofGraph:
 
 
 def _connected(graph):
-    if not graph:
-        return False
-    seen, pending = set(), [next(iter(graph))]
-    while pending:
-        v = pending.pop()
-        if v not in seen:
-            seen.add(v)
-            pending.extend(graph[v] - seen)
-    return seen == set(graph)
+    return _components(graph) == 1
+
+
+def _components(graph):
+    count, seen = 0, set()
+    for start in graph:
+        if start in seen:
+            continue
+        count += 1
+        pending = [start]
+        while pending:
+            v = pending.pop()
+            if v not in seen:
+                seen.add(v)
+                pending.extend(graph[v] - seen)
+    return count
 
 
 def make_graph(
-    outline, source_edges, seeds, locations, roles, faces, semantics, roof_type
+    outline, source_edges, seeds, locations, roles, faces, semantics, roof_type,
+    following=None,
 ):
     """Assemble incidence once from selected cycles and explicit edge meanings."""
+    following = following or one_ring(len(outline))
     incidence, cells = defaultdict(list), defaultdict(set)
     for i, face in enumerate(faces):
         for v in face.loop:
@@ -222,7 +252,7 @@ def make_graph(
             first, second = locations.get(a), locations.get(b)
             if first is None or second is None:
                 raise UnsupportedRoofError("perimeter vertex has no boundary location")
-            span = boundary_span(outline, source_edges, first, second)
+            span = boundary_span(outline, source_edges, first, second, following)
         edges.append(RoofEdge((a, b), tuple(owners), semantics[a, b], span))
     vertices = tuple(
         RoofVertex(tuple(p), roles[i], locations.get(i), tuple(sorted(cells[i])))
@@ -235,18 +265,20 @@ def make_graph(
         tuple(faces),
         tuple(edges),
         roof_type,
+        following,
     )
 
 
-def boundary_span(outline, source_edges, first, second):
+def boundary_span(outline, source_edges, first, second, following=None):
     """Resolve declared boundary locations, never infer from roof geometry."""
+    following = following or one_ring(len(outline))
     candidates = []
-    for edge in range(len(outline)):
+    for edge in range(len(following)):
         values = []
         for p in (first, second):
             if p.edge == edge:
                 values.append(p.t)
-            elif p.edge == (edge + 1) % len(outline) and p.t == 0:
+            elif p.edge == following[edge] and p.t == 0:
                 values.append(1.0)
         if len(values) == 2 and values[0] != values[1]:
             candidates.append(

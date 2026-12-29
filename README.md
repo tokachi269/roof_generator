@@ -45,6 +45,11 @@ it does not infer a gable from every parallel edge pair.
 3. Select filled planar footprint meshes in Object Mode.
 4. Open the sidebar (**N**) → **Roof**, set type, pitch, eave offset and seed, then **Generate roofs**.
 
+For a building whose storeys differ, place one outline per storey at the height of its
+eaves, select them together and turn on **Outlines are storeys**. Lower roofs fill the
+parts no higher storey covers (source after 1.5.0, see
+[storey roofs](python/docs/current/STOREY_ROOFS.md)).
+
 To replace an existing installation, remove the addon in Preferences before
 installing the ZIP; Blender's overwrite installation can retain removed files.
 

@@ -8,7 +8,7 @@ from .graph import RoofGraph, UnsupportedRoofError
 from .footprint import EPS, sub, rectangle, area, inside, on_segment, cross, _intersects
 
 
-from .initialization import _valid_drawing
+from .initialization import _valid_drawing, coincident_corners
 
 
 @dataclass(frozen=True)
@@ -21,13 +21,17 @@ class RoofMesh:
             len(p) != 3 or not all(math.isfinite(v) for v in p) for p in self.vertices
         ):
             raise UnsupportedRoofError("mesh coordinates violate graph vertex contract")
+        place = coincident_corners(self.graph.outline)
         for i, p in enumerate(self.vertices):
             if (
                 self.graph.vertices[i].boundary is not None
                 and math.dist(p[:2], self.graph.vertices[i].seed) > EPS * 20
             ):
                 raise UnsupportedRoofError("mesh moves fixed footprint boundary")
-            if any(math.dist(p, q) <= EPS for q in self.vertices[:i]):
+            if any(
+                math.dist(p, q) <= EPS and place.get(i, i) != place.get(j, j)
+                for j, q in enumerate(self.vertices[:i])
+            ):
                 raise UnsupportedRoofError("mesh has coincident graph vertices")
         if not _valid_drawing(
             self.graph.outline,
@@ -35,6 +39,7 @@ class RoofMesh:
             self.graph.faces,
             {i for i, v in enumerate(self.graph.vertices) if v.boundary is not None},
             {e.vertices: e.kind for e in self.graph.edges},
+            self.graph.following,
         ):
             raise UnsupportedRoofError("mesh has an invalid footprint projection")
         for face in self.graph.faces:

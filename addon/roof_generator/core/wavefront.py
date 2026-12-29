@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Roof incidence from the role of every exterior edge.
 
-Every edge line moves inward together: an eave at unit speed, a gable end not at
-all. The front is a set of closed cycles of moving fragments. Whenever fragments
+Every edge line moves inward together: an eave at unit speed, a gable end or the
+wall of a higher storey not at all. The front is a set of closed cycles of moving fragments. Whenever fragments
 touch, one operation applies to the whole front, whatever caused the contact:
 
 1. cut every fragment at every point lying on it;
@@ -11,17 +11,25 @@ touch, one operation applies to the whole front, whatever caused the contact:
 
 A slope is the area its edge line has swept, so it always reaches its own eave.
 There is no separate collapse, split or gable case, and no outline name.
+
+Water must never run toward a higher storey and stay there. Where the front would
+leave the end of such a wall behind, a new slope starts at that corner and climbs
+along the wall, which puts a valley at the corner. This is the only slope without
+an eave.
 """
 from collections import defaultdict
 from dataclasses import dataclass
 import math
 
 from .errors import UnsupportedRoofError, GenerationIssue
-from .footprint import EPS
+from .footprint import EPS, _intersects, area
+from .graph import WallSlope
 from .provenance import BoundaryPoint
 
 # Positions closer than this are one point, in perimeter-normalized units.
 TOUCH = 8 * EPS
+# A slope beside a wall must fall along it by at least this share of its pitch.
+WALL_FALL = 0.25
 
 
 class WavefrontBudget(UnsupportedRoofError):
@@ -37,6 +45,9 @@ def _event(message):
 class Slope:
     loop: tuple[int, ...]
     eaves: tuple[int, ...]
+    # The edge that declares the plane, or the point that does so at a wall.
+    support: int | None
+    wall_slope: WallSlope | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +66,8 @@ class Support:
     offset: float
     speed: float
     edges: tuple[int, ...]
+    wall: bool = False
+    wall_slope: WallSlope | None = None
 
     @property
     def direction(self):
@@ -85,18 +98,61 @@ def wavefront(fp, gable_edges=(), *, max_work=65536):
 class _Front:
     def __init__(self, fp, gables, max_work):
         self.outline = fp.vertices
-        self.gables = gables
+        self.following = fp.following
+        self.previous = fp.previous
+        self.fixed = gables | set(fp.walls)
         self.max_work = max_work
         self.work = 0
         self.nodes = list(fp.vertices)
-        self.supports, owner = _supports(fp.vertices, gables)
+        self.supports, owner = _supports(fp, gables)
         # Oriented patch border per support, interior on the left.
         self.borders = defaultdict(set)
-        n = len(fp.vertices)
-        for i in range(n):
-            self.border(owner[i], i, (i+1) % n)
+        # Corners where a slope starts without an eave.
+        self.starts = defaultdict(set)
+        for i, j in enumerate(self.following):
+            self.border(owner[i], i, j)
         # A cycle lists corners; fragment i runs from corner i to corner i+1.
-        self.cycles = [[self.corner(owner[i-1], owner[i], i, 0.) for i in range(n)]]
+        self.cycles = []
+        for ring in rings(self.following):
+            turns = [(owner[self.previous[i]], owner[i], i) for i in ring]
+            self.cycles.append([c for turn in turns for c in self.corners(*turn, 0.)])
+
+    def corners(self, before, after, node, time):
+        """The corner, or the wall slopes that start there and their corners."""
+        chain = [before, *self.climb(before, after, node, time), after]
+        return [self.corner(a, b, node, time) for a, b in zip(chain, chain[1:])]
+
+    def climb(self, before, after, node, time):
+        f, g = self.supports[before], self.supports[after]
+        if f.wall and g.speed:
+            sign, moving = 1, g
+        elif g.wall and f.speed:
+            sign, moving = -1, f
+        else:
+            return ()
+        # Away from the wall, past the end that the front has reached.
+        wall = f if f.wall else g
+        away = tuple(sign*x for x in wall.direction)
+        leaving = away[0]*moving.normal[0]+away[1]*moving.normal[1]
+        facing = wall.normal[0]*moving.normal[0]+wall.normal[1]*moving.normal[1] < 0
+        if leaving < -WALL_FALL or facing and leaving < 0:
+            return ()
+        # Start climbing along the wall, then turn by right angles at most until
+        # the moving slope is near enough to meet the last one in a valley.
+        found = []
+        inward = (-away[0], -away[1])
+        angle = -sign*math.atan2(_cross(inward, moving.normal),
+                                 inward[0]*moving.normal[0]+inward[1]*moving.normal[1])
+        if angle < 0:
+            angle += 2*math.pi
+        point = self.nodes[node]
+        while True:
+            found.append(self.slope_through(WallSlope(point, inward, time)))
+            self.starts[found[-1]].add(node)
+            if angle <= math.pi/2+math.asin(WALL_FALL)+1e-9:
+                return found[::sign]
+            angle -= math.pi/2
+            inward = (sign*inward[1], -sign*inward[0])
 
     def corner(self, before, after, node, time):
         f, g = self.supports[before], self.supports[after]
@@ -112,6 +168,15 @@ class _Front:
             velocity = ((f.speed*g.normal[1]-g.speed*f.normal[1])/det,
                         (g.speed*f.normal[0]-f.speed*g.normal[0])/det)
         return Corner(before, after, node, self.nodes[node], time, velocity)
+
+    def slope_through(self, start):
+        """A slope in the plane of an existing one continues it."""
+        offset = start.inward[0]*start.point[0]+start.inward[1]*start.point[1]-start.rise
+        for i, s in enumerate(self.supports):
+            if s.speed and math.dist(s.normal, start.inward) <= 1e-8 and abs(s.offset-offset) <= TOUCH:
+                return i
+        self.supports.append(Support(start.inward, offset, 1., (), wall_slope=start))
+        return len(self.supports)-1
 
     def border(self, support, a, b):
         if a == b:
@@ -236,8 +301,9 @@ class _Front:
                      if ring[i-1][0] != support]
             if len(turns) < 3:
                 raise _event('front component has no area')
-            self.cycles.append([self.corner(before, after, node[spot], time) if spot in touched
-                                else members[spot][0] for before, after, spot in turns])
+            self.cycles.append([c for before, after, spot in turns for c in
+                                (self.corners(before, after, node[spot], time) if spot in touched
+                                 else members[spot])])
 
     def between(self, support, a, b, places):
         line = self.supports[support]
@@ -290,7 +356,7 @@ class _Front:
         return rings
 
     def extend_faster(self, ring, register):
-        """A slope continues over a wall that has come into line with it."""
+        """A slope continues over a gable end that has come into line with it."""
         changed = True
         while changed:
             changed = False
@@ -299,7 +365,7 @@ class _Front:
                     slow, a, b = ring[i]
                     fast = ring[j][0]
                     f, g = self.supports[fast], self.supports[slow]
-                    if f.speed > g.speed and math.dist(f.normal, g.normal) <= 1e-8:
+                    if f.speed > g.speed and not g.wall and math.dist(f.normal, g.normal) <= 1e-8:
                         self.border(slow, register(b), register(a))
                         self.border(fast, register(a), register(b))
                         ring[i] = fast, a, b
@@ -308,62 +374,101 @@ class _Front:
     def result(self):
         n = len(self.outline)
         boundary = {i: BoundaryPoint(i, 0.) for i in range(n)}
-        corners = {}
+        # Position on a corner, for the slope that stands on that vertical face.
+        # Two corners can share one position where a higher storey touches there.
+        corners = defaultdict(dict)
+        beside = {(b, a): support for support, border in self.borders.items()
+                  if self.supports[support].speed for a, b in border}
         for index, support in enumerate(self.supports):
             if support.speed:
                 continue
-            # A wall is acceptable only on the exterior edge it came from.
+            # A vertical face is acceptable only on the edge it came from.
             for pair in self.borders[index]:
-                edge = self.exterior_edge(support, pair)
+                edge = self.source_edge(support, pair)
                 for v in pair:
                     if v < n:
                         continue
-                    place = self.on_gable(edge, v)
+                    place = self.on_edge(edge, v)
                     if place.t:
                         boundary[v] = place
                     else:
-                        corners[v] = place.edge
-        borders = {support: {(corners.get(a, a), corners.get(b, b)) for a, b in self.borders[support]}
-                   for support, item in enumerate(self.supports) if item.speed}
-        loops = [(support, loop) for support, border in borders.items()
-                 for loop in _loops({(a, b) for a, b in border if a != b}, self.nodes)]
+                        corners[v][beside.get(pair)] = place.edge
+
+        def corner_of(support, v):
+            found = corners.get(v)
+            if not found:
+                return v
+            if len(set(found.values())) == 1:
+                return next(iter(found.values()))
+            if support not in found:
+                raise _event('slope meets two touching corners')
+            return found[support]
+        loops = []
+        for support, item in enumerate(self.supports):
+            if not item.speed:
+                continue
+            border = {(corner_of(support, a), corner_of(support, b)) for a, b in self.borders[support]}
+            loops.extend((support, loop) for loop in _loops({(a, b) for a, b in border if a != b}, self.nodes))
+        started = {k: {corner_of(k, v) for v in found} for k, found in self.starts.items()}
+        for support, loop in loops:
+            if area([self.nodes[v] for v in loop]) > 0 and not started.get(support, set()) & set(loop) and not any(
+                    a in self.supports[support].edges and b == self.following[a]
+                    for a, b in zip(loop, loop[1:]+loop[:1])):
+                raise _event('slope lost its eave')
         straight = _straight([loop for _, loop in loops], self.nodes, boundary)
-        loops = [(support, tuple(v for v in loop if v not in straight)) for support, loop in loops]
+        faces = defaultdict(list)
+        for support, loop in loops:
+            faces[support].append(tuple(v for v in loop if v not in straight))
+        loops = [(support, loop) for support, found in faces.items() for loop in _without_holes(found, self.nodes)]
         used = [*range(n), *sorted({v for _, loop in loops for v in loop if v >= n})]
         number = {v: i for i, v in enumerate(used)}
         slopes = []
         for support, loop in loops:
+            item = self.supports[support]
             eaves = tuple(sorted(a for a, b in zip(loop, loop[1:]+loop[:1])
-                                 if b == (a+1) % n and a in self.supports[support].edges))
-            if not eaves:
-                raise _event('slope lost its eave')
-            start = loop.index(eaves[0])
-            slopes.append(Slope(tuple(number[v] for v in loop[start:]+loop[:start]), eaves))
-        return Wavefront(tuple(self.nodes[v] for v in used), tuple(sorted(slopes, key=lambda s: s.eaves)),
+                                 if a in item.edges and b == self.following[a]))
+            start = loop.index(eaves[0] if eaves else min(loop))
+            slopes.append(Slope(tuple(number[v] for v in loop[start:]+loop[:start]), eaves,
+                                item.edges[0] if item.edges else None, item.wall_slope))
+        return Wavefront(tuple(self.nodes[v] for v in used),
+                         tuple(sorted(slopes, key=lambda s: (s.eaves or (n,), s.loop))),
                          {number[v]: place for v, place in boundary.items() if v in number}, self.work)
 
-    def exterior_edge(self, support, pair):
-        n = len(self.outline)
+    def source_edge(self, support, pair):
         dx, dy = support.direction
         spots = [self.nodes[v][0]*dx+self.nodes[v][1]*dy for v in pair]
         for edge in support.edges:
-            lo, hi = (p[0]*dx+p[1]*dy for p in (self.outline[edge], self.outline[(edge+1) % n]))
+            lo, hi = (p[0]*dx+p[1]*dy for p in (self.outline[edge], self.outline[self.following[edge]]))
             if lo-TOUCH <= min(spots) and max(spots) <= hi+TOUCH:
                 return edge
         raise _interior_wall()
 
-    def on_gable(self, edge, v):
-        n = len(self.outline)
-        p, a, b = self.nodes[v], self.outline[edge], self.outline[(edge+1) % n]
-        # Above a corner between two walls the roof simply starts higher.
-        for corner, other in ((edge, edge-1), ((edge+1) % n, edge+1)):
+    def on_edge(self, edge, v):
+        p, a, b = self.nodes[v], self.outline[edge], self.outline[self.following[edge]]
+        # Above a corner between two vertical faces the roof simply starts higher.
+        for corner, other in ((edge, self.previous[edge]), (self.following[edge], self.following[edge])):
             if math.dist(p, self.outline[corner]) <= TOUCH:
-                if other % n not in self.gables:
+                if other not in self.fixed:
                     raise _interior_wall()
                 return BoundaryPoint(corner, 0.)
         t = ((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/math.dist(a, b)**2
         self.nodes[v] = (a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1]))
         return BoundaryPoint(edge, t)
+
+
+def rings(following):
+    """Corners of every ring, in order."""
+    remaining = set(range(len(following)))
+    found = []
+    while remaining:
+        i = min(remaining)
+        ring = []
+        while i in remaining:
+            remaining.remove(i)
+            ring.append(i)
+            i = following[i]
+        found.append(tuple(ring))
+    return tuple(found)
 
 
 def _interior_wall():
@@ -375,23 +480,26 @@ def _cross(a, b):
     return a[0]*b[1]-a[1]*b[0]
 
 
-def _supports(vertices, gables):
+def _supports(fp, gables):
     supports = []
     owner = []
-    for i, (a, b) in enumerate(zip(vertices, vertices[1:]+vertices[:1])):
+    for i, j in enumerate(fp.following):
+        a, b = fp.vertices[i], fp.vertices[j]
         size = math.dist(a, b)
         normal = (-(b[1]-a[1])/size, (b[0]-a[0])/size)
         offset = normal[0]*a[0]+normal[1]*a[1]
-        speed = 0. if i in gables else 1.
+        wall = i in fp.walls
+        speed = 0. if wall or i in gables else 1.
         for k, s in enumerate(supports):
-            if s.speed == speed and math.dist(s.normal, normal) <= 1e-8 and abs(s.offset-offset) <= TOUCH:
-                supports[k] = Support(s.normal, s.offset, speed, (*s.edges, i))
+            if s.speed == speed and s.wall == wall and \
+                    math.dist(s.normal, normal) <= 1e-8 and abs(s.offset-offset) <= TOUCH:
+                supports[k] = Support(s.normal, s.offset, speed, (*s.edges, i), wall)
                 owner.append(k)
                 break
         else:
             owner.append(len(supports))
-            supports.append(Support(normal, offset, speed, (i,)))
-    return tuple(supports), tuple(owner)
+            supports.append(Support(normal, offset, speed, (i,), wall))
+    return supports, tuple(owner)
 
 
 def _loops(border, points):
@@ -415,10 +523,63 @@ def _loops(border, points):
             if not outgoing[b]:
                 raise _event('slope border is open')
             a, b = b, min(outgoing[b], key=turn)
-        if (a, b) != first or len(set(loop)) != len(loop):
+        if (a, b) != first:
             raise _event('slope is not one simple region')
-        loops.append(tuple(loop))
+        # A slope can touch itself at a corner of the storey it surrounds.
+        path = []
+        for v in loop:
+            if v in path:
+                k = path.index(v)
+                loops.append(tuple(path[k:]))
+                del path[k:]
+            path.append(v)
+        loops.append(tuple(path))
     return loops
+
+
+def _without_holes(loops, points):
+    """Cut a slope around a storey into faces along two shortest free seams."""
+    size = {loop: area([points[v] for v in loop]) for loop in loops}
+    faces = [loop for loop in loops if size[loop] > 0]
+    holes = [loop for loop in loops if size[loop] < 0]
+    while holes:
+        hole = holes.pop()
+
+        def seams():
+            for index, face in enumerate(faces):
+                for i in face:
+                    for j in hole:
+                        yield math.dist(points[i], points[j]), index, i, j
+        borders = [e for loop in (*faces, *holes, hole) for e in zip(loop, loop[1:]+loop[:1])]
+        chosen = []
+        for _, index, i, j in sorted(seams()):
+            if chosen and (index != chosen[0][0] or i == chosen[0][1] or j == chosen[0][2]):
+                continue
+            if i == j or all({i, j} & {a, b} and not _runs_along(i, j, a, b, points) or
+                   not {i, j} & {a, b} and not _intersects(*(points[v] for v in (i, j, a, b)))
+                   for a, b in [*borders, *((c[1], c[2]) for c in chosen)]):
+                chosen.append((index, i, j))
+                if len(chosen) == 2:
+                    break
+        if len(chosen) != 2:
+            raise _event('slope around a storey has no free seam')
+        (index, a, c), (_, b, d) = chosen
+        face = faces.pop(index)
+
+        def run(loop, start, end):
+            k = loop.index(start)
+            turned = loop[k:]+loop[:k]
+            return turned[:turned.index(end)+1]
+        faces += [tuple(dict.fromkeys(run(face, a, b)+run(hole, d, c))),
+                  tuple(dict.fromkeys(run(face, b, a)+run(hole, c, d)))]
+    return faces
+
+
+def _runs_along(i, j, a, b, points):
+    """Whether two segments with one common end leave it in one direction."""
+    k = i if i in (a, b) else j
+    p, q = (tuple(x-y for x, y in zip(points[v], points[k])) for v in (i+j-k, a+b-k))
+    return abs(_cross(p, q)) <= TOUCH*max(math.hypot(*p), math.hypot(*q)) and p[0]*q[0]+p[1]*q[1] > 0
 
 
 def _straight(loops, points, boundary):

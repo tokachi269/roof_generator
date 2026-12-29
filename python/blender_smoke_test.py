@@ -256,6 +256,33 @@ def main():
         raise AssertionError("unsupported topology must fail explicitly")
     assert set(bpy.data.objects) == before and set(bpy.data.materials) == materials
     assert not unsupported.hide_get() and not unsupported.hide_render
+    # Storeys of one building through the operator: lean-to roofs and main roof.
+    storeys = []
+    for index, (points, z) in enumerate((
+        (((0, 0), (12, 0), (12, 5), (7, 5), (7, 9), (0, 9)), 3),
+        (((1, 1), (7, 1), (7, 7), (1, 7)), 6),
+        (((12, 0), (15, 0), (15, 4), (12, 4)), 6),
+    )):
+        storeys.append(source(f"storey_{index}", points))
+        storeys[-1].location = (40, 120, z)
+    bpy.context.view_layer.update()
+    for old in bpy.context.selected_objects:
+        old.select_set(False)
+    for obj in storeys:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = storeys[0]
+    settings = bpy.context.scene.roof_generator
+    settings.building = True
+    assert bpy.ops.roof_generator.generate() == {"FINISHED"}
+    settings.building = False
+    building = list(bpy.context.selected_objects)
+    assert len(building) == 3 and all(obj.hide_get() for obj in storeys)
+    for obj in building:
+        validate(obj)
+        heights = [(obj.matrix_world @ v.co).z for v in obj.data.vertices]
+        assert abs(min(heights) - bpy.data.objects[obj["roof_source"]].location.z) < 1e-5
+    lower = next(o for o in building if o["roof_source"] == storeys[0].name)
+    assert any(item.value == 6 for item in lower.data.attributes["roof_feature_i"].data)
     # CLI uses the same adapter and carries the seed into object metadata.
     import runpy
 

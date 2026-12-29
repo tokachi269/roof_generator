@@ -18,12 +18,38 @@ from .core.footprint import analyze, area, EPS
 from .core.initialization import _valid_drawing
 from .core.graph import _connected
 from .core.generation import GenerationSettings, GeneratedRoof, generate_roof
+from .core.storeys import SNAP, Storey, StoreyRoof, generate_storeys
 
 
 @dataclass(frozen=True)
 class FootprintMeshResult:
     spec: MeshSpec
     roof: GeneratedRoof
+    frame: PlaneFrame
+
+
+@dataclass(frozen=True)
+class StoreyMesh:
+    """A filled planar source mesh at the height of one storey's eaves."""
+
+    vertices: tuple
+    faces: tuple
+    settings: GenerationSettings = GenerationSettings()
+    lower_type: str | None = None
+    lower_pitch: float | None = None
+    mesh_name: str = "roof"
+    normal_hint: tuple = (0, 0, 1)
+    reference_hint: tuple | None = None
+    mesh_origin: tuple | None = None
+
+
+@dataclass(frozen=True)
+class StoreyMeshResult:
+    """All roof parts of one storey in one mesh."""
+
+    storey: int
+    spec: MeshSpec
+    roofs: tuple[StoreyRoof, ...]
     frame: PlaneFrame
 
 
@@ -99,16 +125,8 @@ def source_outline(xy, faces):
     return outline
 
 
-def generate_footprint_mesh(
-    vertices,
-    faces,
-    settings=GenerationSettings(),
-    *,
-    mesh_name="roof",
-    normal_hint=(0, 0, 1),
-    reference_hint=None,
-    mesh_origin=None
-):
+def _read_outline(vertices, faces, settings, normal_hint, reference_hint):
+    """Source outline, its frame facing the roof, and settings in that frame."""
     try:
         xy, faces, frame = project_planar_mesh(vertices, faces)
         hint = unit(tuple(float(x) for x in normal_hint))
@@ -126,32 +144,121 @@ def generate_footprint_mesh(
             tuple(-x for x in frame.axis_n),
         )
         xy = tuple((x, -y) for x, y in xy)
-    if reference_hint is not None:
-        try:
-            ref = unit(tuple(float(x) for x in reference_hint))
-            if len(ref) != 3:
-                raise ValueError("reference hint must be 3D")
-            settings = replace(
-                settings,
-                reference_direction=(dot(ref, frame.axis_u), dot(ref, frame.axis_v)),
-            )
-        except (TypeError, ValueError) as exc:
-            raise UnsupportedRoofError(str(exc)) from exc
-    outline = source_outline(xy, faces)
-    roof = generate_roof(outline, settings)
+    return source_outline(xy, faces), frame, _in_frame(settings, reference_hint, frame)
+
+
+def _in_frame(settings, reference_hint, frame):
+    if reference_hint is None:
+        return settings
+    try:
+        ref = unit(tuple(float(x) for x in reference_hint))
+        if len(ref) != 3:
+            raise ValueError("reference hint must be 3D")
+        return replace(
+            settings,
+            reference_direction=(dot(ref, frame.axis_u), dot(ref, frame.axis_v)),
+        )
+    except (TypeError, ValueError) as exc:
+        raise UnsupportedRoofError(str(exc)) from exc
+
+
+def _mesh_spec(name, roofs, frame, elevation, mesh_origin):
+    """Join separate roof parts of one storey, sharing nothing between them."""
     anchor = tuple(frame.origin if mesh_origin is None else mesh_origin)
     if len(anchor) != 3 or not all(math.isfinite(x) for x in anchor):
         raise UnsupportedRoofError("mesh origin must be a finite world 3D point")
-    metric = tuple(
-        roof.generation.footprint.frame.world_xyz(p) for p in roof.mesh.vertices
-    )
+    metric, faces, cells, groups, features = [], [], [], [], {}
+    for part, roof in enumerate(roofs):
+        start = len(metric)
+        for p in roof.mesh.vertices:
+            x, y, z = roof.generation.footprint.frame.world_xyz(p)
+            metric.append((x, y, z + elevation))
+        faces.extend(tuple(start + i for i in f) for f in roof.mesh.faces)
+        cells.extend(f.cells[0] for f in roof.mesh.graph.faces)
+        groups.extend(
+            part if len(roofs) > 1 else owners[0] for owners in roof.mesh.face_cells
+        )
+        features.update(
+            ((start + a, start + b), kind)
+            for (a, b), kind in roof.mesh.edge_features.items()
+        )
     world = lift_local_vertices_to_world(metric, frame)
-    spec = MeshSpec(
-        mesh_name,
+    return MeshSpec(
+        name,
         tuple(tuple(p[k] - anchor[k] for k in range(3)) for p in world),
-        roof.mesh.faces,
+        tuple(faces),
         anchor,
         (0.42, 0.17, 0.085, 1),
-        {"roof_cell_i": tuple(f.cells[0] for f in roof.mesh.graph.faces)},
+        {"roof_cell_i": tuple(cells)},
+        features,
+        tuple(groups),
     )
+
+
+def generate_footprint_mesh(
+    vertices,
+    faces,
+    settings=GenerationSettings(),
+    *,
+    mesh_name="roof",
+    normal_hint=(0, 0, 1),
+    reference_hint=None,
+    mesh_origin=None
+):
+    outline, frame, settings = _read_outline(
+        vertices, faces, settings, normal_hint, reference_hint
+    )
+    roof = generate_roof(outline, settings)
+    spec = _mesh_spec(mesh_name, (roof,), frame, 0.0, mesh_origin)
     return FootprintMeshResult(spec, roof, frame)
+
+
+def generate_storey_meshes(sources):
+    """Roofs of one building from an outline mesh per storey, in any order.
+
+    Every outline lies at the height of its own eaves. The outlines are read in
+    the frame of the first one, so all of them must be parallel.
+    """
+    sources = tuple(sources)
+    if not sources:
+        raise UnsupportedRoofError("a building needs at least one storey outline")
+    storeys, base = [], None
+    for source in sources:
+        outline, frame, _ = _read_outline(
+            source.vertices, source.faces, source.settings,
+            source.normal_hint, source.reference_hint,
+        )
+        base = base or frame
+        world = lift_local_vertices_to_world(tuple((*p, 0.0) for p in outline), frame)
+        local = tuple(
+            tuple(
+                sum((p[k] - base.origin[k]) * axis[k] for k in range(3))
+                for axis in (base.axis_u, base.axis_v, base.axis_n)
+            )
+            for p in world
+        )
+        heights = [p[2] for p in local]
+        size = max(math.dist(p, q) for p in local for q in local)
+        if dot(frame.axis_n, base.axis_n) < 0 or max(heights) - min(heights) > SNAP * size:
+            raise UnsupportedRoofError("storey outlines must be parallel")
+        storeys.append(
+            Storey(
+                tuple(p[:2] for p in local),
+                sum(heights) / len(heights),
+                _in_frame(source.settings, source.reference_hint, base),
+                source.lower_type,
+                source.lower_pitch,
+            )
+        )
+    found = generate_storeys(storeys)
+    result = []
+    for index, source in enumerate(sources):
+        roofs = tuple(r for r in found if r.storey == index)
+        if not roofs:
+            continue
+        spec = _mesh_spec(
+            source.mesh_name, tuple(r.roof for r in roofs), base,
+            storeys[index].elevation, source.mesh_origin,
+        )
+        result.append(StoreyMeshResult(index, spec, roofs, base))
+    return tuple(result)

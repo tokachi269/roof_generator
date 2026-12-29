@@ -41,6 +41,10 @@ terminalモデルには、隣接する軒supportの平行・逆向き関係と�
 3. Object Modeで、面を張った平面footprint meshを選択します。
 4. サイドバー（**N**）→ **Roof**で屋根種別、勾配、軒高offset、seedを設定し、**Generate roofs**を押します。
 
+階ごとに外形が違う建物は、各階の外形をその階の軒の高さに置き、まとめて選択して
+**Outlines are storeys**をONにします。上の階が載っていない部分に下屋ができます
+（1.5.0より後のソース。詳細は[Storey roofs](python/docs/current/STOREY_ROOFS.md)）。
+
 インストール済みのaddonを置き換える場合は、Preferencesで削除してからZIPを
 インストールしてください。Blenderの上書きインストールでは不要なファイルが残る場合があります。
 

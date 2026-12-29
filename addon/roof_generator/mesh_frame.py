@@ -40,6 +40,9 @@ class MeshSpec:
     location: tuple
     color: tuple
     face_int_attributes: dict = field(default_factory=dict)
+    # Meaning of every edge, and the display group of every face.
+    edge_features: dict = field(default_factory=dict)
+    face_groups: tuple = ()
 
 
 def project_planar_mesh(vertices, faces, tolerance=1e-5):
