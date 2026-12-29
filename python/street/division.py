@@ -3,13 +3,14 @@
 
 Every cut leaves an edge at a right angle and ends at the next edge it meets. All cuts
 compete by one estimate of how well both parts can become lots, until each part is one.
+A block first falls into holdings, whose owners divided for lots of different sizes.
 
 A plan holds the cuts by the places where they start and end: so many metres from the
 nearer end of a road, or a share of an earlier cut. On an edited block the same cuts are
 drawn again, so the lots follow the roads. The block is only divided anew when one of
 its lots is no longer fit to build on.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 from . import chance
@@ -24,6 +25,18 @@ class Wanted:
     # A lot needs two metres at a road by law, a car needs more.
     access: float = 2.5
     trials: int = 5
+    # How much the lots of different owners differ: deviation of the logarithm of the size.
+    spread: float = 0.
+
+    def of(self, share):
+        """The same for lots of another size; a narrower front takes no house."""
+        return replace(self, lot=self.lot*share, front=max(self.front*math.sqrt(share), min(self.front, NARROWEST)), spread=0.)
+
+
+# Four modules of 910 mm and the gaps to the neighbours.
+NARROWEST = 4.6
+# A holding was large enough for this many ordinary lots.
+HOLDING = 6
 
 
 @dataclass(frozen=True)
@@ -41,9 +54,7 @@ def divide(ring, key, wanted=Wanted(), plan=None):
     best = None
     for trial in range(wanted.trials):
         r = chance(key, f'division {trial}')
-        size = wanted.lot*r.uniform(.94, 1.06)
-        tree = _tree(ring, size, wanted, r, [0])
-        cost = sum(_cost(leaf, size, wanted) for leaf in _leaves(tree))
+        tree, cost = _tree(ring, wanted.of(r.uniform(.94, 1.06)) if not wanted.spread else wanted, r, [0])
         if best is None or cost < best[0]:
             best = cost, tree
     plan = {'key': key, 'cuts': _cuts(best[1]), 'ends': [[name, *ends] for name, ends in _ends(ring).items()],
@@ -60,9 +71,13 @@ def _cuts(tree):
     return [None] if tree[1] is None else [tree[1], *_cuts(tree[2]), *_cuts(tree[3])]
 
 
-def _tree(ring, size, wanted, r, count):
+def _tree(ring, wanted, r, count):
+    """The divided part and the cost of its lots."""
+    if wanted.spread and area(ring) < HOLDING*wanted.lot:
+        wanted = wanted.of(math.exp(r.gauss(0., wanted.spread)))
+    size = wanted.lot
     if round(area(ring)/size) < 2 and area(ring) < 1.6*size:
-        return ring, None
+        return (ring, None), _cost(ring, wanted, 1)
     best = None
     step = 1. if area(ring) < 6*size else 2.
     for i in range(len(ring)):
@@ -78,18 +93,20 @@ def _tree(ring, size, wanted, r, count):
                 continue
             for j, v in {found, _leaning(ring, i, p, u, *found)}:
                 parts = _split(ring, i, t, j, v, ('cut', count[0]))
-                if min(map(area, parts)) < .5*size:
+                # No part may be cut off from the roads.
+                if min(map(area, parts)) < .5*size or any(max(_fronts(part).values(), default=0.) < wanted.access for part in parts):
                     continue
-                cost = sum(_cost(part, size, wanted) for part in parts)+r.uniform(0, .25)
+                cost = sum(_cost(part, wanted) for part in parts)+r.uniform(0, .25)
                 if best is None or cost < best[0]:
                     best = cost, i, t, j, v, parts
     # A deep block may only hold lots that are larger than wanted, or strips.
-    if best is None or best[0] > _cost(ring, size, wanted, 1):
-        return ring, None
+    if best is None or best[0] > _cost(ring, wanted, 1):
+        return (ring, None), _cost(ring, wanted, 1)
     _, i, t, j, v, parts = best
     count[0] += 1
     cut = _place(ring, i, t), _place(ring, j, v)
-    return ring, cut, *(_tree(part, size, wanted, r, count) for part in parts)
+    (first, a), (second, b) = (_tree(part, wanted, r, count) for part in parts)
+    return (ring, cut, first, second), a+b
 
 
 def _place(ring, i, t):
@@ -157,9 +174,9 @@ def _fronts(ring):
     return result
 
 
-def _cost(ring, size, wanted, n=None):
+def _cost(ring, wanted, n=None):
     """Zero for ideal lots; grows with every lot that the part can only hold badly."""
-    whole = area(ring)
+    whole, size = area(ring), wanted.lot
     n = n or max(1, round(whole/size))
     fronts = _fronts(ring)
     front = sum(fronts.values())/n if n > 1 else max(fronts.values(), default=0.)

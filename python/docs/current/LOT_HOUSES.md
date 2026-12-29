@@ -17,6 +17,7 @@ edge on a road and the direction of north. Every limit is a distance from the ed
 | `road_slant` | Height up to 1.25 times the distance to the far side of the road |
 | `north_height`, `north_slant` | 5 m, plus 1.25 times the distance to the north boundary |
 | `eaves` | 0.45 m more room below a slant plane |
+| `parking` | 0.16, the worth of a free place for a car; 0 when none is wanted |
 
 The values follow common Japanese rules for low housing. This is no legal check.
 

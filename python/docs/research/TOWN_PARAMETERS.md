@@ -1,7 +1,7 @@
 # What an ordinary Japanese residential street is made of
 
-Basis for `python/street`. Base town: a Tokyo suburb developed in the 1970s, rebuilt house by
-house ever since, some ten minutes on foot from the station. Each entry says how it is known:
+Basis for `python/street`. Base town: a Tokyo suburb filled up and replaced house by house for
+decades, some ten minutes on foot from the station. Each entry says how it is known:
 **measured** (survey or statistics), **specified** (standard or product data), **observed**
 (seen in street views) or **assumed**.
 
@@ -9,9 +9,10 @@ house ever since, some ten minutes on foot from the station. Each entry says how
 
 A house follows from its causes in this order; nothing is attached afterwards.
 
-1. Town: region, year of development, distance to the station, zoning, land price.
+1. Town: region, from which years its houses stand, distance to the station, zoning, land price.
 2. Lot: shape, roads, north. The house is [fitted to it](../current/LOT_HOUSES.md).
 3. Building: year built, builder, price. The year decides materials, colours, windows, roof.
+   The last repair decides paint and wall boards again, but not windows, door and garden wall.
 4. Rooms: sunny living room and bedrooms, entrance at the road, wet rooms at the back.
 5. Openings: size and type from the room, glass and grilles from the distance to neighbours.
 6. Equipment, then age: dirt, plants, weeds, repaired asphalt.
@@ -35,17 +36,17 @@ Not there yet: roads that slope, apartment buildings, signs, close-up cars, expo
 
 ## Kinds of areas
 
-`district.py` holds what is set for an area: years, share rebuilt, rows by one builder, lots
-without a house, lot size, what may be built on a lot, price, greenery, upkeep, open fronts.
+`district.py` holds what is set for an area: how many houses stand from which years, rows by one
+builder, lots without a house, lot size and its spread, cars, what may be built on a lot, price, greenery, upkeep, open fronts.
 The rest follows house by house: storeys from lot size and rules, a garage below the house
 where no place is left beside it, no fence where the front is narrower than a metre, plants
 from greenery, age and room.
 
 | Name | Meaning | Seen in street views of |
 | --- | --- | --- |
-| `suburb` | Built up around 1980, most houses replaced since | Nishitokyo, Nagareyama (older part) |
+| `suburb` | Houses of every age since the war side by side, half of them from after 1997 | Nishitokyo, Nagareyama (older part), Machida, Kasukabe, Tokorozawa, Kashiwa |
 | `estate` | Ready-built rows since 2014: boxes with hardly any eaves, two tones, open fronts with a slender tree, posts and a letter box | Nagareyama (newer part) |
-| `inner` | Old streets near the centre: three storeys, garage below the house, no front garden, flower pots, ribbed metal walls | Sumida |
+| `inner` | Old streets near the centre: small lots of uneven size, a third of the houses from before 1981 between new ones of three storeys, few cars, flower pots, no front garden | Sumida, Arakawa, Katsushika, Adachi, Kita, Kawasaki |
 | `villas` | Large lots: old trees, hedges, tall walls, houses of concrete panels | Ota |
 
 A JSON file changes single values and gives parts of a town another district. A block
@@ -61,7 +62,31 @@ belongs to the area that holds its middle:
 | Slant from the north, 5 m and 1.25, only in low-rise residential zones | specified, Building Standards Act, article 56 |
 | Houses near the centre may exceed the slant of the road by the rule of the open sky; its test is not modelled, `inner` has a steeper slant instead | specified, same article; the value 2.5 is assumed |
 | Wooden houses of three storeys in cities since the amendment of 1987 | specified, same act; shares assumed |
-| All shares and sizes in `DISTRICTS` | assumed from the pictures |
+| `ages`, `RENEWAL`, `lot` and `spread` of `inner` | measured, see below |
+| `cars`: .4 in `inner`, .85 elsewhere | assumed. There are about .25 registered cars per household in Sumida and 1.03 in the country, but that counts flats and leaves out light cars in Sumida |
+| All other shares and sizes in `DISTRICTS` | assumed from the pictures |
+
+## Age of the houses
+
+No area dates from one year. The year of a house is drawn from the detached houses that stood in
+the housing survey of 2018, the last period carried on to today.
+
+| Detached houses, 2018 | to 1970 | 1971–80 | 1981–90 | 1991–2000 | 2001–10 | from 2011 | unknown |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [Saitama](https://www.pref.saitama.lg.jp/documents/28426/h30jutakutochitokeichosagaiyo.pdf), thousands | 120.6 | 247.3 | 281.9 | 325.4 | 324.9 | 243.8 | |
+| [Sumida](https://www.city.sumida.lg.jp/kurashi/zyuutaku/jyutaku_keikaku/jyuumasu7.files/dai2syou.pdf), % | 14.4 | 18.1 | 9.2 | 13.0 | 18.3 | 13.1 | 13.9 |
+
+12.7 to 16.1 % of the owned houses from before 2001 had their roof or outer walls repaired between
+2019 and September 2023 ([national survey](https://www.stat.go.jp/data/jyutaku/2023/pdf/kouzou_gaiyou.pdf)),
+some 3 % each year. An old house therefore mostly shows newer paint or boards.
+
+Lots in the old quarters of Sumida (Mukojima, Kyojima, Oshiage), same source: under 50 m² 27.5 %, to 60 m²
+10.1 %, to 80 m² 17.8 %, to 100 m² 17.1 %, to 200 m² 17.0 %, more 2.4 %. A block is divided into
+holdings first and each holding for lots of its own size. The generator still makes too few
+lots below 50 m² (14 %). 3.2 % of the dwellings in Sumida are combined with a shop; shops are not modelled.
+
+The common picture of old downtown, shopping streets and tiled entrances, is not the axis of
+`inner`. Tiles around the entrance are one style of the 1970s among others; their share is assumed.
 
 ## Colours
 
@@ -77,12 +102,43 @@ The survey covers one wealthy district with a small sample. It is no average of 
 
 | Period | Walls | Windows | Basis |
 | --- | --- | --- | --- |
-| to 1987 | Sprayed mortar, one colour | Silver or bronze aluminium, sliding shutters in a case beside the window, bars | mortar 88 % in 1979 measured in [Hokkaido](https://www.hro.or.jp/upload/50074/1070802.pdf); rest observed |
-| 1988 to 2000 | Mortar in two tones with a dark board between | Black or bronze, roller shutters, bay windows, lattice grilles | observed |
+| to 1970 | Mortar, dark boards or ribbed metal, sheet-metal roofs | Silver aluminium, sliding doors of frosted glass, small metal canopies | observed |
+| 1971 to 1987 | Sprayed mortar in one colour, some with tiles around the entrance, painted railings | Silver or bronze aluminium, sliding shutters in a case beside the window, bars | mortar 88 % in 1979 measured in [Hokkaido](https://www.hro.or.jp/upload/50074/1070802.pdf); rest observed |
+| 1988 to 2000 | Mortar in two tones with a dark board between, some small tiles all over | Black or bronze, roller shutters, bay windows, lattice grilles | observed |
 | 2001 to 2010 | Ceramic siding with tile or brick pattern | Bronze, champagne, white | siding 75 to 81 % measured in Hokkaido; rest observed |
 | from 2011 | Light siding, stone pattern around the entrance | Champagne or black, narrow upright windows, white gutters | observed |
 
 The Hokkaido shares are not those of Tokyo. No comparable series for Tokyo was found.
+
+## Dirt
+
+Dirt is drawn where its cause is, never as noise laid over everything. Each face knows the edge
+that sheds water onto it (`Parts.water`); the materials read the distance from it.
+
+| Cause | Where | Basis |
+| --- | --- | --- |
+| Water from an upper edge takes soot along | Trails that begin at the edge, each of its own length, thinning out downwards | observed; [builders](https://jl8.jp/exterior-wall-raindrop/) explain it the same way |
+| A sill sends its water to its ends | Strongest trails below the ends of windows, also across the next storey | as above |
+| Eaves and canopies keep rain off | No trails there, only even dust | observed |
+| The ground splashes | Darker band at the foot | observed |
+| Damp and shade | Green, in places reddish brown algae on the north side and low down | [builders](https://www.lrtk.lefixea.com/blog-js/exterior-wall-inspection245); the colours and amounts are assumed |
+| Bare concrete ages all over | Even film, most below the top and at the foot, without a sharp border | measured in pictures, below |
+
+Everything only darkens the surface, so its texture stays visible. Paint resets the wall, not the
+garden wall. Compared with four street views, wall against asphalt in the same light:
+
+| Block wall | Brightness, median | Brightest to darkest 5 % | Top row to middle |
+| --- | --- | --- | --- |
+| Pictures in the sun (Adachi, Kawasaki) | 1.1 to 1.4 | 3.0 to 3.2 | .63 to .73 |
+| Pictures in the shade (Katsushika; Arakawa is rendered and blacker) | 2.1 | 4.5 | .56 |
+| Render, in the sun | 1.3 | 4.8 | .47 |
+
+Four pictures of unknown exposure only show the range. The same measure on house walls found
+2.4 to 3.2 for white walls in the sun and hardly any unevenness, so those carry little dirt.
+
+Relief is given in millimetres (`relief`): blocks have open pores, worn edges, joints struck back
+and small steps from one to the next; sprayed mortar has grains on a wall that is never quite flat.
+The depths are assumed.
 
 ## Sizes
 

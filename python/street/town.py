@@ -68,7 +68,7 @@ def _key(ring, seed, plan):
 
 
 def _divide(district, ring, key, plan):
-    lots, new = divide(ring, key, Wanted(district.lot, district.front), plan)
+    lots, new = divide(ring, key, Wanted(district.lot, district.front, spread=district.spread), plan)
     return lots, new, plan is not None and new is plan
 
 

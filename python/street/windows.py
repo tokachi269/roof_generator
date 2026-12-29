@@ -22,7 +22,7 @@ class Window:
 def window(parts, o, style, r):
     if o.kind == 'bay':
         return _bay(parts, o, style, r)
-    w, metal = o.wall, ('metal', style.sash)
+    w, metal = o.wall, ('metal', style.sash, style.worn)
     u0, u1, z0, z1 = o.u-o.width/2, o.u+o.width/2, o.z, o.z+o.height
     _frame(parts, w, metal, u0, u1, z0, z1, (IN, OUT), .032)
     # Sloping sill plate that keeps water off the wall.
@@ -162,7 +162,7 @@ def _grille(parts, w, metal, u0, u1, z0, z1, kind):
 
 def _bay(parts, o, style, r):
     """Bay window: a box on the wall with glass on three sides."""
-    w, metal, deep = o.wall, ('metal', style.sash), .32
+    w, metal, deep = o.wall, ('metal', style.sash, style.worn), .32
     u0, u1, z0, z1 = o.u-o.width/2, o.u+o.width/2, o.z, o.z+o.height
     parts.box(metal, w, (u0-.03, u1+.03), (0, deep+.03), (z0-.12, z0))
     parts.box(metal, w, (u0-.03, u1+.03), (0, deep+.03), (z1, z1+.14))
@@ -178,15 +178,25 @@ def _bay(parts, o, style, r):
 
 
 def door(parts, o, style):
-    w, metal = o.wall, ('metal', style.sash)
+    w, metal = o.wall, ('metal', style.sash, style.worn)
     u0, u1, z0, z1 = o.u-o.width/2, o.u+o.width/2, o.z, o.z+o.height
     _frame(parts, w, metal, u0, u1, z0, z1, (IN, OUT), .04)
+    if not style.door:
+        # Sliding leaves of frosted glass, one behind the other.
+        middle = (u0+u1)/2
+        bars = [z0+(z1-z0)*k for k in (.22, .48, .74)]
+        _sash(parts, w, metal, 'frosted', u0+.04, middle+.03, z0+.02, z1-.04, -.045, bars)
+        _sash(parts, w, metal, 'frosted', middle-.03, u1-.04, z0+.02, z1-.04, -.015, bars)
+        for a, b, n in ((u0+.04, middle+.03, -.045), (middle-.03, u1-.04, -.015)):
+            parts.box(metal, w, (a, b), (n-.012, n+.012), (z0+.02, z0+.3))
+        parts.face(('room', '#77736a'), *(w.point(u, -.35, z) for u, z in ((u0, z0), (u1, z0), (u1, z1), (u0, z1))))
+        return
     leaf = u0+.04, u0+.9
     skin = 'door', style.door
     n = -.03
     parts.box(skin, w, leaf, (n-.04, n), (z0+.02, z1-.04))
     a, b = leaf
-    if style.grime < .25:
+    if style.year >= 2001:
         # A narrow light and grooves in the leaf.
         parts.box(metal, w, (a+.1, a+.2), (n, n+.006), (z0+.35, z1-.3))
         parts.face(('glass', 'frosted'), *(w.point(u, n+.008, z) for u, z in ((a+.115, z0+.37), (a+.185, z0+.37), (a+.185, z1-.32), (a+.115, z1-.32))))

@@ -21,6 +21,9 @@ class Wall:
 class Parts:
     def __init__(self):
         self.faces = {}
+        # Per material and face what sheds water onto it, unless it is the free upper edge of the
+        # face: how much higher it is and whether it is a sill, or nothing.
+        self.water = {}
 
     def face(self, material, *points):
         vertices, faces = self.faces.setdefault(material, ([], []))
@@ -58,17 +61,29 @@ class Parts:
             faces.append(tuple(range(start, start+sides)))
             faces.append(tuple(reversed(range(start+(len(rings)-1)*sides, start+len(rings)*sides))))
 
-    def wall(self, material, wall, z, holes=(), reveal=.09, u=None):
-        """A wall face with rectangular holes ((u0, u1), (z0, z1)) and their sides."""
+    def shelter(self, material, source=None):
+        """Name what sheds water onto the last face."""
+        self.water.setdefault(material, {})[len(self.faces[material][1])-1] = source
+
+    def wall(self, material, wall, z, holes=(), reveal=.09, u=None, sources=None):
+        """A wall face with rectangular holes ((u0, u1), (z0, z1)) and their sides.
+
+        ``sources`` are the edges (u0, u1, z, sill) that shed water from above a wall that
+        goes on there or ends below a roof; without them its upper edge is free."""
         u = u or (0., wall.length)
-        us = sorted({*u, *(x for h in holes for x in h[0])})
-        zs = sorted({*z, *(x for h in holes for x in h[1])})
+        us = sorted({*u, *(x for h in holes for x in h[0]), *(x for s in sources or () for x in s[:2] if u[0] < x < u[1])})
         for u0, u1 in zip(us, us[1:]):
-            for z0, z1 in zip(zs, zs[1:]):
-                x, y = (u0+u1)/2, (z0+z1)/2
-                if any(h[0][0] < x < h[0][1] and h[1][0] < y < h[1][1] for h in holes):
-                    continue
-                self.face(material, *(wall.point(a, 0, b) for a, b in ((u0, z0), (u1, z0), (u1, z1), (u0, z1))))
+            # One face from each edge that sheds water down to the next opening.
+            low = z[0]
+            for z0, z1 in [*sorted(h[1] for h in holes if h[0][0] < (u0+u1)/2 < h[0][1]), (z[1], None)]:
+                if z0-low > 1e-6:
+                    self.face(material, *(wall.point(a, 0, b) for a, b in ((u0, low), (u1, low), (u1, z0), (u0, z0))))
+                    if z1 is not None:
+                        self.shelter(material, (0., True))
+                    elif sources is not None:
+                        above = [(s[2]-z0, s[3]) for s in sources if s[0] < (u0+u1)/2 < s[1]]
+                        self.shelter(material, min(above, default=None))
+                low = max(low, z1 or low)
         for (u0, u1), (z0, z1) in holes:
             ring = (u0, z0), (u1, z0), (u1, z1), (u0, z1)
             for (a, b), (c, d) in zip(ring, ring[1:]+ring[:1]):

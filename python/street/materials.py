@@ -84,20 +84,87 @@ class Graph:
         return self.material
 
 
-def weathered(g, color, grime):
-    """Dirt: soot runs down in streaks, rain splashes from below, shade stays dark."""
+def relief(g, *layers):
+    """Sum of (height from 0 to 1, millimetres)."""
+    total = 0.
+    for height, size in layers:
+        total = g.math('ADD', total, g.math('MULTIPLY', height, size))
+    return g.bump(total, .001, 1.)
+
+
+def pores(g, p, scale, share):
+    """Open holes between the grains, in patches."""
+    holes = g.ramp(g.node('TexVoronoi', {'Vector': p, 'Scale': scale}).outputs['Distance'], .42, .12)
+    return g.math('MULTIPLY', holes, g.ramp(g.noise(p, scale*.22, 3., .6), .62-share*.4, .72-share*.3))
+
+
+def runs(g, along, fall, width, reach, thin=.05):
+    """Water from the upper edge: every trail begins there, has its own length and thins out below it."""
+    x = g.math('DIVIDE', along, width)
+    # Trails lean a little, and the noise hardly changes on the way down.
+    where = g.combine(g.math('ADD', x, g.math('MULTIPLY', g.noise(g.combine(x, fall), .4, 2.), .8)), g.math('MULTIPLY', fall, .35))
+    length = g.math('MULTIPLY', g.math('POWER', g.ramp(g.noise(where, 1., 3., .6), .3, .75), 1.6), reach)
+    body = g.ramp(fall, length, g.math('MULTIPLY', length, thin))
+    return g.math('MULTIPLY', body, g.ramp(g.noise(g.combine(x, 7.), .6, 2.), .25, .65, .3, 1.))
+
+
+def weathered(g, color, grime, film=0.):
+    """What years of rain leave behind, each kind of dirt where it comes from.
+
+    Rain washes soot off sills and upper edges and leaves it in trails below them. Where an
+    eave keeps the rain off, dust stays instead. The ground splashes up, and algae
+    live on the side without sun and near the ground. ``film`` is the share of the black
+    growth that covers bare concrete from its top. All of it only darkens the surface and sits in its
+    pores, so the material stays visible.
+    """
     if not grime:
         return color
-    u, v, p = g.surface()
-    streak = g.noise(g.combine(g.math('MULTIPLY', u, 16.), g.math('MULTIPLY', v, .5)), 1., 6., .7)
-    patch = g.noise(p, .55, 3.)
-    streak = g.math('MULTIPLY', g.math('MULTIPLY', g.ramp(streak, .5, .85), .6), g.ramp(patch, .4, .7))
+    u, p_v, p = g.surface()
+    flow = g.node('Attribute', attribute_name='flow')
+    fall, left, right = (g.node('SeparateXYZ', {0: flow.outputs['Vector']}).outputs[k] for k in range(3))
+    sill = flow.outputs['Alpha']
     z = g.node('SeparateXYZ', {0: p}).outputs[2]
-    splash = g.math('MULTIPLY', g.ramp(g.math('ADD', z, g.math('MULTIPLY', g.noise(p, 6., 4.), .5)), 1.05, .3), .7)
-    near = g.node('AmbientOcclusion', {'Distance': .35}, samples=4, only_local=False).outputs['AO']
-    shade = g.math('MULTIPLY', g.ramp(near, .75, .25), .8)
-    dirt = g.math('MINIMUM', g.math('MULTIPLY', g.math('ADD', g.math('ADD', streak, splash), shade), grime), .8)
-    return g.mix(dirt, color, linear('#4a463d'))
+    open_sky = g.ramp(g.node('AmbientOcclusion', {'Distance': 1.3, 'Normal': (0., 0., 1.)}, samples=3).outputs['AO'], .35, .9)
+    pores = g.ramp(g.noise(p, 75., 4., .7), .3, .7, .75, 1.12)
+    rough = g.noise(p, 3.5, 6., .7)
+
+    trails = g.math('ADD', g.math('MULTIPLY', runs(g, u, fall, .03, 2.2), .3), g.math('MULTIPLY', runs(g, u, fall, .13, 1.5), .3))
+    # A sill sends its water to its ends.
+    end = g.ramp(g.math('MINIMUM', left, right), .16, .02)
+    trails = g.math('ADD', trails, g.math('MULTIPLY', g.math('MULTIPLY', sill, end), g.math('MULTIPLY', runs(g, u, fall, .02, 1.9), .8)))
+    # Soot also settles evenly, more on some parts of a wall than on others.
+    dust = g.math('ADD', g.math('MULTIPLY', g.math('SUBTRACT', 1., open_sky), .14), g.math('MULTIPLY', g.ramp(g.noise(g.combine(u, g.math('MULTIPLY', p_v, .5)), .8, 5., .65), .35, .7), .16))
+    soot = g.math('ADD', g.math('MULTIPLY', trails, g.math('ADD', g.math('MULTIPLY', open_sky, .85), .15)), dust)
+    # Corners and the undersides of ledges are never wiped.
+    near = g.node('AmbientOcclusion', {'Distance': .12}, samples=3).outputs['AO']
+    soot = g.math('ADD', soot, g.math('MULTIPLY', g.ramp(near, .7, .3), .3))
+    splash = g.math('MULTIPLY', g.ramp(g.math('ADD', z, g.math('MULTIPLY', rough, .35)), .62, .2), .55)
+
+    north = g.ramp(g.node('SeparateXYZ', {0: g.node('NewGeometry').outputs['Normal']}).outputs[1], -.1, .8, .12, 1.)
+    damp = g.ramp(g.math('ADD', z, g.math('MULTIPLY', rough, 1.6)), 3.2, .6, .25, 1.)
+    algae = g.math('MULTIPLY', g.math('MULTIPLY', north, damp), g.ramp(g.noise(p, .9, 7., .72), .42, .72))
+
+    def lay(color, tint, amount):
+        amount = g.math('MINIMUM', g.math('MULTIPLY', g.math('MULTIPLY', amount, pores), grime), .95)
+        return g.mix(amount, color, linear(tint), 'MULTIPLY')
+    color = lay(color, '#6f6a60', soot)
+    color = lay(color, '#8a7862', splash)
+    # Mostly green, reddish brown in places.
+    kind = g.ramp(g.noise(p, .13, 2.), .56, .62)
+    color = lay(color, '#7f8a66', g.math('MULTIPLY', algae, g.math('SUBTRACT', 1., kind)))
+    color = lay(color, '#957056', g.math('MULTIPLY', algae, kind))
+    if film:
+        # Bare concrete darkens everywhere, most below its top and above the ground. It fades out
+        # downwards without an edge and is flaked off in spots.
+        crust = g.math('ADD', g.math('MULTIPLY', runs(g, u, fall, .25, 1.6), .7), g.math('MULTIPLY', runs(g, u, fall, .06, 1.1), .35))
+        crust = g.math('ADD', crust, g.math('MULTIPLY', g.ramp(fall, .28, .0), .22))
+        crust = g.math('ADD', crust, g.math('MULTIPLY', g.ramp(g.math('ADD', z, g.math('MULTIPLY', rough, .3)), .5, .12), .6))
+        crust = g.math('ADD', crust, g.math('MULTIPLY', g.ramp(g.noise(p, 1.3, 7., .68), .3, .72), .42))
+        film = g.math('MULTIPLY', g.ramp(g.noise(p, .17, 2.), .35, .62, .55, 1.), film)
+        flaked = g.ramp(g.noise(p, 7., 7., .75), .58, .74, 1., .4)
+        color = lay(color, '#59554c', g.math('MULTIPLY', g.math('MULTIPLY', crust, flaked), film))
+        color = lay(color, '#59554c', g.math('MULTIPLY', runs(g, u, fall, .035, 1.8), g.math('MULTIPLY', film, .4)))
+    return color
 
 
 def make(key):
@@ -120,7 +187,8 @@ def _mortar(g, _, color, grime):
     u, v, p = g.surface()
     base = g.mix(g.noise(p, .8, 4.), *_tones(color, .9, 1.06))
     base = g.mix(g.math('MULTIPLY', g.noise(p, 260., 2.), .35), base, linear(color, .55))
-    normal = g.bump(g.noise(p, 170., 3., .7), .0045, .9)
+    # Sprayed grains on a wall that a trowel levelled by hand.
+    normal = relief(g, (g.noise(p, 170., 3., .7), 4.5), (g.noise(p, 45., 3., .6), 3.), (g.noise(p, 2.2, 2.), 7.))
     return g.finish(weathered(g, base, grime), .93, normal)
 
 
@@ -158,6 +226,36 @@ def _siding(g, _, color, pattern, grime):
     base = g.mix(seal, base, linear(color, .8))
     height = g.math('SUBTRACT', height, g.math('MULTIPLY', g.math('MAXIMUM', joint, seal), 2.))
     return g.finish(weathered(g, base, grime), .62, g.bump(height, depth, .9))
+
+
+def _boards(g, _, color, grime):
+    """Overlapping boards, bleached and dark in turn."""
+    u, v, p = g.surface()
+    tone, fac = g.bricks(g.combine(u, v), 1.82, .18, .002, *_tones(color, .7, 1.25), linear(color, .4), .37)
+    grain = g.noise(g.combine(g.math('MULTIPLY', u, 2.), g.math('MULTIPLY', v, 70.)), 1., 5., .65)
+    tone = g.mix(.55, tone, g.mix(grain, *_tones(color, .5, 1.5)))
+    lap = g.math('FRACT', g.math('DIVIDE', v, .18))
+    tone = g.mix(g.math('LESS_THAN', lap, .06), tone, linear(color, .25))
+    return g.finish(weathered(g, tone, grime), .9, g.bump(g.math('SUBTRACT', 1., lap), .014, .9))
+
+
+def _facing(g, _, color, pattern, grime):
+    """Ceramic tiles set in mortar, without the joints of boards."""
+    u, v, p = g.surface()
+    width, row, offset = {'brick': (.237, .07, .5), 'square': (.0975, .0475, 0.)}[pattern]
+    tone, fac = g.bricks(g.combine(u, v), width, row, .007 if pattern == 'brick' else .004, *(_tones(color, .7, 1.25) if pattern == 'brick' else _tones(color, .86, 1.1)), linear('#a39d92'), offset)
+    # Tiles are pressed in one by one.
+    step = g.node('RGBToBW', {0: g.bricks(g.combine(u, v), width, row, .004, (0., 0., 0., 1.), (1., 1., 1., 1.), (.5, .5, .5, 1.), offset)[0]}).outputs[0]
+    rough = g.math('ADD', .4, g.math('MULTIPLY', fac, .45))
+    return g.finish(weathered(g, tone, grime), rough, relief(g, (fac, -4.), (step, 1.5), (g.noise(p, 40., 4., .6), 2.5 if pattern == 'brick' else 1.)))
+
+
+def _tin(g, _, color, grime):
+    """Painted steel: the paint fades and rust comes through."""
+    u, v, p = g.surface()
+    base = g.mix(g.noise(p, 2.5, 5.), *_tones(color, .8, 1.15))
+    rust = g.math('MULTIPLY', g.ramp(g.noise(p, 7., 7., .75), .64-.12*min(grime, 1.), .72), min(1., .2+grime))
+    return g.finish(g.mix(rust, base, g.mix(g.noise(p, 40., 3.), linear('#6b3f26'), linear('#3f2a1f'))), .55, Metallic=.1)
 
 
 def _ribs(g, _, color, grime):
@@ -207,9 +305,11 @@ def _tile(g, _, color):
     return g.finish(tone, .7, g.bump(g.math('ADD', g.math('MULTIPLY', wave, .8), g.math('SUBTRACT', 1., step)), .018, 1.))
 
 
-def _metal(g, _, color):
+def _metal(g, _, color, worn=0.):
+    """Coated aluminium: with the years it turns dull and chalky."""
     _u, _v, p = g.surface()
-    return g.finish(g.mix(g.noise(p, 3., 4.), *_tones(color, .88, 1.05)), .38, Metallic=.35)
+    base = g.mix(g.noise(p, 3., 4.), *_tones(color, .88, 1.05))
+    return g.finish(weathered(g, base, worn*.8), .38+.25*worn, Metallic=.35-.25*worn)
 
 
 def _iron(g, *_):
@@ -221,35 +321,36 @@ def _iron(g, *_):
 
 def _concrete(g, _, color, grime):
     u, v, p = g.surface()
-    base = g.mix(g.noise(p, 1.6, 6., .65), *_tones(color, .72, 1.12))
+    base = g.mix(g.noise(p, 1.6, 6., .65), *_tones(color, .86, 1.08))
     base = g.mix(g.math('MULTIPLY', g.noise(p, 140., 2.), .4), base, linear(color, .7))
-    blot = g.math('MULTIPLY', g.ramp(g.noise(p, .9, 6., .7), .5, .75), min(1., grime+.15))
-    base = g.mix(blot, base, linear(color, .42))
-    return g.finish(base, .9, g.bump(g.noise(p, 120., 3.), .002, .7))
+    holes = pores(g, p, 38., .25)
+    base = g.mix(g.math('MULTIPLY', holes, .6), base, linear(color, .3))
+    normal = relief(g, (g.noise(p, 120., 4., .65), 2.5), (g.noise(p, 9., 4., .6), 4.), (holes, -3.))
+    return g.finish(weathered(g, base, min(1., grime+.15), .7), .9, normal)
 
 
 def _block(g, _, color, grime):
+    """Blocks of crushed stone and little cement: open pores, worn edges, joints struck back,
+    and none laid quite flush with the next."""
     u, v, p = g.surface()
-    uv = g.combine(u, g.math('SUBTRACT', v, .07))
-    tone, fac = g.bricks(uv, .4, .2, .005, *_tones(color, .84, 1.1), linear(color, .75), 0., .2)
+    # Broken edges.
+    shake = g.math('MULTIPLY', g.math('SUBTRACT', g.noise(p, 60., 4., .65), .5), .011)
+    uv = g.combine(g.math('ADD', u, shake), g.math('ADD', g.math('SUBTRACT', v, .07), shake))
+    tone, joint = g.bricks(uv, .4, .2, .005, *_tones(color, .7, .98), linear(color, .62), 0., .35)
+    step, _f = g.bricks(uv, .4, .2, .005, (0., 0., 0., 1.), (1., 1., 1., 1.), (.5, .5, .5, 1.), 0., .35)
+    step = g.node('RGBToBW', {0: step}).outputs[0]
+    grain, crumbs, holes = g.noise(p, 190., 3., .7), g.noise(p, 62., 4., .7), pores(g, p, 160., .6)
+    layers = [(grain, 3.5), (crumbs, 7.), (holes, -4.), (joint, -7.), (step, 3.)]
     if color == '#9a8674':
         # Split ribs.
         rib = g.math('FRACT', g.math('DIVIDE', u, .0333))
-        height = g.math('ADD', g.ramp(rib, .1, .35), g.math('MULTIPLY', g.noise(p, 60., 3.), .8))
+        layers.append((g.ramp(rib, .1, .35), 8.))
         tone = g.mix(g.ramp(rib, .3, .05), tone, linear(color, .5))
-        depth = .008
-    else:
-        height, depth = g.noise(p, 150., 3.), .003
-    tone = g.mix(g.math('MULTIPLY', g.noise(p, 180., 2.), .4), tone, linear(color, .6))
-    height = g.math('SUBTRACT', height, g.math('MULTIPLY', fac, 1.5))
-    z = g.node('SeparateXYZ', {0: p}).outputs[2]
-    streak = g.noise(g.combine(g.math('MULTIPLY', u, 5.), g.math('MULTIPLY', v, .6)), 1., 5., .65)
-    # Water runs from the top, moss grows from the ground.
-    black = g.math('MULTIPLY', g.ramp(streak, .42, .72), min(1., .25+grime))
-    tone = g.mix(black, tone, linear('#37352f'))
-    moss = g.math('MULTIPLY', g.ramp(g.math('ADD', z, g.math('MULTIPLY', g.noise(p, 5., 5.), .6)), .62, .3), grime*.8)
-    tone = g.mix(moss, tone, linear('#4c4f38'))
-    return g.finish(tone, .95, g.bump(height, depth, .9))
+    # Single stones are lighter and darker than the cement.
+    tone = g.mix(g.math('MULTIPLY', g.ramp(grain, .5, .68), .5), tone, linear(color, .48))
+    tone = g.mix(g.math('MULTIPLY', g.ramp(crumbs, .55, .72), .35), tone, linear(color, 1.15))
+    tone = g.mix(g.math('MULTIPLY', holes, .5), tone, linear(color, .35))
+    return g.finish(weathered(g, tone, min(1., .25+grime), 1.), .95, relief(g, *layers))
 
 
 def _asphalt(g, _, tone):
@@ -298,14 +399,21 @@ def _soil(g, _, kind):
 
 def _tiles(g, _, color):
     _u, _v, p = g.surface()
-    tone, fac = g.bricks(p, .3, .3, .005, *_tones(color, .88, 1.08), linear(color, .6), 0.)
+    tone, fac = g.bricks(p, .3, .3, .005, *_tones(color, .8, 1.08), linear(color, .45), 0.)
+    # Trodden dirt keeps to the edges, where nobody walks, and to old spills.
+    near = g.ramp(g.node('AmbientOcclusion', {'Distance': .5}, samples=3).outputs['AO'], .95, .5)
+    edge = g.math('MULTIPLY', near, g.ramp(g.noise(p, 6., 6., .7), .3, .7))
+    wear = g.math('MULTIPLY', g.ramp(g.noise(p, .7, 7., .7), .42, .7), .35)
+    gum = g.math('MULTIPLY', g.math('LESS_THAN', g.node('TexVoronoi', {'Vector': p, 'Scale': 1.6}).outputs['Distance'], .035), .5)
+    dirt = g.math('MINIMUM', g.math('ADD', g.math('ADD', g.math('MULTIPLY', edge, .7), wear), gum), .85)
+    tone = g.mix(dirt, tone, linear('#6d675c'), 'MULTIPLY')
     return g.finish(tone, .6, g.bump(g.math('MULTIPLY', fac, -1.), .003))
 
 
-def _plain(g, kind, color='#808080', *_):
+def _plain(g, kind, color='#808080', grime=0.):
     rough = {'plastic': .45, 'paint': .6, 'rubber': .5, 'ceramic': .2, 'stone': .3, 'cloth': .95, 'room': 1.}.get(kind, .6)
     _u, _v, p = g.surface()
-    return g.finish(g.mix(g.noise(p, 2., 4.), *_tones(color, .9, 1.05)), rough)
+    return g.finish(weathered(g, g.mix(g.noise(p, 2., 4.), *_tones(color, .9, 1.05)), grime), rough)
 
 
 def _panel(g, _, color):

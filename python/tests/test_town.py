@@ -16,7 +16,7 @@ from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street.blocks import area, read_blocks
-from street.division import divide
+from street.division import Wanted, _fronts, divide
 from street.plan import place_of
 from street.town import _joined
 
@@ -68,6 +68,16 @@ class Lots(unittest.TestCase):
                 self.assertGreater(s.area, 55)
                 self.assertGreaterEqual(s.intersection(shape(ring).exterior.buffer(.01)).area/.01, 2.5)
                 self.assertIn(place_of(lot).front, place_of(lot).roads)
+
+    def test_small_lots_of_many_sizes_all_reach_a_road(self):
+        wanted = Wanted(56., 5.2, spread=.55)
+        sizes = []
+        for i, ring in enumerate(self.blocks):
+            for lot in divide(ring, f'small {i}', wanted)[0]:
+                self.assertGreaterEqual(max(_fronts(lot.ring).values(), default=0.), wanted.access, lot.key)
+                sizes.append(area(lot.ring))
+        sizes.sort()
+        self.assertGreater(sizes[len(sizes)*3//4]/sizes[len(sizes)//4], 1.5)
 
     def test_only_one_neighbour_fences_a_boundary(self):
         lots, _ = self.divisions[0]

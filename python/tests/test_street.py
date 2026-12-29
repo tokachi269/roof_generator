@@ -14,8 +14,9 @@ from street import chance, house as builder
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
+from street.parts import Parts, Wall
 from street.plan import NORTH, ground_on, house_on, place_of
-from street.district import DISTRICTS, District, builders, read, storeys_of, zones
+from street.district import DISTRICTS, SUMIDA, District, builders, read, renewed, storeys_of, year_of, zones
 from street.rooms import plan_rooms, program_of
 from street.styles import style_of
 
@@ -49,6 +50,24 @@ class Rooms(unittest.TestCase):
             for room in rooms:
                 if room.kind in ('living', 'bedroom', 'entrance'):
                     self.assertTrue(room.walls, room.kind)
+
+
+class Water(unittest.TestCase):
+    """Dirt starts where water starts to run, so faces name what sheds it."""
+    def test_each_face_ends_at_the_edge_above_it(self):
+        parts, wall = Parts(), Wall((0, 0), (6, 0))
+        parts.wall('wall', wall, (0., 3.), [((1., 2.), (1., 2.)), ((4., 5.), (0., 2.))])
+        points, faces = parts.faces['wall']
+        front = [[points[i] for i in f] for f in faces if all(abs(points[i][1]) < 1e-9 for i in f)]
+        self.assertAlmostEqual(sum(Polygon([(p[0], p[2]) for p in f]).area for f in front), 18-1-2)
+        # Only the window has wall below its sill.
+        (under, source), = parts.water['wall'].items()
+        self.assertEqual((source, max(points[i][2] for i in faces[under])), ((0., True), 1.))
+
+    def test_a_wall_that_goes_on_gets_its_water_from_the_sill_above(self):
+        parts, wall = Parts(), Wall((0, 0), (6, 0))
+        parts.wall('wall', wall, (0., 3.), sources=[(2., 3., 4., True)])
+        self.assertEqual(list(parts.water['wall'].values()), [None, (1., True), None])
 
 
 class Houses(unittest.TestCase):
@@ -112,7 +131,7 @@ class Districts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         narrow = [(0, 0), (5.4, 0), (5.4, 12.2), (0, 12.2)]
-        cls.recent = replace(DISTRICTS['inner'], developed=2015, rebuilt=0., setback=(.5,))
+        cls.recent = replace(DISTRICTS['inner'], ages=((2015, 1.),), cars=1., setback=(.5,))
         cls.houses = [house_on(lot(f'narrow {i}', narrow, {0: 4.}), cls.recent) for i in range(4)]
 
     def test_narrow_lots_near_the_centre_carry_three_storeys(self):
@@ -162,6 +181,27 @@ class Districts(unittest.TestCase):
         self.assertEqual(town.at((50, 20)), DISTRICTS['estate'])
         self.assertEqual(town.at((50, 70)), replace(DISTRICTS['suburb'], green=.7))
 
+    def test_years_follow_the_houses_that_stand(self):
+        years = [year_of(i, DISTRICTS['inner']) for i in range(4000)]
+        total = sum(n for _, n in SUMIDA)
+        for (start, n), end in zip(SUMIDA, [*(y for y, _ in SUMIDA[1:]), 2026]):
+            self.assertAlmostEqual(sum(start <= y < end for y in years)/4000, n/total, delta=.025)
+        with self.assertRaises(ValueError):
+            read({'ages': [[1990, 1], [1980, 1]]})
+
+    def test_old_houses_were_renewed_more_often(self):
+        def share(year):
+            found = [renewed(i, year, DISTRICT) for i in range(1000)]
+            self.assertTrue(all(year+12 <= y <= DISTRICT.now for y in found if y))
+            return sum(y is not None for y in found)/1000
+        self.assertGreater(share(1970), .6)
+        self.assertLess(share(1995), .5)
+        self.assertEqual(share(2020), 0.)
+
+    def test_without_a_car_nobody_parks(self):
+        house = house_on(PLACES[0], replace(DISTRICT, cars=0.))
+        self.assertNotIn('parking', [u[0] for u in house.uses])
+
     def test_rows_share_the_year_and_the_builder(self):
         names = builders('block', 40, DISTRICTS['estate'])
         rows = [n for n in names if n]
@@ -177,6 +217,12 @@ class Styles(unittest.TestCase):
                 style = style_of(year, seed, price=seed/4+.1)
                 self.assertLessEqual(0, style.grime)
                 self.assertTrue(style.walls[1].startswith('#'))
+
+    def test_paint_cleans_the_walls_but_not_the_garden_wall(self):
+        old, painted = style_of(1975, 3), style_of(1975, 3, renewed=2020)
+        self.assertLess(painted.grime, old.grime)
+        self.assertEqual(painted.worn, old.worn)
+        self.assertEqual(painted.door, old.door)
 
 
 if __name__ == '__main__':

@@ -97,35 +97,40 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
         if recess:
             floors[0] = recess[0], floors[0][1], 0
             entrance = recess[1]
-    grime = round(style.grime, 2)
-    wall = (*style.walls, grime)
-    second = (*style.second, grime) if style.second else wall
+    wall = (*style.walls, style.grime)
+    second = (*style.second, style.grime) if style.second else wall
     for walls, openings, storey in floors:
         bottom, top = (BASE, tops[0]) if not storey else (tops[storey-1]-.25, tops[storey])
         for i, w in enumerate(walls):
             material = second if (style.second_place == 'ground' and not storey) or (
                 style.second_place == 'porch' and recess and w is entrance[0]) or (
+                style.second_place == 'sides' and w.n[0]*site.road[0]+w.n[1]*site.road[1] < .7) or (
                 style.second_place == 'entrance' and w.n[0]*entrance[0].n[0]+w.n[1]*entrance[0].n[1] > .9) else wall
             bottom_here = tops[storey-1] if storey and _shared(w, carry[storey-1]) else bottom
             holes = [((o.u-o.width/2, o.u+o.width/2), (o.z, o.z+o.height)) for o in openings if o.wall is w]
-            parts.wall(material, w, (bottom_here, top), holes)
+            parts.wall(material, w, (bottom_here, top), holes, sources=_sources(w, storey, floors, tops, style.roofs == ('flat',)))
             for o in openings:
                 if o.wall is w:
                     if o.kind == 'door':
                         door(parts, o, style)
                     else:
                         window(parts, o, style, chance(seed, f'{storey}/{i}/{o.u:.1f}'))
+                        if style.canopy and not storey and o.kind == 'slide' and o.width > 1. and not any(
+                                b[0].n == w.n and b[1] < o.u < b[2] for b in balconies if _covers(b[0], w)):
+                            canopy(parts, w, o.u-o.width/2-.12, o.u+o.width/2+.12, o.z+o.height+.08, .38, style)
             if not storey:
-                parts.wall(('concrete', '#a5a39c', grime), _inset(w, .02), (0, BASE))
+                if style.second_place == 'door' and w is entrance[0]:
+                    _facing(parts, second, w, entrance[1], [o for o in openings if o.wall is w])
+                parts.wall(('concrete', '#a5a39c', style.worn), _inset(w, .02), (0, BASE))
                 # Drip edge between wall and foundation.
-                parts.box(('metal', style.sash), w, (-.012, w.length+.012), (0, .012), (BASE-.012, BASE+.01))
+                parts.box(('metal', style.sash, style.worn), w, (-.012, w.length+.012), (0, .012), (BASE-.012, BASE+.01))
                 if style.band and (not upper or any(_covers(a, w) for a in carry[1])):
                     parts.box(('paint', style.band), w, (-.03, w.length+.03), (-.01, .03), (tops[0]-.2, tops[0]))
             if style.walls[0] == 'siding':
                 _corner(parts, w, material[1], bottom_here, top)
     if recess:
         edge, spot = recess[2], recess[3]
-        front = second if style.second_place else wall
+        front = second if style.second_place not in ('', 'door', 'sides') else wall
         parts.wall(front, edge, (tops[0]-.3, tops[0]))
         for u in ((0, .1), (edge.length-.1, edge.length)):
             parts.box(front, edge, u, (-.9, 0), (tops[0]-.3, tops[0]-.02))
@@ -141,11 +146,41 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
            not recess and garage and not _shared(entrance[0], carry[0]))
     _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess, garage)
     meter = _equipment(parts, floors, style, site, seed, tops, entrance)
-    if chance(seed, 'aerial').random() < (.6 if style.grime > .1 else .15):
+    if chance(seed, 'aerial').random() < (.6 if style.year < 2011 else .15):
         _aerial(parts, roofs, chance(seed, 'aerial place'))
     if chance(seed, 'solar').random() < style.solar:
         _solar(parts, roofs, site.sun)
     return parts, entrance, meter
+
+
+def canopy(parts, w, u0, u1, z, out, style):
+    """Small sheet-metal roof on the wall, sloping away from it."""
+    sheet, fall, thick = ('tin', style.canopy, style.grime), .3*out, .035
+    rear, edge = z+fall, z
+    top = [(u0, 0, rear+thick), (u0, out, edge+thick), (u1, out, edge+thick), (u1, 0, rear+thick)]
+    low = [(u, n, h-thick) for u, n, h in top]
+    parts.face(sheet, *(w.point(*p) for p in top))
+    parts.face(('paint', style.trim, style.grime), *(w.point(*p) for p in low[::-1]))
+    for a, b in ((0, 1), (1, 2), (2, 3)):
+        parts.face(sheet, *(w.point(*p) for p in (low[a], low[b], top[b], top[a])))
+    for u in (u0+.03, u1-.06):
+        parts.face(('paint', style.trim, style.grime), *(w.point(u, n, h) for n, h in ((0, rear), (0, rear-.16), (out*.6, edge+fall*.4-.02))))
+
+
+def _facing(parts, material, w, u, openings, reach=1.3, high=2.78, thick=.015):
+    """Tiles on the wall around the door."""
+    a, b = max(0., u-reach), min(w.length, u+reach)
+    for o in openings:
+        start, end = o.u-o.width/2, o.u+o.width/2
+        if start < b < end:
+            b = start-.05
+        if start < a < end:
+            a = end+.05
+    front = w.part(a, b, thick)
+    holes = [((o.u-o.width/2-a, o.u+o.width/2-a), (o.z, o.z+o.height)) for o in openings if a < o.u < b]
+    parts.wall(material, front, (BASE, high), holes)
+    for v in ((0, .004), (b-a-.004, b-a)):
+        parts.box(material, front, v, (-thick, 0), (BASE, high))
 
 
 def _garage(parts, garage, front, beside, top):
@@ -161,7 +196,25 @@ def _garage(parts, garage, front, beside, top):
     parts.tube(('lamp', '#fff1d8'), [w.point(middle, -deep/2, top-.3), w.point(middle, -deep/2, top-.34)], .07, 14)
 
 
-def _parapet(parts, storeys, tops, style, wall, high=.38, thick=.14):
+def _sources(w, storey, floors, tops, flat):
+    """What sheds water onto a wall from above: sills of the upper storeys, and a parapet."""
+    found = []
+    for walls, openings, k in floors[storey:]:
+        for v in walls:
+            if not _covers(v, w):
+                continue
+            a, b = sorted((p[0]-w.a[0])*w.u[0]+(p[1]-w.a[1])*w.u[1] for p in (v.a, v.b))
+            if k > storey:
+                found += [(a+o.u-o.width/2, a+o.u+o.width/2, o.z, True) for o in openings if o.wall is v]
+            if flat and not any(_shared(v, [x]) for x in (floors[k+1][0] if k+1 < len(floors) else ())):
+                found.append((a, b, tops[k]+PARAPET, False))
+    return found
+
+
+PARAPET = .38
+
+
+def _parapet(parts, storeys, tops, style, wall, high=PARAPET, thick=.14):
     """The walls of a house with a flat roof end in a metal cap above it."""
     for k, outline in enumerate(storeys):
         above = _walls(storeys[k+1]) if k+1 < len(storeys) else ()
@@ -326,7 +379,7 @@ def _ground_openings(rooms, walls, style, site, r):
     entrance = None
     room = next(x for x in rooms if x.kind == 'entrance')
     for part in sorted(room.walls, key=lambda p: -(walls[p[0]].n[0]*site.road[0]+walls[p[0]].n[1]*site.road[1])*4-(p[2]-p[1])):
-        w = row.add(part, ((1.24, 2.3), (.94, 2.3)), 'door', r.choice((.35, .5, .65)), z=BASE, margin=.1)
+        w = row.add(part, ((1.24, 2.3), (.94, 2.3)) if style.door else ((1.69, 2.1), (1.24, 2.1)), 'door', r.choice((.35, .5, .65)), z=BASE, margin=.1)
         if w:
             entrance = w.wall, w.u
             if style.small[0][2] == 'casement':
@@ -406,7 +459,7 @@ def _balcony(parts, wall, a, b, top, style, material, site):
     floor, rail = top+.02, 1.12
     if style.balcony == 'panel':
         # Upright boards of dull glass between posts on a low wall.
-        metal, low = ('metal', style.sash), .3
+        metal, low = ('metal', style.sash, style.worn), .3
         for u, v, n, m in ((a, a+.1, 0, depth), (b-.1, b, 0, depth), (a, b, depth-.1, depth)):
             parts.box(material, wall, (u, v), (n, m), (floor-.32, floor+low))
         parts.box(('paint', '#cfcbc1'), wall, (a+.02, b-.02), (0, depth-.02), (floor-.34, floor-.1))
@@ -422,13 +475,13 @@ def _balcony(parts, wall, a, b, top, style, material, site):
     elif style.balcony == 'wall':
         for u, v, n, m in ((a, a+.13, 0, depth), (b-.13, b, 0, depth), (a, b, depth-.13, depth)):
             parts.box(material, wall, (u, v), (n, m), (floor-.32, floor+rail))
-        parts.box(('metal', style.sash), wall, (a-.015, b+.015), (depth-.145, depth+.015), (floor+rail, floor+rail+.035))
+        parts.box(('metal', style.sash, style.worn), wall, (a-.015, b+.015), (depth-.145, depth+.015), (floor+rail, floor+rail+.035))
         for u in ((a-.015, a+.145), (b-.145, b+.015)):
-            parts.box(('metal', style.sash), wall, u, (0, depth), (floor+rail, floor+rail+.035))
+            parts.box(('metal', style.sash, style.worn), wall, u, (0, depth), (floor+rail, floor+rail+.035))
         parts.box(('paint', '#cfcbc1'), wall, (a+.02, b-.02), (0, depth-.02), (floor-.34, floor-.1))
         parts.tube(('metal', '#b9b8b3'), [wall.point(u, depth-.07, floor+rail+z) for u, z in ((a+.25, .03), (a+.25, .16), (b-.25, .16), (b-.25, .03))], .017, 8)
     else:
-        metal = 'metal', style.sash
+        metal = ('tin', style.rail, style.grime) if style.rail else ('metal', style.sash, style.worn)
         parts.box(('paint', '#b8b4aa'), wall, (a, b), (0, depth), (floor-.12, floor))
         for z in (floor+.08, floor+rail-.04):
             parts.box(metal, wall, (a, b), (depth-.04, depth), (z, z+.05))
@@ -456,7 +509,7 @@ SILVER = '#a9aaa6'
 
 def _porch(parts, entrance, style, balconies, recess, site, indoors):
     wall, u = entrance
-    tiles = 'tiles', '#a39a8c' if style.grime < .3 else '#8f857a'
+    tiles = 'tiles', '#a39a8c' if style.year >= 2001 else '#8f857a'
     room = site.own(wall.point(u, 0, 0)[:2], wall.n)-.05
     # Beside the car a small step has to do.
     deep = .35 if indoors else min(1.15, room-.3)
@@ -467,8 +520,11 @@ def _porch(parts, entrance, style, balconies, recess, site, indoors):
     covered = recess or indoors or any(b[0].n == wall.n and b[1] < u < b[2] for b in balconies)
     if not covered:
         out = min(.9, room)
-        parts.box(('paint', style.trim), wall, (u-.85, u+.85), (0, out), (2.86, 2.98))
-        parts.box(('metal', style.sash), wall, (u-.87, u+.87), (0, out+.02), (2.98, 3.))
+        if style.canopy:
+            canopy(parts, wall, u-.9, u+.9, 2.8, out, style)
+        else:
+            parts.box(('paint', style.trim, style.grime), wall, (u-.85, u+.85), (0, out), (2.86, 2.98))
+            parts.box(('metal', style.sash, style.worn), wall, (u-.87, u+.87), (0, out+.02), (2.98, 3.))
     z = 2.35
     v = min(u+.78, wall.length-.1)
     parts.box(('metal', '#2f2d2c'), wall, (v, v+.09), (0, .1), (z, z+.2))
@@ -501,7 +557,7 @@ def _eaves(roofs):
 
 
 def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess, garage):
-    material = 'plastic', style.gutter
+    material = 'plastic', style.gutter, style.grime
     for index, (a, b, n, pitch) in enumerate(_eaves(roofs)):
         eave = Wall(a[:2], b[:2])
         z = a[2]-.05
@@ -568,7 +624,6 @@ def _equipment(parts, floors, style, site, seed, tops, entrance):
     Returns the upper end of the pipe that rises from the electricity meter."""
     r = chance(seed, 'equipment')
     walls, openings, _ = floors[0]
-    grime = round(style.grime, 2)
 
     def free(w, storey, half, wanted, low=.4):
         here = [o for o in floors[storey][1] if o.wall is w]
@@ -599,7 +654,7 @@ def _equipment(parts, floors, style, site, seed, tops, entrance):
                 continue
             if any(o.wall is (floors[storey][0][walls.index(w)] if walls.index(w) < len(floors[storey][0]) else None) and abs(o.u-u) < o.width/2+.2 and o.z+o.height > z-.15 for o in floors[storey][1]):
                 continue
-            _hood(parts, w, u, z, r.choice((.06, .085)), '#b8b7b2' if style.grime > .2 else style.sash)
+            _hood(parts, w, u, z, r.choice((.06, .085)), '#b8b7b2' if style.year < 2001 else style.sash)
         u = free(w, 0, .25, r.uniform(.3, .7)*w.length)
         if u is not None and w is sides[0]:
             _heater(parts, w, u)
@@ -619,7 +674,12 @@ def _equipment(parts, floors, style, site, seed, tops, entrance):
             along = (w.point(u, 0, 0)[0]-base[0])*on.u[0]+(w.point(u, 0, 0)[1]-base[1])*on.u[1]
             if any(o.wall is on and abs(o.u-along) < o.width/2+.45 and o.z < .9 for o in openings) or (on is entrance[0] and abs(along-entrance[1]) < 1.6):
                 continue
-            _cooler(parts, on, along, 2.35 if storey == 0 else tops[storey]-.95, grime)
+            high = tops[storey-1]+.05 if storey else 0
+            if storey and r.random() < .35 and free(w, storey, .5, u) == u and site.clear(w.point(u, 0, 0)[:2], w.n) < 3.:
+                # No room on the ground: on a bracket beside the window.
+                _cooler(parts, w, u, tops[storey]-.95, high)
+                continue
+            _cooler(parts, on, along, 2.35 if storey == 0 else tops[storey]-.95)
     return meter
 
 
@@ -701,14 +761,19 @@ def _heater(parts, w, u):
         parts.tube(('plastic', '#cfc9bb'), [w.point(u+k, .1, 1.15), w.point(u+k, .1, .3), w.point(u+k, .0, .22)], .014, 6)
 
 
-def _cooler(parts, w, u, z, grime):
+def _cooler(parts, w, u, z, low=0.):
+    """Outdoor unit on feet, or on a bracket at the height ``low``; the pipe enters at ``z``."""
     body = 'plastic', '#d2cfc6'
     n = .12
-    parts.box(body, w, (u-.4, u+.4), (n, n+.29), (.08, .66))
+    if low:
+        for k in (-.3, .3):
+            parts.box(('metal', '#9b9c99'), w, (u+k-.02, u+k+.02), (0, n+.33), (low-.04, low))
+            parts.box(('metal', '#9b9c99'), w, (u+k-.02, u+k+.02), (0, .04), (low-.4, low))
+    parts.box(body, w, (u-.4, u+.4), (n, n+.29), (low+.08, low+.66))
     for k in (-.3, .3):
-        parts.box(('plastic', '#8d8c88'), w, (u+k-.04, u+k+.04), (n-.02, n+.31), (0, .08))
+        parts.box(('plastic', '#8d8c88'), w, (u+k-.04, u+k+.04), (n-.02, n+.31), (low, low+.08))
     # Fan opening behind concentric wires.
-    c = u-.1, .37
+    c = u-.1, low+.37
     parts.tube(('metal', '#1f2021'), [w.point(c[0], n+.291, c[1]), w.point(c[0], n+.293, c[1])], .235, 28)
     for radius in (.05, .09, .13, .17, .21, .238):
         ring = [w.point(c[0]+radius*math.cos(t), n+.3, c[1]+radius*math.sin(t)) for t in (math.pi*k/14 for k in range(29))]
@@ -719,6 +784,6 @@ def _cooler(parts, w, u, z, grime):
     # Pipe cover on the wall.
     cover = 'plastic', '#d9d3c4'
     v = u+.45
-    parts.box(cover, w, (v-.037, v+.037), (0, .06), (.55, z))
+    parts.box(cover, w, (v-.037, v+.037), (0, .06), (low+.55, z))
     parts.box(cover, w, (v-.05, v+.05), (0, .075), (z-.02, z+.1))
-    parts.tube(('plastic', '#cbc4b4'), [w.point(v, .05, .56), w.point(v, .2, .4), w.point(u+.38, .3, .35)], .022, 8)
+    parts.tube(('plastic', '#cbc4b4'), [w.point(v, .05, low+.56), w.point(v, .2, low+.4), w.point(u+.38, .3, low+.35)], .022, 8)

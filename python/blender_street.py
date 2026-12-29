@@ -30,7 +30,7 @@ from street.parts import Parts
 def add(parts, name, collection):
     made = add.materials
     for smooth in (0, 1, 2):
-        vertices, faces, slots, index = [], [], [], []
+        vertices, faces, slots, index, flow = [], [], [], [], []
         for key, (points, polygons) in parts.faces.items():
             if 2*(key[0] in ('car', 'car glass', 'headlamp')) + (key[0] in ('rubber', 'ceramic', 'cloth', 'lace')) != smooth:
                 continue
@@ -39,6 +39,9 @@ def add(parts, name, collection):
             start = len(vertices)
             vertices += points
             faces += [tuple(start+i for i in f) for f in polygons]
+            sources = parts.water.get(key, {})
+            for i, f in enumerate(polygons):
+                flow += water([points[k] for k in f], sources.get(i, (0., False)))
             index += [len(slots)]*len(polygons)
             slots.append(made[key])
         if not faces:
@@ -48,6 +51,7 @@ def add(parts, name, collection):
         for m in slots:
             mesh.materials.append(m)
         mesh.polygons.foreach_set('material_index', index)
+        mesh.attributes.new('flow', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', flow)
         mesh.polygons.foreach_set('use_smooth', [True]*len(faces))
         if smooth == 2:
             whole = bmesh.new()
@@ -62,6 +66,17 @@ def add(parts, name, collection):
 
 
 add.materials = {}
+
+
+def water(points, source):
+    """What the dirt needs to know at each corner of an upright face: how far the water has
+    run from the upper edge, how far the ends of that edge are, and whether it is a sill."""
+    top = max(p[2] for p in points)
+    if source is None or top-min(p[2] for p in points) < .02:
+        return [9., 9., 9., 0.]*len(points)
+    a, b = max(((p, q) for p in points for q in points), key=lambda e: math.dist(e[0][:2], e[1][:2]))
+    rise, sill = source
+    return [x for p in points for x in (rise+top-p[2], math.dist(p[:2], a[:2]), math.dist(p[:2], b[:2]), float(sill))]
 
 
 def plants():
@@ -159,7 +174,7 @@ def plants():
     return kinds
 
 
-SURFACES = {1: ('asphalt', ''), 2: ('tiles', '#a3a09a'), 3: ('concrete', '#a5a199', .6), 4: ('soil', 'earth'), 5: ('concrete', '#86847b', .8)}
+SURFACES = {1: ('asphalt', ''), 2: ('tiles', '#8c8982'), 3: ('concrete', '#96928a', .6), 4: ('soil', 'earth'), 5: ('concrete', '#86847b', .8)}
 
 
 def roads(data):

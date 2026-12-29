@@ -8,7 +8,7 @@ from blender_generate_buildings import building_roofs, plan_house
 
 from . import chance
 from .blocks import area, length
-from .district import storeys_of, year_of
+from .district import renewed, storeys_of, year_of
 from .drops import attachments
 from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
@@ -78,15 +78,18 @@ def house_on(place, district, plan=None, builder=None):
     names who built a row of houses, which then share their year and style."""
     key, ring = place.key, tuple(place.points)
     year = year_of(builder or key, district)
-    style, r = style_of(year, builder or key, key, district.price, district.upkeep), chance(key, 'roof')
+    style = style_of(year, builder or key, key, district.price, district.upkeep, district.now, renewed(key, year, district))
+    r = chance(key, 'roof')
     count = len(plan['storeys']) if plan else storeys_of(key, year, place.size, district)
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
+    car = chance(key, 'car').random() < district.cars
     building = {
         'name': key, 'seed': r.randrange(1 << 30), 'roofs': _roofs(style, front, r),
         'lot': {'points': place.points, 'roads': place.roads, 'north': NORTH}, **({'plan': plan} if plan else {}),
         'elevations': TOPS[:count],
         'limits': {'coverage': district.coverage, 'floor_area': district.floor_area, 'gap': district.gap, 'ground': district.ground,
+                   **({} if car else {'parking': 0.}),
                    'road_slant': district.road_slant, 'north_height': district.north_height,
                    'road_gap': chance(key, 'front').choice(district.setback)}}
     building = plan_house(building)
@@ -98,20 +101,22 @@ def house_on(place, district, plan=None, builder=None):
         return _reach(ring, p, d)+max(beyond, default=.8)
     site = Site(clear, partial(_reach, ring), (-NORTH[0], -NORTH[1]), front.n)
     garage = None
-    if year >= 1988 and len(storeys) > 1 and not has_parking(front, storeys[0]):
+    if car and year >= 1988 and len(storeys) > 1 and not has_parking(front, storeys[0]):
         r = chance(key, 'garage')
         garage = garage_in(storeys[0], site, r) if r.random() < .75 else None
     ground = garage.ground if garage else storeys[0]
     specs = [q.spec for _, q in results]
     parts, entrance, meter = build_house(storeys, TOPS, style, site, key, specs, garage)
-    paint = {'covering': style.roof, 'trim': ('paint', style.trim), 'ridge': ('metal', style.roof[1]),
-             'gable': (*style.walls, round(style.grime, 2))}
+    paint = {'covering': style.roof, 'trim': ('paint', style.trim, style.grime), 'ridge': ('metal', style.roof[1], style.grime),
+             'gable': (*style.walls, style.grime)}
     for spec in specs:
         points = [tuple(a+b for a, b in zip(v, spec.location)) for v in spec.vertices]
         for f, group in zip(spec.faces, spec.face_groups):
             parts.face(paint[spec.group_names[group]], *(points[i] for i in f))
+            if spec.group_names[group] == 'gable':
+                parts.shelter(paint['gable'])
     props = []
-    uses = garden(parts, props, place, ground, entrance, style, year, district)
+    uses = garden(parts, props, place, ground, entrance, style, year, district, car)
     return House(place, year, results[-1][0].roof_type, storeys, building['plan'], parts, props, uses,
                  attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
 

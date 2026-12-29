@@ -55,6 +55,8 @@ class LotLimits:
     eaves: float = .45
     # Range of the ground floors that people want where the lot is large.
     ground: tuple = (58., 85.)
+    # What a place for the car is worth, as a share of the wanted floor area.
+    parking: float = .16
 
 
 @dataclass(frozen=True)
@@ -149,9 +151,9 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
         while x <= 1e-9 or y < -1e-9:
             x, y = -y, x
         directions.setdefault((round(x, 6), round(y, 6)), (x, y))
-    slots = _car_slots(lot, rules)
+    slots = _car_slots(lot, rules) if limits.parking else []
     kept = _kept_house(rules, *plan, elevations, wanted, slots) if plan else None
-    if kept and kept[0] >= wanted*(1+(PARKING if slots else 0)-KEEP):
+    if kept and kept[0] >= wanted*(1+(limits.parking if slots else 0)-KEEP):
         return kept[1], plan
     # Most houses have equal floors. Their ground floor keeps the limits of the top.
     share = 1. if rng.random() < .65 else rng.uniform(.6, .85)
@@ -207,7 +209,7 @@ def _kept_house(rules, old_lot, storeys, elevations, wanted, slots):
         score = _worth(area(ground), wanted, _corner_cost(ground))-cost
         parts = _convex_parts(ground)
         if any(all(_apart(slot, part) for part in parts) for slot in slots):
-            score += PARKING*wanted
+            score += rules.limits.parking*wanted
         if best is None or score > best[0]:
             best = score, house, cost
     return best
@@ -355,7 +357,7 @@ def _best_shape(rules, axis, height, region, wanted, slots):
         return columns[d][y] & mask == mask
 
     smallest = 4 if lot else 3
-    parking = PARKING*wanted if slots else 0.
+    parking = rules.limits.parking*wanted if slots else 0.
     planes = list(needs)
     if not lot:
         planes += [(_Edge(a, b, ((a[1]-b[1])/math.dist(a, b), (b[0]-a[0])/math.dist(a, b)), 0., 0., 0.), 0.)
@@ -418,10 +420,6 @@ def _best_shape(rules, axis, height, region, wanted, slots):
                     # Slanting walls cost more than square ones.
                     offer(_worth(area(cut), wanted, len(cut)-2.5), (cut,), cut)
     return best
-
-
-# A place for the car is worth this share of the wanted floor area.
-PARKING = .16
 
 
 def _sums(cells, least):
