@@ -26,6 +26,9 @@ class GenerationSettings:
     eave_height: float = 0.0
     seed: int | str = 0
     reference_direction: tuple[float, float] = (1.0, 0.0)
+    # Of several possible roofs, as on a square, the one with its ridges along the
+    # reference direction. Otherwise the seed decides, and an edit may turn the roof.
+    ridge_along: bool = False
     metres_per_unit: float = 1.0
     max_candidates: int = 4096
     max_work: int = 65536
@@ -87,6 +90,31 @@ class GeneratedRoof:
     mesh: RoofMesh
 
 
+def _mesh(pool, candidate):
+    from .roof_candidates import RoofCandidates
+    from .polygon_generation import PolygonCandidates
+    return (pool.mesh(candidate) if isinstance(pool, (RoofCandidates, PolygonCandidates))
+            else solve(candidate.graph, candidate.geometry))
+
+
+def _select(fp, pool, settings):
+    selected = pool.select(settings.seed)
+    if not settings.ridge_along:
+        return selected
+    along = math.atan2(*settings.reference_direction[::-1])
+
+    def fit(candidate):
+        """Length of the ridges along the direction less that of those across it."""
+        points, total = _mesh(pool, candidate).vertices, 0.0
+        for edge in candidate.graph.edges:
+            if edge.kind == "ridge":
+                a, b = (fp.frame.world_xy(points[v]) for v in edge.vertices)
+                total += math.dist(a, b) * math.cos(2 * (math.atan2(b[1] - a[1], b[0] - a[0]) - along))
+        return round(total, 9), candidate.id
+
+    return max(pool.valid, key=fit)
+
+
 def prepare_generation(points, settings=GenerationSettings()):
     return prepare(analyze(points), settings)
 
@@ -95,7 +123,7 @@ def prepare(fp, settings=GenerationSettings()):
     if uses_polygon_model(fp,settings.roof_type):
         from .polygon_generation import candidates as polygon_candidates
         pool=polygon_candidates(fp,settings)
-        return Generation(fp,settings,pool.interpretation,pool,pool.select(settings.seed))
+        return Generation(fp,settings,pool.interpretation,pool,_select(fp,pool,settings))
     search = candidates(
         fp, max_candidates=settings.max_candidates, max_work=settings.max_work
     )
@@ -103,7 +131,7 @@ def prepare(fp, settings=GenerationSettings()):
                                defer_ranking=True)
     from .roof_candidates import roof_candidates
     pool = roof_candidates(fp,interpretation,settings)
-    return Generation(fp, settings, interpretation, pool, pool.select(settings.seed))
+    return Generation(fp, settings, interpretation, pool, _select(fp, pool, settings))
 
 
 def uses_polygon_model(fp, roof_type):
@@ -121,9 +149,4 @@ def generate_roof(points, settings=GenerationSettings()):
 
 def generate(fp, settings=GenerationSettings()):
     generation = prepare(fp, settings)
-    from .roof_candidates import RoofCandidates
-    from .polygon_generation import PolygonCandidates
-    mesh = (generation.candidates.mesh(generation.selected)
-            if isinstance(generation.candidates,(RoofCandidates,PolygonCandidates))
-            else solve(generation.selected.graph, generation.geometry_problem))
-    return GeneratedRoof(generation, mesh)
+    return GeneratedRoof(generation, _mesh(generation.candidates, generation.selected))

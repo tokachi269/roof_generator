@@ -8,6 +8,7 @@ import python
 import unittest
 from roof_generator.core.seed import derive, choose, point_identity
 from roof_generator.core.footprint import analyze
+from roof_generator.core.generation import GenerationSettings, generate_roof
 
 
 class GenerationSeedProof(unittest.TestCase):
@@ -26,6 +27,21 @@ class GenerationSeedProof(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             choose(("same", "same"), 0, "roof_candidate", key=lambda x: x)
+
+    def test_a_declared_ridge_does_not_depend_on_the_position(self):
+        """A square has two gable roofs, whose IDs change with every edit."""
+        for kind in ("gable", "half_hip", "dutch_gable"):
+            for quarter in range(2):
+                for i in range(6):
+                    turn = 0.03 * i
+                    c, s = math.cos(turn), math.sin(turn)
+                    points = [(x * c - y * s + i, x * s + y * c) for x, y in ((0, 0), (7.28, 0), (7.28, 7.28), (0, 7.28))]
+                    u = (c, s) if quarter == 0 else (-s, c)
+                    roof = generate_roof(points, GenerationSettings(kind, reference_direction=u, ridge_along=True))
+                    world = roof.generation.footprint.frame.world_xyz
+                    (a, b), = ([world(roof.mesh.vertices[v]) for v in e.vertices]
+                               for e in roof.mesh.graph.edges if e.kind == "ridge")
+                    self.assertAlmostEqual(abs((b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1]), math.dist(a, b))
 
     def test_cross_process_seed_digest_does_not_use_python_hash(self):
         root = Path(__file__).resolve().parents[2]

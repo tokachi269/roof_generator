@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Houses fitted to lots, checked with Shapely against the limits themselves."""
 import python
+import json
 import math
 import random
 import sys
@@ -109,6 +110,9 @@ class Houses(unittest.TestCase):
         roof = plan['roof']
         building_roofs(edited)
         self.assertIs(edited['plan'], plan)
+        # The same plan read back from the report.
+        again = plan_house(json.loads(json.dumps({**edited, 'plan': plan})))
+        self.assertEqual(again['storeys'], edited['storeys'])
         self.assertEqual(plan['roof'], roof)
 
     def test_slant_planes(self):

@@ -45,12 +45,16 @@ from roof_generator.mesh_input import StoreyMesh, generate_storey_meshes
 SETTINGS = {f.name for f in fields(GenerationSettings)}
 OTHER = {"name", "storeys", "tolerance", "lower_type", "lower_pitch", "finish", "lot", "limits", "elevations", "roofs", "plan"}
 
+# A roof that was planned may rise this far above a slant plane once the lot was edited.
+STANDING = .3
+
 
 def plan_house(building):
     """The building with the storeys that fit its lot and the plan behind them."""
     lot, old = _lot(building["lot"]), building.get("plan")
     elevations = building.get("elevations", (3.3, 6.15))
-    previous = old and (_lot(old["lot"]), old["storeys"])
+    # A plan read from JSON holds lists.
+    previous = old and (_lot(old["lot"]), tuple(tuple(map(tuple, s)) for s in old["storeys"]))
     storeys, plan = plan_on_lot(lot, elevations, LotLimits(**building.get("limits", {})),
                                 building.get("seed", 0), previous)
     if plan is not previous:
@@ -84,10 +88,10 @@ def building_roofs(building, defaults=None, levels=1):
         points = [tuple(a + b for a, b in zip(v, r.spec.location)) for _, r in results for v in r.spec.vertices]
         if not contains(lot, points):
             reasons.append("the roof reaches over the lot boundary")
-        elif not within_slants(lot, points, limits):
+        elif not within_slants(lot, [(x, y, z - STANDING * (index == plan.get("roof"))) for x, y, z in points], limits):
             reasons.append("the roof rises above a slant plane")
         else:
-            plan["roof"] = index
+            plan.setdefault("roof", index)
             return results
     raise UnsupportedRoofError("no roof fits on the lot: " + "; ".join(dict.fromkeys(reasons)))
 
@@ -110,7 +114,7 @@ def _roofs(building, levels):
             outline, (tuple(range(len(outline))),), settings,
             storey.get("lower_type", building.get("lower_type")),
             storey.get("lower_pitch", building.get("lower_pitch")),
-            mesh_name=f"{building['name']}_{index}_roof", reference_hint=(1, 0, 0),
+            mesh_name=f"{building['name']}_{index}_roof", reference_hint=(*settings.reference_direction, 0),
         ))
     results = generate_storey_meshes(sources, finish, levels if finish is not None else 1,
                                      building.get("tolerance", .01))
