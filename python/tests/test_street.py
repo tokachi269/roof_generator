@@ -10,15 +10,35 @@ from pathlib import Path
 from shapely.geometry import Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from street import chance, house as builder
+from street import additions, chance, equipment, house as builder, plan
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
 from street.parts import Parts, Wall
 from street.plan import NORTH, ground_on, house_on, place_of
-from street.district import DISTRICTS, SUMIDA, District, builders, read, renewed, storeys_of, year_of, zones
+from street.district import DISTRICTS, SUMIDA, District, builders, gas_of, read, renewed, storeys_of, year_of, zones
 from street.rooms import plan_rooms, program_of
 from street.styles import style_of
+
+def add_all(place, district):
+    """A house with everything a family may add, and for each addition what it had to respect."""
+    names = 'ROOF', 'DECK', 'POLES', 'ROOM'
+    before, build, seen = [getattr(additions, n) for n in names], plan.additions, []
+
+    def watched(parts, foot, balconies, inside, *rest):
+        built = build(parts, foot, balconies, inside, *rest)
+        seen.append((foot, built))
+        return built
+    try:
+        for n in names:
+            setattr(additions, n, 1.)
+        plan.additions = watched
+        return house_on(place, district), *seen[0]
+    finally:
+        for n, value in zip(names, before):
+            setattr(additions, n, value)
+        plan.additions = build
+
 
 SUN = -NORTH[0], -NORTH[1]
 DISTRICT = District()
@@ -70,27 +90,62 @@ class Water(unittest.TestCase):
         self.assertEqual(list(parts.water['wall'].values()), [None, (1., True), None])
 
 
+class Shutters(unittest.TestCase):
+    def test_shutter_cases_cover_no_other_opening(self):
+        cases = 0
+        for k in range(8):
+            placed = []
+            draw = builder.window, builder.door
+            builder.window = lambda parts, o, *rest: (placed.append(o), draw[0](parts, o, *rest))
+            builder.door = lambda parts, o, *rest: (placed.append(o), draw[1](parts, o, *rest))
+            try:
+                house_on(lot(f'old {k}', [(0, 0), (8.2, 0), (8.2, 12), (0, 12)], {0: 4.}), replace(DISTRICT, ages=((1965, 1),), now=1985))
+            finally:
+                builder.window, builder.door = draw
+            for o in placed:
+                if o.shutter == 'panel':
+                    cases += 1
+                    self.assertIn(o.case, (1, -1))
+                    a, b = o.stretch(o.case)
+                    self.assertGreater(a, 0.)
+                    self.assertLess(b, o.wall.length)
+                    for p in placed:
+                        if p is not o and p.wall is o.wall and p.z < o.z+o.height and o.z < p.z+p.height:
+                            c, d = p.stretch(p.case)
+                            self.assertTrue(d < a or b < c)
+        self.assertGreater(cases, 8)
+
+
 class Houses(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.places = PLACES
         found = cls.openings = []
         # Watch the openings where they are drawn.
-        original = builder.window, builder.door
+        original = builder.window, builder.door, equipment._cooler, equipment._pipe
+        cls.units = []
 
         def watch(draw):
             def drawn(parts, o, *rest):
                 found[-1].append(o)
                 return draw(parts, o, *rest)
             return drawn
-        builder.window, builder.door = map(watch, original)
+        builder.window, builder.door = map(watch, original[:2])
+
+        def note(draw, kind):
+            def drawn(parts, wall, *rest):
+                cls.units[-1].append((kind, wall, *rest))
+                return draw(parts, wall, *rest)
+            return drawn
+        equipment._cooler, equipment._pipe = note(original[2], 'unit'), note(original[3], 'pipe')
         try:
             cls.houses = []
             for place in cls.places:
                 found.append([])
+                cls.units.append([])
                 cls.houses.append(house_on(place, DISTRICT))
         finally:
-            builder.window, builder.door = original
+            builder.window, builder.door, equipment._cooler, equipment._pipe = original
 
     def test_openings_lie_apart_on_their_wall(self):
         for house, openings in zip(self.houses, self.openings):
@@ -102,6 +157,52 @@ class Houses(unittest.TestCase):
                 for p in openings[:i]:
                     if p.wall is o.wall and p.z < o.z+o.height and o.z < p.z+p.height:
                         self.assertGreater(abs(o.u-p.u), (o.width+p.width)/2)
+
+    def test_cooling_leaves_windows_and_other_units_free(self):
+        self.assertGreater(sum(kind == 'unit' for units in self.units for kind, *_ in units), 2*len(self.houses)-1)
+        for openings, units in zip(self.openings, self.units):
+            def before(wall, u):
+                """Openings on the same plane and how far along it they are from a point."""
+                x, y, _ = wall.point(u, 0, 0)
+                for o in openings:
+                    p = o.wall.point(o.u, 0, 0)
+                    if abs((p[0]-x)*wall.n[0]+(p[1]-y)*wall.n[1]) < .02 and o.wall.n[0]*wall.n[0]+o.wall.n[1]*wall.n[1] > .99:
+                        yield o, abs((p[0]-x)*wall.u[0]+(p[1]-y)*wall.u[1])
+            stand = []
+            for kind, wall, u, *rest in units:
+                if kind == 'pipe':
+                    x, low, top = rest[:3]
+                    for o, away in before(wall, x):
+                        if low < o.z+o.height and o.z < top:
+                            self.assertGreater(away, o.width/2+.03)
+                    continue
+                low = rest[0]
+                for o, away in before(wall, u):
+                    if low < .1 and o.z < .7:
+                        self.assertGreater(away, o.width/2+.4)
+                x, y, _ = wall.point(u, .26, 0)
+                self.assertTrue(all(math.dist((x, y), (p, q)) > .8 for p, q, z in stand if z == low))
+                stand.append((x, y, low))
+
+    def test_additions_keep_to_the_free_garden(self):
+        found = 0
+        for k in range(4):
+            place = lot(f'garden {k}', [(0, 0), (13.5, 0), (13.5, 16), (0, 16)], {2*(k % 2): 4.})
+            house, (walls, openings, _), built = add_all(place, DISTRICT)
+            ring, body = Polygon(place.points), Polygon(house.storeys[0])
+            shapes = [Polygon(b) for b in built]
+            found += len(shapes)
+            for i, s in enumerate(shapes):
+                self.assertLess(s.difference(ring).area, 1e-6)
+                self.assertLess(s.intersection(body).area, 1e-6)
+                self.assertLess(sum(s.intersection(o).area for o in shapes[:i]), 1e-6)
+                # The car and the way to the door stay free.
+                front = Wall(*(place.points*2)[place.front:place.front+2])
+                for kind, a, b, deep in house.uses:
+                    if kind != 'garden':
+                        lane = Polygon([front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))])
+                        self.assertLess(s.intersection(lane).area, 1e-6)
+        self.assertGreaterEqual(found, 4)
 
     def test_houses_stay_on_their_lot(self):
         for house in self.houses:
@@ -116,6 +217,12 @@ class Houses(unittest.TestCase):
         saved = {k: v for k, v in house.plan.items() if k != 'street'}
         again = house_on(house.place, DISTRICT, saved)
         self.assertEqual((again.plan, again.year, again.storeys), (house.plan, house.year, house.storeys))
+
+    def test_gas_comes_with_the_street(self):
+        for street in range(12):
+            kinds = {gas_of(f'{street}/{i}', 1975, DISTRICT, f'street {street}') for i in range(8)}
+            self.assertEqual(len(kinds), 1)
+        self.assertEqual({gas_of(i, 1975, DISTRICTS['inner'], i) for i in range(20)}, {'mains'})
 
     def test_a_small_edit_keeps_house_and_style(self):
         for place, house in zip(self.places[:3], self.houses):

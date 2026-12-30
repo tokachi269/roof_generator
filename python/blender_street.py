@@ -93,8 +93,12 @@ def plants():
             v = [r.gauss(0, 1)+.8*n[i] for i in range(3)]
             lu, lv = (math.sqrt(sum(x*x for x in w)) for w in (u, v))
             k = size*r.uniform(.6, 1.3)
-            u, v = [x/lu*k*.45 for x in u], [x/lv*k for x in v]
-            parts.face(('leaf', color), *(tuple(c[i]+s*u[i]+t*v[i] for i in range(3)) for s, t in ((0, -1), (1, -.1), (0, 1), (-1, -.1))))
+            u, v = [x/lu for x in u], [x/lv for x in v]
+            # An oval blade, a little folded along its middle.
+            fold = [.35*(u[(i+1) % 3]*v[(i+2) % 3]-u[(i+2) % 3]*v[(i+1) % 3]) for i in range(3)]
+            for side in (1, -1):
+                half = (0, -1), (.27, -.62), (.42, -.05), (.3, .5), (0, 1)
+                parts.face(('leaf', color), *(tuple(c[i]+k*(side*s*u[i]+t*v[i]+s*fold[i]) for i in range(3)) for s, t in half[::side]))
     for kind in ('shrub', 'ball', 'loose', 'hedge', 'tree', 'slender', 'conifer', 'broad', 'flower', 'pot', 'flower pot', 'tall pot', 'weed'):
         r, parts = chance('plants', kind), Parts()
         if kind == 'shrub':

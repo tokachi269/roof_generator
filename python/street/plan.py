@@ -7,12 +7,13 @@ import math
 from blender_generate_buildings import building_roofs, plan_house
 
 from . import chance
+from .additions import additions
 from .blocks import area, length
-from .district import on_street, renewed, storeys_of, year_of
+from .district import gas_of, on_street, renewed, storeys_of, year_of
 from .drops import attachments
 from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
-from .roadside import _reach, garden, has_parking, open_ground
+from .roadside import GROUND, _reach, _within, front_uses, garden, has_parking, open_ground
 from .styles import style_of
 
 TOPS = 3.3, 6.15, 9.
@@ -103,14 +104,14 @@ def house_on(place, district, plan=None, builder=None):
     def clear(p, d):
         beyond = [w+2 for i, w in place.roads.items() if d[0]*walls[i].n[0]+d[1]*walls[i].n[1] > .7]
         return _reach(ring, p, d)+max(beyond, default=.8)
-    site = Site(clear, partial(_reach, ring), (-NORTH[0], -NORTH[1]), front.n)
+    site = Site(clear, partial(_reach, ring), (-NORTH[0], -NORTH[1]), front.n, gas_of(key, year, district, street))
     garage = None
     if car and year >= 1988 and len(storeys) > 1 and not has_parking(front, storeys[0]):
         r = chance(key, 'garage')
         garage = garage_in(storeys[0], site, r) if r.random() < .75 else None
     ground = garage.ground if garage else storeys[0]
     specs = [q.spec for _, q in results]
-    parts, entrance, meter = build_house(storeys, TOPS, style, site, key, specs, garage)
+    parts, entrance, meter, foot, balconies = build_house(storeys, TOPS, style, site, key, specs, garage)
     paint = {'covering': (*style.roof, style.grime), 'trim': ('paint', style.trim, style.grime), 'ridge': ('metal', style.roof[1], style.grime),
              'gable': (*style.walls, style.grime)}
     for spec in specs:
@@ -120,7 +121,11 @@ def house_on(place, district, plan=None, builder=None):
             if spec.group_names[group] == 'gable':
                 parts.shelter(paint['gable'])
     props = []
-    uses = garden(parts, props, place, ground, entrance, style, year, district, car)
+    uses = front_uses(front, ground, entrance, car)
+    lanes = [[front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))] for kind, a, b, deep in uses if kind != 'garden']
+    built = additions(parts, foot, balconies, lambda p: _within(ring, p) and not _within(ground, p) and not any(_within(lane, p) for lane in lanes),
+                      GROUND, style, chance(key, 'additions'))
+    garden(parts, props, place, ground, entrance, style, year, district, uses, built)
     return House(place, year, results[-1][0].roof_type, storeys, {**building['plan'], 'street': street}, parts, props, uses,
                  attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
 

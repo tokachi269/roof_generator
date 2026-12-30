@@ -40,13 +40,14 @@ class District:
     road_slant: float = 1.25
     north_height: float = 5.
     cars: float = .85                     # houses planned with a place for a car
+    mains: float = .75                    # streets with a gas main, elsewhere houses have bottles
     price: float = .4                     # how much was spent on the houses
     green: float = .5                     # how much people plant and let grow
     upkeep: float = .5                    # how clean houses and walls are kept
     open: float = .3                      # front gardens without a fence, on newer houses
 
     def __post_init__(self):
-        for name in ('row', 'streets', 'vacant', 'coverage', 'cars', 'price', 'green', 'upkeep', 'open'):
+        for name in ('row', 'mains', 'streets', 'vacant', 'coverage', 'cars', 'price', 'green', 'upkeep', 'open'):
             if not 0 <= getattr(self, name) <= 1:
                 raise ValueError(f'{name} is a share from 0 to 1')
         object.__setattr__(self, 'ages', tuple(map(tuple, self.ages)))
@@ -66,7 +67,7 @@ DISTRICTS = {
     # Old streets close to the centre. The rule of the open sky frees narrow houses from
     # the slant of the road, and no slant protects the neighbour in the north.
     'inner': District(ages=SUMIDA, row=.35, vacant=.06, lot=56., spread=.55, front=5.2, coverage=.7, floor_area=1.9, ground=(34., 58.),
-                      gap=.45, setback=(.3, .5, .5, .8), road_slant=2.5, north_height=20., cars=.4, green=.55, upkeep=.35, open=.5),
+                      gap=.45, setback=(.3, .5, .5, .8), mains=1., road_slant=2.5, north_height=20., cars=.4, green=.55, upkeep=.35, open=.5),
     # Large lots of wealthy owners.
     'villas': District(row=0., vacant=.02, lot=240., front=12.5, coverage=.45, floor_area=.9, ground=(85., 125.),
                        gap=1., setback=(1.6, 2.5, 3.2), price=.9, green=.9, upkeep=.8, open=.2),
@@ -138,6 +139,13 @@ def on_street(district, street):
     def like(value):
         return min(max(value+r.gauss(0., .35*district.streets), 0.), 1.)
     return replace(district, green=like(district.green), upkeep=like(district.upkeep), open=like(district.open))
+
+
+def gas_of(seed, year, district, street):
+    """A main lies below a street or it does not; a newer house may do without gas."""
+    if year >= 2001 and chance(seed, 'electric').random() < .25:
+        return 'none'
+    return 'mains' if chance(street, 'gas main').random() < district.mains else 'bottles'
 
 
 def renewed(seed, year, district):

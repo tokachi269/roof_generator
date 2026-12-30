@@ -18,6 +18,30 @@ class Wall:
         return Wall(self.point(u, n, 0)[:2], self.point(v, n, 0)[:2])
 
 
+def shared(w, walls):
+    """The wall stands directly on a wall of the lower storey."""
+    return any(covers(w, v) for v in walls)
+
+
+def covers(w, v):
+    offsets = [((p[0]-v.a[0])*v.n[0]+(p[1]-v.a[1])*v.n[1]) for p in (w.a, w.b)]
+    middle = ((w.a[0]+w.b[0])/2-v.a[0])*v.u[0]+((w.a[1]+w.b[1])/2-v.a[1])*v.u[1]
+    return max(map(abs, offsets)) < .02 and 0 < middle < v.length and w.n[0]*v.n[0]+w.n[1]*v.n[1] > .99
+
+
+def carries(w, v, u):
+    """The wall w has the point u of the wall v below or on it."""
+    x, y, _ = v.point(u, 0, 0)
+    along, off = ((x-w.a[0])*d[0]+(y-w.a[1])*d[1] for d in (w.u, w.n))
+    return abs(off) < .02 and 0 < along < w.length and w.n[0]*v.n[0]+w.n[1]*v.n[1] > .99
+
+
+def along_wall(w, v, u):
+    """How far along the wall w the point u of the wall v is."""
+    x, y, _ = v.point(u, 0, 0)
+    return (x-w.a[0])*w.u[0]+(y-w.a[1])*w.u[1]
+
+
 class Parts:
     def __init__(self):
         self.faces = {}

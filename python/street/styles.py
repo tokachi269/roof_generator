@@ -31,6 +31,7 @@ class Style:
     solar: float = 0.      # share of roofs with solar panels
     rail: str = ''         # colour of a painted steel railing, '' for aluminium
     canopy: str = ''       # colour of small sheet-metal roofs above windows and door
+    guard: str = ''        # colour of railings before the upper windows, '' for none
     year: int = 2000
     worn: float = 0.       # dirt on what was never renewed: foundation, garden walls, slabs
     grime: float = 0.      # dirt on the walls since they were last painted
@@ -61,6 +62,8 @@ def style_of(year, seed, own=None, price=.4, upkeep=.5, now=2025, renewed=None):
     style = period(r, c, price)
     if year >= 1988 and r.random() < price-.5:
         style = replace(style, fence='plaster')
+    if year < 1995 and chance(seed, 'guard').random() < (.65 if year < 1988 else .25):
+        style = replace(style, guard=chance(own, 'guard').choice(('#dcdad2', '#dcdad2', '#dcdad2', '#7b5a48', '#6f8790', '#3a3634')))
     if renewed:
         style = _renew(style, chance(own, 'renewed'))
 

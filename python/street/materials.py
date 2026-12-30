@@ -16,7 +16,7 @@ class Graph:
         self.tree = self.material.node_tree
         self.tree.nodes.clear()
         self.out = self.node('OutputMaterial')
-        self._uv = None
+        self._uv = self._soil = None
 
     def node(self, kind, inputs=None, **settings):
         n = self.tree.nodes.new('ShaderNode'+kind)
@@ -76,7 +76,18 @@ class Graph:
             self.set(n.inputs['Normal'], normal)
         return n.outputs[0]
 
+    def soil(self, amount):
+        """Dirt on the surface, from 0 to 1, is dull whatever it lies on."""
+        self._soil = amount if self._soil is None else self.math('MAXIMUM', self._soil, amount)
+
     def finish(self, color, rough=.6, normal=None, **more):
+        """No surface shines evenly: hands, rain and age leave it duller here than there."""
+        p = self.surface()[2]
+        rough = self.math('MULTIPLY', rough, self.ramp(self.noise(p, 2.3, 6., .65), .3, .7, .82, 1.2))
+        rough = self.math('MULTIPLY', rough, self.ramp(self.noise(p, 85., 3., .6), .3, .7, .9, 1.1))
+        if self._soil is not None:
+            rough = self.math('ADD', rough, self.math('MULTIPLY', self._soil, self.math('SUBTRACT', .95, rough)))
+        rough = self.math('MINIMUM', rough, 1.)
         n = self.node('BsdfPrincipled', {'Base Color': color, 'Roughness': rough, **{k.replace('_', ' '): v for k, v in more.items()}})
         if normal is not None:
             self.set(n.inputs['Normal'], normal)
@@ -90,6 +101,13 @@ def relief(g, *layers):
     for height, size in layers:
         total = g.math('ADD', total, g.math('MULTIPLY', height, size))
     return g.bump(total, .001, 1.)
+
+
+def sheet(g, waves, *layers):
+    """Thin sheets and mouldings are never flat: long waves (millimetres) that only the
+    reflections show, and the fine skin of the paint."""
+    p = g.surface()[2]
+    return relief(g, (g.noise(p, 2.1, 2.), waves), (g.noise(p, 420., 2.), .12), *layers)
 
 
 def pores(g, p, scale, share):
@@ -146,6 +164,7 @@ def weathered(g, color, grime, film=0.):
 
     def lay(color, tint, amount):
         amount = g.math('MINIMUM', g.math('MULTIPLY', g.math('MULTIPLY', amount, pores), grime), .95)
+        g.soil(amount)
         return g.mix(amount, color, linear(tint), 'MULTIPLY')
     color = lay(color, '#6f6a60', soot)
     color = lay(color, '#8a7862', splash)
@@ -183,7 +202,9 @@ def overgrown(g, color, grime, edge=0.):
     patch = g.ramp(g.noise(p, .7, 7., .72), .3, .62)
     grown = g.math('MULTIPLY', g.math('MULTIPLY', north, patch), g.math('ADD', .5, g.math('MULTIPLY', edge, .6)))
     fine = g.ramp(g.noise(p, 38., 4., .7), .3, .6, .25, 1.)
-    color = g.mix(g.math('MINIMUM', g.math('MULTIPLY', g.math('MULTIPLY', grown, fine), 1.5*grime), .8), color, linear('#4f523c'))
+    moss = g.math('MINIMUM', g.math('MULTIPLY', g.math('MULTIPLY', grown, fine), 1.5*grime), .8)
+    color = g.mix(moss, color, linear('#4f523c'))
+    g.soil(g.math('MAXIMUM', bleached, moss))
     spots = g.math('MULTIPLY', g.ramp(g.node('TexVoronoi', {'Vector': p, 'Scale': 13.}).outputs['Distance'], .24, .14), g.ramp(g.noise(p, 1.9, 4.), .5, .62))
     return g.mix(g.math('MULTIPLY', g.math('MULTIPLY', spots, north), .5*grime), color, linear('#a09f8e'))
 
@@ -287,7 +308,7 @@ def _ribs(g, _, color, grime):
     base = g.mix(g.math('MULTIPLY', g.ramp(wave, .3, .1), .45), base, linear(color, .45))
     rust = g.math('MULTIPLY', g.ramp(g.noise(p, 2.2, 6., .7), .62, .78), g.math('MINIMUM', g.math('MULTIPLY', grime, .7), 1.))
     base = g.mix(rust, base, linear('#5f3b26'))
-    return g.finish(weathered(g, base, grime), .5, g.bump(g.ramp(wave, .1, .35), .009, .9), Metallic=.15)
+    return g.finish(weathered(g, base, grime), .5, sheet(g, 5., (g.ramp(wave, .1, .35), 8.)), Metallic=.15)
 
 
 def _seam(g, _, color, grime=0.):
@@ -298,13 +319,13 @@ def _seam(g, _, color, grime=0.):
     base = g.mix(g.noise(p, .7, 4.), *_tones(color, .9, 1.1))
     rust = g.math('MULTIPLY', g.ramp(g.noise(p, 3.2, 7., .75), .63, .75), max(0., grime-.3))
     base = g.mix(rust, overgrown(g, base, grime*.7), linear('#6b4630'))
-    return g.finish(g.mix(line, base, linear(color, .6)), .42+.3*grime, g.bump(line, .025, 1.), Metallic=.3*(1-grime))
+    return g.finish(g.mix(line, base, linear(color, .6)), .42+.3*grime, sheet(g, 9., (line, 25.)), Metallic=.3*(1-grime))
 
 
 def _deck(g, _, color, grime=0.):
     """Sealed sheet of a flat roof."""
     u, v, p = g.surface()
-    return g.finish(g.mix(g.noise(p, .8, 6., .7), *_tones(color, .7, 1.1)), .85)
+    return g.finish(g.mix(g.noise(p, .8, 6., .7), *_tones(color, .7, 1.1)), .85, sheet(g, 12.))
 
 
 def _slate(g, _, color, grime=0.):
@@ -334,7 +355,7 @@ def _metal(g, _, color, worn=0.):
     """Coated aluminium: with the years it turns dull and chalky."""
     _u, _v, p = g.surface()
     base = g.mix(g.noise(p, 3., 4.), *_tones(color, .88, 1.05))
-    return g.finish(weathered(g, base, worn*.8), .38+.25*worn, Metallic=.35-.25*worn)
+    return g.finish(weathered(g, base, worn*.8), .38+.25*worn, sheet(g, 2.5), Metallic=.35-.25*worn)
 
 
 def _iron(g, *_):
@@ -365,7 +386,12 @@ def _block(g, _, color, grime):
     step, _f = g.bricks(uv, .4, .2, .005, (0., 0., 0., 1.), (1., 1., 1., 1.), (.5, .5, .5, 1.), 0., .35)
     step = g.node('RGBToBW', {0: step}).outputs[0]
     grain, crumbs, holes = g.noise(p, 190., 3., .7), g.noise(p, 62., 4., .7), pores(g, p, 160., .6)
-    layers = [(grain, 3.5), (crumbs, 7.), (holes, -4.), (joint, -7.), (step, 3.)]
+    # The stones that close a wall at its top are cast finer.
+    fine = g.node('SeparateXYZ', {0: g.node('NewGeometry').outputs['True Normal']}).outputs[2]
+    fine = g.ramp(fine, .8, .95, 1., .3)
+    crumbs = g.math('ADD', .5, g.math('MULTIPLY', g.math('SUBTRACT', crumbs, .5), fine))
+    holes = g.math('MULTIPLY', holes, fine)
+    layers = [(grain, g.math('MULTIPLY', 3.5, fine)), (crumbs, 7.), (holes, -4.), (joint, -7.), (step, 3.)]
     if color == '#9a8674':
         # Split ribs.
         rib = g.math('FRACT', g.math('DIVIDE', u, .0333))
@@ -438,7 +464,7 @@ def _tiles(g, _, color):
 def _plain(g, kind, color='#808080', grime=0.):
     rough = {'plastic': .45, 'paint': .6, 'rubber': .5, 'ceramic': .2, 'stone': .3, 'cloth': .95, 'room': 1.}.get(kind, .6)
     _u, _v, p = g.surface()
-    return g.finish(weathered(g, g.mix(g.noise(p, 2., 4.), *_tones(color, .9, 1.05)), grime), rough)
+    return g.finish(weathered(g, g.mix(g.noise(p, 2., 4.), *_tones(color, .9, 1.05)), grime), rough, sheet(g, 1.5))
 
 
 def _panel(g, _, color):

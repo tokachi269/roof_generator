@@ -19,6 +19,17 @@ class Window:
     glass: str = 'clear'
     shutter: str = ''
     grille: str = ''
+    case: int = 0         # the side, 1 or -1, where sliding shutters disappear
+
+    def stretch(self, side):
+        """From where to where it takes up the wall with the case of its shutters on that side."""
+        a, b, case = self.u-self.width/2, self.u+self.width/2, self.width/2+.06
+        return (a, b+case) if side > 0 else (a-case, b) if side < 0 else (a, b)
+
+    @property
+    def reach(self):
+        """Half of the wall it takes up; sliding shutters may stand on either side."""
+        return self.width/2+(self.width/2+.06 if self.shutter == 'panel' else .05 if self.shutter else 0.)
 
 
 def window(parts, o, style, r):
@@ -41,7 +52,9 @@ def window(parts, o, style, r):
         _shutter_case(parts, o, metal, u0, u1, z0, z1, r)
     _sashes(parts, o, metal, u0+.03, u1-.03, z0+.03, z1-.03, r)
     _room(parts, o, u0, u1, z0, z1, r)
-    if o.grille:
+    if o.grille == 'guard':
+        _guard(parts, w, ('tin', style.guard, style.grime), u0, u1, z0)
+    elif o.grille:
         _grille(parts, w, metal, u0, u1, z0, z1, o.grille)
 
 
@@ -86,11 +99,9 @@ def _slats(parts, w, metal, u0, u1, z0, z1):
 
 def _shutter_case(parts, o, metal, u0, u1, z0, z1, r):
     """Sliding shutters of older houses in a case beside the window."""
-    w, size = o.wall, o.width/2+.06
-    side = 1 if u1+size < w.length-.05 else -1 if u0-size > .05 else 0
-    if not side:
-        return
-    a, b = (u1, u1+size) if side > 0 else (u0-size, u0)
+    w, (a, b) = o.wall, o.stretch(o.case)
+    a, b = (u1, b) if o.case > 0 else (a, u0)
+    size = b-a
     parts.box(metal, w, (a, b), (0, .11), (z0-.03, z1+.05))
     count = round(size/.09)
     for k in range(count):
@@ -160,6 +171,22 @@ def _grille(parts, w, metal, u0, u1, z0, z1, kind):
                 continue
             ends = [(u0+x if turn > 0 else u1-x, z0+c-x) for x in (a, b)]
             parts.tube(metal, [w.point(u, .065+.004*turn, z) for u, z in ends], .006, 4, False)
+
+
+def _guard(parts, w, metal, u0, u1, z0, high=.62, deep=.2):
+    """Painted railing before a window of an upper storey, with a shelf for flower pots."""
+    a, b, foot = u0-.06, u1+.06, z0-.05
+    for z in (foot, foot+high):
+        parts.box(metal, w, (a, b), (deep-.022, deep), (z, z+.022))
+        for u in (a, b-.022):
+            parts.box(metal, w, (u, u+.022), (0, deep), (z, z+.022))
+    for n in (.05, .1, .15):
+        parts.box(metal, w, (a, b), (n-.006, n+.006), (foot+.004, foot+.014))
+    count = round((b-a)/.105)
+    for k in range(count+1):
+        u = a+.011+(b-a-.022)*k/count
+        # The bars bulge outwards at the foot.
+        parts.tube(metal, [w.point(u, deep-.011, foot+high), w.point(u, deep-.011, foot+.3), w.point(u, deep+.035, foot+.14), w.point(u, deep-.011, foot+.01)], .0055, 4, False)
 
 
 def _bay(parts, o, style, r):

@@ -70,15 +70,14 @@ def has_parking(front, house):
     return any(all(free[i:i+10]) for i in range(len(free)-9))
 
 
-def garden(parts, props, place, house, entrance, style, year, district, car):
-    """Ground, fences and plants of one lot."""
+def garden(parts, props, place, house, entrance, style, year, district, uses, built):
+    """Ground, fences and plants of one lot, around the house and what was ``built`` beside it."""
     ring, r = place.points, chance(place.key, 'garden')
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
     # Old gardens have grown, new ones hold a few young plants.
     lush = district.green+(.3 if year < 1988 else .1 if year < 2001 else -.1)+r.uniform(-.3, .3)
     parts.polygon(('soil', 'gravel' if year >= 1988 and lush < .8 else 'earth'), ring, GROUND)
-    uses = front_uses(front, house, entrance, car)
 
     def spare(w):
         """Room between the road and the house."""
@@ -132,13 +131,13 @@ def garden(parts, props, place, house, entrance, style, year, district, car):
             x, y, z = w.point(r.choice(spots), .32, GROUND)
             bicycle(parts, x, y, z, math.atan2(w.u[1], w.u[0])+r.uniform(-.06, .06), r)
     if r.random() < .4:
-        _shed(parts, ring, walls, house, place, entrance, r)
+        _shed(parts, ring, walls, (house, *built), place, entrance, r)
     for k in range(int(front.length*(2+6*style.worn))):
         props.append(('weed', *front.point(r.uniform(0, front.length), r.uniform(-.02, .05), GROUND*.9), r.uniform(.5, 1.3), r.uniform(0, 6.3)))
     for w in walls:
         for k in range(int(w.length*7*style.worn)):
             props.append(('weed', *w.point(r.uniform(0, w.length), -r.uniform(.12, 1.1), GROUND), r.uniform(.6, 1.7), r.uniform(0, 6.3)))
-    return uses
+    props[:] = [p for p in props if not any(_within(b, p[1:3]) for b in built)]
 
 
 def _strip(parts, props, w, a, b, lush, r):
@@ -170,7 +169,7 @@ def _open_front(parts, props, w, a, b, deep, r):
         props.append(('slender', *w.point(r.uniform(a+.4, b-.4), -min(.9, deep/2), GROUND), r.uniform(.7, 1.05), r.uniform(0, 6.3)))
 
 
-def _shed(parts, ring, walls, house, place, entrance, r):
+def _shed(parts, ring, walls, built, place, entrance, r):
     """A steel box for tools against a boundary, where neither house nor car is near."""
     wide, deep, high = r.choice(((1.3, .75, 1.6), (1.7, .9, 1.9), (.95, .6, 1.3)))
     door = entrance[0].point(entrance[1], 0, 0)[:2]
@@ -182,8 +181,8 @@ def _shed(parts, ring, walls, house, place, entrance, r):
             spots = [w.point(x, -y, 0)[:2] for x in (u, u+wide/2, u+wide) for y in (.22, .22+deep/2, .22+deep)]
             back = w.n[0]*-1, w.n[1]*-1
             near_road = any(_reach(ring, p, walls[k].n) < 5.6 and k == place.front for p in spots for k in place.roads)
-            if near_road or math.dist(spots[4], door) < 2.6 or not all(_within(ring, p) and not _within(house, p) for p in spots) \
-                    or any(_reach(house, p, back) < .5 for p in spots[2::3]):
+            if near_road or math.dist(spots[4], door) < 2.6 or not all(_within(ring, p) and not any(_within(b, p) for b in built) for p in spots) \
+                    or any(_reach(b, p, back) < .5 for b in built for p in spots[2::3]):
                 continue
             color = 'metal', r.choice(('#b9b3a2', '#8a8576', '#6f665a', '#9aa39c'))
             parts.box(color, w, (u, u+wide), (-.22-deep, -.22), (GROUND+.1, GROUND+high))

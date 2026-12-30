@@ -23,7 +23,8 @@ decision or another lot never changes the ones that exist.
 ## Generator
 
 `python/street` holds one module per cause: `district.py` (kind of area), `blocks.py` and `division.py` (lots), `plan.py`
-(house, roof), `styles.py` (period), `rooms.py`, `house.py` and `windows.py`, `roadside.py`,
+(house, roof), `styles.py` (period), `rooms.py`, `house.py`, `windows.py` and `balcony.py`, `equipment.py`
+(meters, gas, cooling), `additions.py` (what families add later), `roadside.py`,
 `car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
 `python/blender_street.py` turn the result into procedural materials and renders. The commands
 are listed in [Town design](../current/TOWN.md).
@@ -64,6 +65,7 @@ belongs to the area that holds its middle:
 | Wooden houses of three storeys in cities since the amendment of 1987 | specified, same act; shares assumed |
 | `ages`, `RENEWAL`, `lot` and `spread` of `inner` | measured, see below |
 | `cars`: .4 in `inner`, .85 elsewhere | assumed. There are about .25 registered cars per household in Sumida and 1.03 in the country, but that counts flats and leaves out light cars in Sumida |
+| `mains`: a gas main below three of four streets, below all in `inner`; a quarter of the houses since 2001 without gas | assumed; no share per town was found |
 | All other shares and sizes in `DISTRICTS` | assumed from the pictures |
 
 ## Age of the houses
@@ -126,7 +128,6 @@ that sheds water onto it (`Parts.water`); the materials read the distance from i
 | The ground splashes | Darker band at the foot | observed |
 | Damp and shade | Green, in places reddish brown algae on the north side and low down | [builders](https://www.lrtk.lefixea.com/blog-js/exterior-wall-inspection245); the colours and amounts are assumed |
 | Bare concrete ages all over | Even film, most below the top and at the foot, without a sharp border | measured in pictures, below |
-
 | Sun on roofs | The coat bleaches towards grey | observed (Adachi, Machida) |
 | Water that stays on roofs | Dark green growth at the lower edges of the courses, lichen spots, more to the north | moss after some ten years, [roofers](https://itp.ne.jp/kurashi-column/roof-exterior/article139/); amounts assumed |
 
@@ -145,6 +146,27 @@ Four pictures of unknown exposure only show the range. The same measure on house
 Relief is given in millimetres (`relief`): blocks have open pores, worn edges, joints struck back
 and small steps from one to the next; sprayed mortar has grains on a wall that is never quite flat.
 The depths are assumed.
+
+Shine follows one rule for every surface (`Graph.finish`): it varies by about a fifth within a surface,
+and dirt is dull whatever it lies on. Thin sheets and mouldings carry long, shallow waves that
+only reflections show. All amounts are assumed; compare them against the sun, where they matter.
+
+## Equipment and additions
+
+| Part | Rule | Basis |
+| --- | --- | --- |
+| Air conditioners | One outdoor unit per cooled room: living room 95 %, bedrooms 66 %, tatami rooms 50 % | set so that a town has 2.4 (`inner`) to 3.0 (`suburb`) per house; measured 2.89 per household of two or more, [Cabinet Office, March 2023](https://www.esri.cao.go.jp/jp/stat/shouhi/honbun202303.pdf) |
+| Their pipes | Covered or taped, down the wall where no window is in the way | observed |
+| Gas | Meter with pipes on a main, two bottles elsewhere, a tank and heat pump without gas | observed; shares assumed |
+| Washing outside | 41 % of the houses on a day | measured, [Panasonic, 2026](https://panasonic.jp/topics/2026/05/000001201.html) |
+| Quilts over the balustrade | 12 % | assumed |
+| Railings before upper windows | 65 % before 1988, 25 % to 1994 | observed; shares assumed |
+| Plastic roofs over balconies | 40 % before 2001 | observed; share assumed |
+| Before a garden door | Step, deck (from 1988), plastic roof (before 2011) or poles for washing (before 2001) | observed; shares in `additions.py` assumed |
+| Room built on later | One storey, before 1988, 22 % where wall and garden have room for it | observed; share assumed |
+
+Additions take only ground that is free: inside the lot, off the house, the way to the door and
+the parking, and never below a balcony or before a window.
 
 ## Sizes
 
