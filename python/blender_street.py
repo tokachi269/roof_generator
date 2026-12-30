@@ -339,7 +339,7 @@ def main():
     scene.render.resolution_x, scene.render.resolution_y = args.size
     scene.view_settings.view_transform = 'AgX'
     scene.view_settings.look = 'AgX - Medium High Contrast'
-    scene.view_settings.exposure = .5
+    scene.view_settings.exposure = .3
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=str(args.blend.resolve()))
     import time

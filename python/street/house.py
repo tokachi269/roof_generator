@@ -8,8 +8,10 @@ from roof_generator.core.footprint import area
 from . import chance
 from .balcony import balcony as draw_balcony
 from .equipment import equipment
+from .fittings import fittings
 from .parts import Parts, Wall, along_wall, carries, covers, shared
 from .rooms import plan_rooms, program_of
+from .skin import cracks, laps, strip, strips
 from .windows import Window, door, window
 
 BASE = .4            # top of the foundation
@@ -70,7 +72,8 @@ def garage_in(ground, site, r, width=2.73, car=4.95):
 def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     """Parts of the house, its entrance (wall frame, middle along it), the end of the pipe from the
     meter, what stands at its foot: walls, openings and taken stretches (wall, middle, half),
-    and its balconies (wall, start, end, floor)."""
+    its balconies (wall, start, end, floor), and the stretches (wall, start, end) of the highest
+    storey with a window or a balcony."""
     parts = Parts()
     ground = garage.ground if garage else storeys[0]
     # Upper walls stand on these; a garage only takes away what is below them.
@@ -116,6 +119,12 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
                 style.second_place == 'entrance' and w.n[0]*entrance[0].n[0]+w.n[1]*entrance[0].n[1] > .9) else wall
             bottom_here = tops[storey-1] if storey and shared(w, carry[storey-1]) else bottom
             holes = [((o.u-o.width/2, o.u+o.width/2), (o.z, o.z+o.height)) for o in openings if o.wall is w]
+            skin = chance(seed, f'skin {storey}/{i}')
+            here = [o for o in openings if o.wall is w]
+            if material[0] == 'ribs':
+                laps(parts, material, w, (bottom_here, top), here, skin)
+            elif material[0] in ('mortar', 'stucco') and style.year < 1995 and style.grime > .3:
+                cracks(parts, w, (bottom_here, top), here, style.grime, skin)
             parts.wall(material, w, (bottom_here, top), holes, sources=_sources(w, storey, floors, tops, style.roofs == ('flat',)))
             for o in openings:
                 if o.wall is w:
@@ -123,9 +132,11 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
                         door(parts, o, style)
                     else:
                         window(parts, o, style, chance(seed, f'{storey}/{i}/{o.u:.1f}'))
-                        if style.canopy and not storey and o.kind == 'slide' and o.width > 1. and not any(
-                                b[0].n == w.n and b[1] < o.u < b[2] for b in balconies if covers(b[0], w)):
-                            canopy(parts, w, o.u-o.width/2-.12, o.u+o.width/2+.12, o.z+o.height+.08, .38, style)
+                        # Below a balcony no canopy is needed, and above one the eaves are near.
+                        if style.canopy and o.kind == 'slide' and o.width > 1. and not any(
+                                covers(b[0], w) and b[1] < o.u < b[2] and b[3] in tops[max(storey-1, 0):storey+1] for b in balconies):
+                            a, b = o.stretch(o.case)
+                            canopy(parts, w, a-.12, b+.12, o.z+o.height+.08, .3 if storey else .38, style)
             if not storey:
                 if style.second_place == 'door' and w is entrance[0]:
                     _facing(parts, second, w, entrance[1], [o for o in openings if o.wall is w])
@@ -136,9 +147,12 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
                     parts.box(('paint', style.band), w, (-.03, w.length+.03), (-.01, .03), (tops[0]-.2, tops[0]))
             if style.walls[0] == 'siding':
                 _corner(parts, w, material[1], bottom_here, top)
+    if style.second_place == 'strip':
+        for w, a, b in strips(floors, style, site, chance(seed, 'strip')):
+            strip(parts, second, w, a, b, floors, tops, BASE)
     if recess:
         edge, spot = recess[2], recess[3]
-        front = second if style.second_place not in ('', 'door', 'sides') else wall
+        front = second if style.second_place not in ('', 'door', 'sides', 'strip') else wall
         parts.wall(front, edge, (tops[0]-.3, tops[0]))
         for u in ((0, .1), (edge.length-.1, edge.length)):
             parts.box(front, edge, u, (-.9, 0), (tops[0]-.3, tops[0]-.02))
@@ -154,7 +168,9 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
            not recess and garage and not shared(entrance[0], carry[0]))
     taken = _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess, garage)
     meter = equipment(parts, floors, inside, balconies, roofs, style, site, chance(seed, 'equipment'), tops, entrance, taken)
-    return parts, entrance, meter, (floors[0][0], floors[0][1], taken), balconies
+    fittings(parts, floors, inside, balconies, style, site, chance(seed, 'fittings'), tops, entrance, taken)
+    high = [(o.wall, *o.stretch(o.case)) for o in floors[-1][1]]+[(w, a, b) for w, a, b, floor in balconies if upper and floor == tops[len(storeys)-2]]
+    return parts, entrance, meter, (floors[0][0], floors[0][1], taken), balconies, high
 
 
 def canopy(parts, w, u0, u1, z, out, style):
@@ -557,6 +573,8 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, r
             for k in range(high):
                 if not shared(wall, _walls(storeys[k])):
                     foot = tops[k]+.75
+            # The box below the gutter that gathers the rain.
+            parts.box(material, eave, (u-.07, u+.07), (.0, .12), (z-.17, z-.045))
             head = top[2]-.12-.25*math.dist(top[:2], wall.point(along, .06, 0)[:2])
             parts.tube(material, [top, (top[0], top[1], top[2]-.08), wall.point(along, .06, head), wall.point(along, .06, foot)], .031, 10)
             feet += [(w, along_wall(w, wall, along), .05) for w in floors[0][0] if foot < 1. and carries(w, wall, along)]

@@ -49,7 +49,13 @@ def window(parts, o, style, r):
             _slats(parts, w, metal, u0, u1, z0, z1)
             return
     elif o.shutter == 'panel':
-        _shutter_case(parts, o, metal, u0, u1, z0, z1, r)
+        _shutter_case(parts, o, metal, u0, u1, z0, z1, style, r)
+        if style.shield and r.random() < .2:
+            # Closed: nobody uses the room, or it is too sunny.
+            skin, middle = ('tin', style.shield, style.grime), (u0+u1)/2
+            _ribbed(parts, w, skin, u0+.01, middle+.01, z0, z1, .034)
+            _ribbed(parts, w, skin, middle, u1-.01, z0, z1, .05)
+            return
     _sashes(parts, o, metal, u0+.03, u1-.03, z0+.03, z1-.03, r)
     _room(parts, o, u0, u1, z0, z1, r)
     if o.grille == 'guard':
@@ -97,15 +103,27 @@ def _slats(parts, w, metal, u0, u1, z0, z1):
             parts.face(metal, w.point(u0, n, z), w.point(u1, n, z), w.point(u1, m, y), w.point(u0, m, y))
 
 
-def _shutter_case(parts, o, metal, u0, u1, z0, z1, r):
+def _ribbed(parts, w, material, u0, u1, z0, z1, n, step=.044):
+    """Steel folded into level ribs, on a case or on the shutters themselves."""
+    count = max(1, round((z1-z0)/step))
+    for k in range(count):
+        a, b = z0+(z1-z0)*k/count, z0+(z1-z0)*(k+1)/count
+        profile = (n, a), (n+.012, a+.006), (n+.012, a+.55*(b-a)), (n, b)
+        for (p, y), (q, z) in zip(profile, profile[1:]):
+            parts.face(material, w.point(u0, p, y), w.point(u1, p, y), w.point(u1, q, z), w.point(u0, q, z))
+
+
+def _shutter_case(parts, o, metal, u0, u1, z0, z1, style, r):
     """Sliding shutters of older houses in a case beside the window."""
     w, (a, b) = o.wall, o.stretch(o.case)
     a, b = (u1, b) if o.case > 0 else (a, u0)
     size = b-a
     parts.box(metal, w, (a, b), (0, .11), (z0-.03, z1+.05))
-    count = round(size/.09)
-    for k in range(count):
-        u = a+size*(k+.5)/count
+    # Folded steel, painted brown, or grey boards that stand upright.
+    if style.shield:
+        _ribbed(parts, w, ('tin', style.shield, style.grime), a+.02, b-.02, z0-.01, z1+.03, .11)
+    for k in range(0 if style.shield else round(size/.09)):
+        u = a+size*(k+.5)/round(size/.09)
         parts.box(metal, w, (u-.012, u+.012), (.11, .118), (z0, z1+.02))
     for z in (z0-.045, z1+.005):
         parts.box(metal, w, (min(a, u0), max(b, u1)), (0, .1), (z, z+.045))

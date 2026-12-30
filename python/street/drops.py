@@ -7,7 +7,7 @@ from wire and know no houses. What belongs together is decided here.
 from dataclasses import dataclass
 import math
 
-from .parts import Wall
+from .parts import Wall, along_wall, covers
 
 POWER, PHONE = (102,), (104, 105)     # bundle templates of wire: low voltage; telephone, cable, fibre
 LONGEST = 35.
@@ -31,8 +31,9 @@ class Pole:
     phone: tuple
 
 
-def attachments(outline, z):
-    """Below the eaves: three quarters of a turn at an outer corner, half a turn on a long wall."""
+def attachments(outline, z, kept=()):
+    """Below the eaves: three quarters of a turn at an outer corner, half a turn on a long wall,
+    where its windows and balconies leave room: ``kept`` are their stretches (wall, start, end)."""
     walls = [Wall(a, b) for a, b in zip(outline, outline[1:]+outline[:1])]
     result = []
     for before, wall in zip(walls[-1:]+walls[:-1], walls):
@@ -42,7 +43,14 @@ def attachments(outline, z):
             size = math.hypot(*n)
             result.append(Attachment((wall.a[0]+.08*n[0]/size, wall.a[1]+.08*n[1]/size, z), math.atan2(n[1], n[0]), 1.5*math.pi))
         if wall.length > 4.:
-            result.append(Attachment(wall.point(wall.length/2, .08, z), math.atan2(wall.n[1], wall.n[0]), math.pi))
+            used = [sorted(along_wall(wall, w, u) for u in ends) for w, *ends in kept if covers(w, wall)]
+            half = wall.length/2
+            # The middle, or the edge of a window that is nearest to it.
+            spots = [half, *(u for a, b in used for u in (a-.15, b+.15))]
+            spots = [u for u in spots if .3 < u < wall.length-.3 and not any(a-.14 < u < b+.14 for a, b in used)]
+            if spots:
+                u = min(spots, key=lambda u: abs(u-half))
+                result.append(Attachment(wall.point(u, .08, z), math.atan2(wall.n[1], wall.n[0]), math.pi))
     return result
 
 

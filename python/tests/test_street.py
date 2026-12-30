@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import additions, belongings, chance, equipment, house as builder, plan
@@ -202,6 +202,17 @@ class Houses(unittest.TestCase):
                         lane = Polygon([front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))])
                         self.assertLess(s.intersection(lane).area, 1e-6)
         self.assertGreaterEqual(found, 16)
+
+    def test_plants_stand_in_the_garden(self):
+        green = {'tree', 'broad', 'conifer', 'golden conifer', 'slender', 'shrub', 'ball', 'loose', 'flower'}
+        count = 0
+        for house in self.houses:
+            ring, body = Polygon(house.place.points), Polygon(house.storeys[0])
+            for kind, x, y, *_ in house.props:
+                if kind in green:
+                    count += 1
+                    self.assertTrue(ring.contains(Point(x, y)) and not body.contains(Point(x, y)), (house.place.key, kind))
+        self.assertGreater(count, 10*len(self.houses))
 
     def test_houses_stay_on_their_lot(self):
         for house in self.houses:

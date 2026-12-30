@@ -2,7 +2,8 @@
 """What people fix to their house: cooling, gas and water heating, meters, aerial and solar panels."""
 import math
 
-from .parts import along_wall, carries, covers, shared
+from .fittings import shut
+from .parts import along_wall, carries, covers
 
 # Air conditioners per household of two and more, March 2023: 2.89 (Cabinet Office). They
 # stand for the rooms people stay in; the share is set to meet that number.
@@ -29,15 +30,6 @@ def equipment(parts, floors, rooms, balconies, roofs, style, site, r, tops, entr
         parts.tube(('plastic', '#cfcabd'), [w.point(u, .03, 2.04), meter], .014, 8)
         break
     sides = sorted(walls, key=lambda w: w.n[0]*site.sun[0]+w.n[1]*site.sun[1])
-    for w in sides[:2]:
-        for k in range(r.randint(1, 3)):
-            u, z = r.uniform(.5, w.length-.5), r.choice((2.72, 2.78, 5.5))
-            storey = 1 if z > 4 and len(floors) > 1 else 0
-            if z > 4 and (storey == 0 or not shared(floors[1][0][min(walls.index(w), len(floors[1][0])-1)], walls)):
-                continue
-            if any(o.wall is (floors[storey][0][walls.index(w)] if walls.index(w) < len(floors[storey][0]) else None) and abs(o.u-u) < o.width/2+.2 and o.z+o.height > z-.15 for o in floors[storey][1]):
-                continue
-            _hood(parts, w, u, z, r.choice((.06, .085)), '#b8b7b2' if style.year < 2001 else style.sash)
     _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken)
     _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken)
     if r.random() < (.6 if style.year < 2011 else .15):
@@ -135,12 +127,8 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
     def wall_at(storey, w, u):
         return next((v for v in floors[storey][0] if carries(v, w, u)), None)
 
-    def shut(storey, w, u, half, below=99.):
-        """The stretch of the wall around a point has no opening."""
-        on = wall_at(storey, w, u)
-        x = along_wall(on, w, u) if on else 0.
-        return on is not None and half < x < on.length-half and all(
-            o.wall is not on or o.z > below or abs(o.u-x) > o.reach+half for o in floors[storey][1])
+    def open_wall(storey, w, u, half, below=99.):
+        return shut(floors, storey, w, u, half, below)
 
     def spots(storey, w, u):
         """(cost, kind, wall, middle of the unit, pipe on it)"""
@@ -150,17 +138,17 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
                 x = along_wall(b, w, u)
                 for v in (a+.6, c-.6):
                     if a+.15 < x < c-.15 and abs(x-v) < 1.6 and not any(on is b and abs(v-q) < .9 for on, q, _ in taken):
-                        yield .5+.5*abs(x-v)+(0 if shut(storey, b, v, .4) else .8), 'balcony', b, v, x, floor+.02, top
-        if all(shut(k, w, u, .07) for k in range(storey)):
+                        yield .5+.5*abs(x-v)+(0 if open_wall(storey, b, v, .4) else .8), 'balcony', b, v, x, floor+.02, top
+        if all(open_wall(k, w, u, .07) for k in range(storey)):
             g = wall_at(0, w, u)
             x = along_wall(g, w, u)
             to_road = g.n[0]*site.road[0]+g.n[1]*site.road[1] > .7
             for v in (x-.45, x+.45, x-1.37, x+1.37, x-2.2, x+2.2):
-                if not .46 < v < g.length-.46 or not shut(0, g, v, .44, 1.0) or site.own(g.point(v, 0, 0)[:2], g.n) < .5 \
+                if not .46 < v < g.length-.46 or not open_wall(0, g, v, .44, 1.0) or site.own(g.point(v, 0, 0)[:2], g.n) < .5 \
                         or g is entrance[0] and abs(v-entrance[1]) < 1.5 or any(on is g and abs(v-q) < half+.44 for on, q, half in taken):
                     continue
                 yield .4*abs(v-x)+(.9 if to_road else 0.), 'ground', g, v, x, 0., top
-        if storey and shut(storey, w, u, .46):
+        if storey and open_wall(storey, w, u, .46):
             yield 3., 'bracket', w, u-.4, u+.05, tops[storey-1]+.05, top
     for storey, row in enumerate(rooms):
         for kind, outer in row:
@@ -171,7 +159,7 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
                 count = int(w.length/.18)
                 for k in range(1, count):
                     u = w.length*k/count
-                    if shut(storey, w, u, .08):
+                    if open_wall(storey, w, u, .08):
                         found += [(cost+.3*min(u, w.length-u)+r.uniform(0, .3), *rest) for cost, *rest in spots(storey, w, u)]
             if not found:
                 continue
@@ -285,10 +273,6 @@ def _solar(parts, roofs, sun, wide=1.65, tall=1., margin=.35):
             parts.face(('panel', '#10141c'), *(at(*c, .11) for c in corners))
             for a, b in zip(corners, corners[1:]+corners[:1]):
                 parts.face(('metal', '#2a2b2d'), at(*a, .02), at(*b, .02), at(*b, .112), at(*a, .112))
-
-
-def _hood(parts, w, u, z, radius, color):
-    parts.tube(('metal', color), [w.point(u, 0, z), w.point(u, .05, z), w.point(u, .08, z-.01)], [radius, radius, radius*.7], 14)
 
 
 def _heater(parts, w, u):

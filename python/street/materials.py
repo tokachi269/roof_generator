@@ -234,6 +234,16 @@ def _mortar(g, _, color, grime):
     return g.finish(weathered(g, base, grime), .93, normal)
 
 
+def _stucco(g, _, color, grime):
+    """Mortar thrown on in lumps and pressed a little: dust stays between them."""
+    _u, _v, p = g.surface()
+    lumps = g.ramp(g.noise(p, 62., 4., .62), .36, .62)
+    base = g.mix(g.noise(p, .8, 4.), *_tones(color, .92, 1.05))
+    base = g.mix(g.math('MULTIPLY', g.math('SUBTRACT', 1., lumps), .3+.35*grime), base, linear(color, .45))
+    normal = relief(g, (lumps, 5.), (g.noise(p, 170., 3., .7), 2.), (g.noise(p, 1.7, 2.), 8.))
+    return g.finish(weathered(g, base, grime), .93, normal)
+
+
 def _siding(g, _, color, pattern, grime):
     u, v, p = g.surface()
     uv = g.combine(u, v)
@@ -351,6 +361,21 @@ def _tile(g, _, color, grime=0.):
     return g.finish(tone, .7, g.bump(g.math('ADD', g.math('MULTIPLY', wave, .8), g.math('SUBTRACT', 1., step)), .018, 1.))
 
 
+def _slabs(g, _, color, grime=0.):
+    """Slabs that lie there one by one: only their colour and their skin are left to draw."""
+    _u, _v, p = g.surface()
+    tone = g.mix(g.noise(p, 5., 2.), *_tones(color, .84, 1.12))
+    tone = g.mix(g.math('MULTIPLY', g.noise(p, 400., 2.), .25), tone, linear('#8a8783', .6))
+    return g.finish(overgrown(g, tone, grime, .4), .8, relief(g, (g.noise(p, 220., 3., .7), 1.2), (g.noise(p, 8., 3.), 2.)))
+
+
+def _kawara(g, _, color, grime=0.):
+    _u, _v, p = g.surface()
+    tone = g.mix(g.noise(p, 3.4, 2.), *_tones(color, .8, 1.2))
+    tone = g.mix(g.math('MULTIPLY', g.noise(p, 1.5, 5.), .35), tone, linear('#6e6a5d'))
+    return g.finish(overgrown(g, tone, grime*.8, .5), .55, relief(g, (g.noise(p, 90., 3.), .8), (g.noise(p, 6., 3.), 2.5)))
+
+
 def _metal(g, _, color, worn=0.):
     """Coated aluminium: with the years it turns dull and chalky."""
     _u, _v, p = g.surface()
@@ -444,7 +469,10 @@ def _soil(g, _, kind):
         color = g.mix(g.noise(p, .06, 6., .65), linear('#4a5236'), linear('#6f6c4c'))
         return g.finish(g.mix(level, color, linear('#5a5f3e')), .95)
     color = g.mix(level, linear('#5e4c39'), linear('#7a6750'))
-    color = g.mix(g.ramp(g.noise(p, 1.3, 5.), .45, .6), color, linear('#5c5538'))
+    # Grass and moss leave the soil bare only in patches.
+    grass = g.mix(g.noise(p, 3., 5., .7), linear('#59602f'), linear('#7a7b48'))
+    grass = g.mix(g.math('MULTIPLY', level, .5), grass, linear('#3f4a26'))
+    color = g.mix(g.ramp(g.noise(p, .9, 7., .7), .4, .54), color, grass)
     return g.finish(color, .95, g.bump(g.noise(p, 30., 5.), .02))
 
 

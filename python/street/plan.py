@@ -15,6 +15,7 @@ from .drops import attachments
 from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
 from .foot import Foot, within
+from .roofing import roofing
 from .roadside import GROUND, _reach, front_uses, garden, has_parking, open_ground
 from .styles import style_of
 
@@ -91,11 +92,13 @@ def house_on(place, district, plan=None, builder=None):
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
     car = chance(key, 'car').random() < district.cars
+    # Whoever has more land than others builds larger, though not in proportion.
+    wanted = tuple(size*max(1., math.sqrt(place.size/(1.3*district.lot))) for size in district.ground)
     building = {
         'name': key, 'seed': r.randrange(1 << 30), 'roofs': _roofs(style, front, r),
         'lot': {'points': place.points, 'roads': place.roads, 'north': NORTH}, **({'plan': plan} if plan else {}),
         'elevations': TOPS[:count],
-        'limits': {'coverage': district.coverage, 'floor_area': district.floor_area, 'gap': district.gap, 'ground': district.ground,
+        'limits': {'coverage': district.coverage, 'floor_area': district.floor_area, 'gap': district.gap, 'ground': wanted,
                    **({} if car else {'parking': 0.}),
                    'road_slant': district.road_slant, 'north_height': district.north_height,
                    'road_gap': chance(key, 'front').choice(district.setback)}}
@@ -113,15 +116,8 @@ def house_on(place, district, plan=None, builder=None):
         garage = garage_in(storeys[0], site, r) if r.random() < .75 else None
     ground = garage.ground if garage else storeys[0]
     specs = [q.spec for _, q in results]
-    parts, entrance, meter, foot, balconies = build_house(storeys, TOPS, style, site, key, specs, garage)
-    paint = {'covering': (*style.roof, style.grime), 'trim': ('paint', style.trim, style.grime), 'ridge': ('metal', style.roof[1], style.grime),
-             'gable': (*style.walls, style.grime)}
-    for spec in specs:
-        points = [tuple(a+b for a, b in zip(v, spec.location)) for v in spec.vertices]
-        for f, group in zip(spec.faces, spec.face_groups):
-            parts.face(paint[spec.group_names[group]], *(points[i] for i in f))
-            if spec.group_names[group] == 'gable':
-                parts.shelter(paint['gable'])
+    parts, entrance, meter, foot, balconies, high = build_house(storeys, TOPS, style, site, key, specs, garage)
+    roofing(parts, specs, style, key)
     props = []
     uses = front_uses(front, ground, entrance, car)
     lanes = [[front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))] for kind, a, b, deep in uses if kind != 'garden']
@@ -129,10 +125,10 @@ def house_on(place, district, plan=None, builder=None):
     additions(parts, foot, GROUND, style, chance(key, 'additions'))
     things = []
     belongings(parts, things, foot, entrance, GROUND, style, district.green, chance(key, 'belongings'))
-    garden(parts, props, place, ground, entrance, style, year, district, uses, foot.built)
+    garden(parts, props, place, ground, entrance, style, year, district, uses, foot)
     props += things
     return House(place, year, results[-1][0].roof_type, storeys, {**building['plan'], 'street': street}, parts, props, uses,
-                 attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
+                 attachments(storeys[-1], TOPS[len(storeys)-1]-.5, high), meter)
 
 
 def _roofs(style, front, r):
