@@ -66,6 +66,7 @@ belongs to the area that holds its middle:
 | Houses near the centre may exceed the slant of the road by the rule of the open sky; its test is not modelled, `inner` has a steeper slant instead | specified, same article; the value 2.5 is assumed |
 | Wooden houses of three storeys in cities since the amendment of 1987 | specified, same act; shares assumed |
 | `ages`, `RENEWAL`, `lot` and `spread` of `inner` | measured, see below |
+| `FURTHEST` in `division.py`: no lot is wanted further than 1.2 deviations from the usual size | assumed; without it a downtown lot in 200 was four times as large, with an ordinary house and a bare garden |
 | `cars`: .4 in `inner`, .85 elsewhere | assumed. There are about .25 registered cars per household in Sumida and 1.03 in the country, but that counts flats and leaves out light cars in Sumida |
 | `mains`: a gas main below three of four streets, below all in `inner`; a quarter of the houses since 2001 without gas | assumed; no share per town was found |
 | All other shares and sizes in `DISTRICTS` | assumed from the pictures |
