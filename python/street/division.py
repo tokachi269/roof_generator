@@ -43,6 +43,8 @@ STRIP = 2.5, 3.1
 BEHIND = .8
 # A holding was large enough for this many ordinary lots.
 HOLDING = 6
+# Deviations from the usual size. What is much larger was sold in parts long ago.
+FURTHEST = 1.2
 
 
 @dataclass(frozen=True)
@@ -80,7 +82,7 @@ def _cuts(tree):
 def _tree(ring, wanted, r, count):
     """The divided part and the cost of its lots."""
     if wanted.spread and area(ring) < HOLDING*wanted.lot:
-        wanted = wanted.of(math.exp(r.gauss(0., wanted.spread)))
+        wanted = wanted.of(math.exp(wanted.spread*max(-FURTHEST, min(r.gauss(0., 1.), FURTHEST))))
     size = wanted.lot
     if round(area(ring)/size) < 2 and area(ring) < 1.6*size:
         return (ring, None), _cost(ring, wanted, 1)
