@@ -24,7 +24,8 @@ decision or another lot never changes the ones that exist.
 
 `python/street` holds one module per cause: `district.py` (kind of area), `blocks.py` and `division.py` (lots), `plan.py`
 (house, roof), `styles.py` (period), `rooms.py`, `house.py`, `windows.py` and `balcony.py`, `equipment.py`
-(meters, gas, cooling), `additions.py` (what families add later), `roadside.py`,
+(meters, gas, cooling), `additions.py` (what families add later), `belongings.py`
+(bicycles, planters, bins), `foot.py` (free ground along the walls), `roadside.py`,
 `car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
 `python/blender_street.py` turn the result into procedural materials and renders. The commands
 are listed in [Town design](../current/TOWN.md).
@@ -164,8 +165,9 @@ only reflections show. All amounts are assumed; compare them against the sun, wh
 | Plastic roofs over balconies | 40 % before 2001 | observed; share assumed |
 | Before a garden door | Step, deck (from 1988), plastic roof (before 2011) or poles for washing (before 2001) | observed; shares in `additions.py` assumed |
 | Room built on later | One storey, before 1988, 22 % where wall and garden have room for it | observed; share assumed |
+| Bicycles 55 %, a third below a cover, planters and pots, bins, a tap with its hose | Before bare stretches of wall, nearest to the door first | observed in most views; shares in `belongings.py` assumed |
 
-Additions take only ground that is free: inside the lot, off the house, the way to the door and
+Additions and belongings take only ground that is free: inside the lot, off the house, the way to the door and
 the parking, and never below a balcony or before a window.
 
 ## Sizes

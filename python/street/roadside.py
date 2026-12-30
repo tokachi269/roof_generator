@@ -4,6 +4,7 @@ import math
 
 from . import chance
 from .car import MODELS, car
+from .foot import within
 from .parts import Wall
 
 GROUND = .12
@@ -123,13 +124,6 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, bu
         else:
             _blocks(parts, w, 0, w.length, -.075, 2, style)
             _mesh(parts, w, 0, w.length, -.075, GROUND+.4, .6, '#5b5048' if style.year < 2001 else '#a19a90')
-    if r.random() < .5:
-        # Along the wall beside the porch, if there is room.
-        w, u = entrance
-        spots = [s for s in (u-1.35-1.45, u+1.35+.35) if .3 < s < w.length-1.5]
-        if spots and _reach(ring, w.point(u, 0, 0)[:2], w.n) > .75:
-            x, y, z = w.point(r.choice(spots), .32, GROUND)
-            bicycle(parts, x, y, z, math.atan2(w.u[1], w.u[0])+r.uniform(-.06, .06), r)
     if r.random() < .4:
         _shed(parts, ring, walls, (house, *built), place, entrance, r)
     for k in range(int(front.length*(2+6*style.worn))):
@@ -137,7 +131,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, bu
     for w in walls:
         for k in range(int(w.length*7*style.worn)):
             props.append(('weed', *w.point(r.uniform(0, w.length), -r.uniform(.12, 1.1), GROUND), r.uniform(.6, 1.7), r.uniform(0, 6.3)))
-    props[:] = [p for p in props if not any(_within(b, p[1:3]) for b in built)]
+    props[:] = [p for p in props if not any(within(b, p[1:3]) for b in built)]
 
 
 def _strip(parts, props, w, a, b, lush, r):
@@ -181,7 +175,7 @@ def _shed(parts, ring, walls, built, place, entrance, r):
             spots = [w.point(x, -y, 0)[:2] for x in (u, u+wide/2, u+wide) for y in (.22, .22+deep/2, .22+deep)]
             back = w.n[0]*-1, w.n[1]*-1
             near_road = any(_reach(ring, p, walls[k].n) < 5.6 and k == place.front for p in spots for k in place.roads)
-            if near_road or math.dist(spots[4], door) < 2.6 or not all(_within(ring, p) and not any(_within(b, p) for b in built) for p in spots) \
+            if near_road or math.dist(spots[4], door) < 2.6 or not all(within(ring, p) and not any(within(b, p) for b in built) for p in spots) \
                     or any(_reach(b, p, back) < .5 for b in built for p in spots[2::3]):
                 continue
             color = 'metal', r.choice(('#b9b3a2', '#8a8576', '#6f665a', '#9aa39c'))
@@ -192,14 +186,6 @@ def _shed(parts, ring, walls, built, place, entrance, r):
             for x in (u+.1, u+wide-.3):
                 parts.box(('concrete', '#8d8b85', .5), w, (x, x+.2), (-.2-deep, -.25), (GROUND-.02, GROUND+.1))
             return
-
-
-def _within(ring, p):
-    odd = False
-    for a, b in zip(ring, ring[1:]+ring[:1]):
-        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0]+(p[1]-a[1])*(b[0]-a[0])/(b[1]-a[1]):
-            odd = not odd
-    return odd
 
 
 STALL = 2.5, 5.
@@ -243,7 +229,7 @@ def open_ground(parts, props, place, kind, district):
     y = [p[1] for p in ring]
     for k in range(int(place.size*(3+6*district.green))):
         p = r.uniform(min(x), max(x)), r.uniform(min(y), max(y))
-        if _within(ring, p):
+        if within(ring, p):
             props.append(('weed', *p, GROUND, r.uniform(1., 3.2), r.uniform(0, 6.3)))
     for w in (walls[i] for i in place.roads):
         posts = max(1, round(w.length/2.2))
@@ -262,7 +248,7 @@ def _stalls(ring, walls, place):
         found, u = [], .3
         while u+STALL[0] < w.length-.2:
             spots = [w.point(u+x, -y, 0)[:2] for x in (.05, STALL[0]-.05) for y in (.1, STALL[1]+lane)]
-            if all(_within(ring, p) for p in spots):
+            if all(within(ring, p) for p in spots):
                 found.append((w, u, .1))
                 u += STALL[0]
             else:
@@ -336,8 +322,19 @@ def bicycle(parts, x, y, z, heading, r):
                        ([at(.84, 1.02), at(.72, 1.02, -.24)], .011), ([at(-.3, .72), at(.3, .72)], .012)):
         parts.tube(frame, line, size, 7)
     parts.tube(('rubber', '#1b1b1c'), [at(.14, .83), at(.3, .85), at(.4, .84)], [.085, .06, .03], 8)
-    front = Wall(at(1.36, 0, -.18)[:2], at(1.36, 0, .18)[:2])
-    parts.box(('metal', '#6b6d6e'), front, (0, .36), (-.28, 0.), (z+.72, z+.95))
+    # A basket of wire, narrower at its bottom.
+    wire = 'metal', '#77797a'
+    rings = [[at(1.22+u*q, h, v*q) for u, v in ((-.14, -.18), (.14, -.18), (.14, .18), (-.14, .18), (-.14, -.18))]
+             for h, q in ((.72, .8), (.8, .87), (.88, .94), (.96, 1.))]
+    for i, ring in enumerate(rings):
+        for a, b in zip(ring, ring[1:]):
+            parts.tube(wire, [a, b], .004 if i == 3 else .002, 4, False)
+    for a, b, c, d in zip(rings[0], rings[0][1:], rings[3], rings[3][1:]):
+        for k in range(8):
+            parts.tube(wire, [tuple(p+(q-p)*k/8 for p, q in zip(*e)) for e in ((a, b), (c, d))], .0016, 3, False)
+    for k in range(1, 8):
+        a, b, c, d, _ = rings[0]
+        parts.tube(wire, [tuple(p+(q-p)*k/8 for p, q in zip(*e)) for e in ((a, b), (d, c))], .0016, 3, False)
 
 
 def _park(parts, front, a, b, deep, r):

@@ -488,6 +488,14 @@ def _car(g, _, color):
     return g.finish(linear(color), .32, Coat_Weight=1., Coat_Roughness=.03, Metallic=.0 if color == '#e4e4e2' else .35)
 
 
+def _tarp(g, _, color):
+    """Coated cloth over a frame, creased and faded where the sun reaches it."""
+    p = g.surface()[2]
+    up = g.node('SeparateXYZ', {0: g.node('NewGeometry').outputs['Normal']}).outputs[2]
+    tone = g.mix(g.math('MULTIPLY', g.ramp(up, 0., .8), .35), g.mix(g.noise(p, 5., 4.), *_tones(color, .85, 1.08)), linear('#c9cbc8'))
+    return g.finish(tone, .42, relief(g, (g.noise(p, 9., 3.), 6.), (g.noise(p, 400., 2.), .2)), Metallic=.25)
+
+
 def _tyre(g, _, color):
     return g.finish(linear(color), .85)
 

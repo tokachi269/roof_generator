@@ -10,7 +10,7 @@ from pathlib import Path
 from shapely.geometry import Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from street import additions, chance, equipment, house as builder, plan
+from street import additions, belongings, chance, equipment, house as builder, plan
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
@@ -21,23 +21,22 @@ from street.rooms import plan_rooms, program_of
 from street.styles import style_of
 
 def add_all(place, district):
-    """A house with everything a family may add, and for each addition what it had to respect."""
-    names = 'ROOF', 'DECK', 'POLES', 'ROOM'
-    before, build, seen = [getattr(additions, n) for n in names], plan.additions, []
+    """A house with everything a family may add and keep outside, and the foot it stands at."""
+    names = [(m, n) for m, all_ in ((additions, ('ROOF', 'DECK', 'POLES', 'ROOM')), (belongings, ('BICYCLE', 'PLANTERS', 'BINS', 'TAP'))) for n in all_]
+    before, make, seen = [getattr(m, n) for m, n in names], plan.Foot, []
 
-    def watched(parts, foot, balconies, inside, *rest):
-        built = build(parts, foot, balconies, inside, *rest)
-        seen.append((foot, built))
-        return built
+    def watched(*rest):
+        seen.append(make(*rest))
+        return seen[-1]
     try:
-        for n in names:
-            setattr(additions, n, 1.)
-        plan.additions = watched
-        return house_on(place, district), *seen[0]
+        for m, n in names:
+            setattr(m, n, 1.)
+        plan.Foot = watched
+        return house_on(place, district), seen[0]
     finally:
-        for n, value in zip(names, before):
-            setattr(additions, n, value)
-        plan.additions = build
+        for (m, n), value in zip(names, before):
+            setattr(m, n, value)
+        plan.Foot = make
 
 
 SUN = -NORTH[0], -NORTH[1]
@@ -188,9 +187,9 @@ class Houses(unittest.TestCase):
         found = 0
         for k in range(4):
             place = lot(f'garden {k}', [(0, 0), (13.5, 0), (13.5, 16), (0, 16)], {2*(k % 2): 4.})
-            house, (walls, openings, _), built = add_all(place, DISTRICT)
+            house, foot = add_all(place, DISTRICT)
             ring, body = Polygon(place.points), Polygon(house.storeys[0])
-            shapes = [Polygon(b) for b in built]
+            shapes = [Polygon(b) for b in foot.built]
             found += len(shapes)
             for i, s in enumerate(shapes):
                 self.assertLess(s.difference(ring).area, 1e-6)
@@ -202,7 +201,7 @@ class Houses(unittest.TestCase):
                     if kind != 'garden':
                         lane = Polygon([front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))])
                         self.assertLess(s.intersection(lane).area, 1e-6)
-        self.assertGreaterEqual(found, 4)
+        self.assertGreaterEqual(found, 16)
 
     def test_houses_stay_on_their_lot(self):
         for house in self.houses:

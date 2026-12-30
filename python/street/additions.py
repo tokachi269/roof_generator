@@ -2,45 +2,29 @@
 """What families add to a house over the years: a roof or a deck before the garden door,
 poles for the washing, a small room built on. Each needs a free wall and room in the garden."""
 from .balcony import OUTSIDE, laundry, light_roof
-from .parts import along_wall, covers
-from .roadside import _within
 from .windows import Window, window
 
 # Observed now and then, never counted.
 ROOF, DECK, POLES, ROOM = .3, .3, .4, .22
 
 
-def additions(parts, foot, balconies, inside, ground, style, r):
-    """``foot`` are the walls, openings and taken stretches at the ground; ``inside`` tells whether a
-    point may be built on. Returns the outlines of what was built."""
-    walls, openings, taken = foot
-    built = []
-
-    def free(w, a, b, out):
-        """The ground before a stretch of the wall, and a bit more to walk around it."""
-        spots = [w.point(a+(b-a)*i/5, n, 0)[:2] for i in range(6) for n in (.06, out/2, out, out+.3)]
-        return all(inside(p) and not any(_within(ring, p) for ring in built) for p in spots)
-
-    def keep(w, a, b, out, near=0.):
-        built.append([w.point(u, n, 0)[:2] for u, n in ((a, near), (a, out), (b, out), (b, near))])
-
-    def below(w, a, b):
-        return any(covers(w, v) and a < along_wall(w, v, d) and along_wall(w, v, c) < b for v, c, d, _ in balconies)
-    doors = [o for o in openings if o.kind == 'slide' and o.z < .7 and o.width > 1.6]
+def additions(parts, foot, ground, style, r):
+    """Build what this family wanted where the ``foot`` of the house has room for it."""
+    doors = [o for o in foot.openings if o.kind == 'slide' and o.z < .7 and o.width > 1.6]
     for o in doors:
         w, a, b = o.wall, max(o.u-o.width/2-.35, .05), min(o.u+o.width/2+.35, o.wall.length-.05)
-        under = below(w, a, b)
-        out = next((n for n in (2.7, 2.3, 1.8, 1.35) if free(w, a, b, n)), 0.)
+        under = foot.below(w, a, b)
+        out = next((n for n in (2.7, 2.3, 1.8, 1.35) if foot.free(w, a, b, n)), 0.)
         roofed = out and style.year < 2011 and not under and not style.canopy and r.random() < ROOF
         if roofed:
             out = min(out, 2.3)
             light_roof(parts, w, a, b, 2.84, out, (out-.12, ground), style, r)
-        if out and style.year >= 1988 and r.random() < DECK and not any(v is w and a < u+half and u-half < b for v, u, half in taken):
+        if out and style.year >= 1988 and r.random() < DECK and not any(v is w and a < u+half and u-half < b for v, u, half in foot.taken):
             _deck(parts, w, a, b, min(out, 1.8), ground, r)
-            keep(w, a, b, min(out, 1.8))
+            foot.keep(w, a, b, min(out, 1.8))
         elif out > .7:
             _step(parts, w, o.u, ground, style, r)
-            keep(w, o.u-.45, o.u+.45, .5)
+            foot.keep(w, o.u-.45, o.u+.45, .5)
         if roofed and r.random() < OUTSIDE:
             z = 2.1
             for u in (a+.25, b-.25):
@@ -49,10 +33,9 @@ def additions(parts, foot, balconies, inside, ground, style, r):
             laundry(parts, w, a+.2, b-.2, .92, z+.016, r)
         elif out > 2.5 and style.year < 2001 and r.random() < POLES:
             _poles(parts, w, a, b, 2.05, ground, r)
-            keep(w, (a+b)/2-1.3, (a+b)/2+1.3, 2.4, 1.7)
+            foot.keep(w, (a+b)/2-1.3, (a+b)/2+1.3, 2.4, 1.7)
     if style.year < 1988 and r.random() < ROOM:
-        _room(parts, walls, openings, taken, lambda w, a, b, out: not below(w, a, b) and free(w, a, b, out), keep, ground, style, r)
-    return built
+        _room(parts, foot, ground, style, r)
 
 
 def _deck(parts, w, a, b, out, ground, r):
@@ -96,23 +79,22 @@ def _poles(parts, w, a, b, n, ground, r):
             laundry(parts, w, a+.3, b-.3, n+m, 1.845, r)
 
 
-def _room(parts, walls, openings, taken, free, keep, ground, style, r):
+def _room(parts, foot, ground, style, r):
     """One more room of one storey, in the materials of a cheaper builder."""
     found = []
-    for w in walls:
+    for w in foot.walls:
         for k in range(int(w.length/.3)):
             for long in (2.73, 1.82):
                 a, b = .06+.3*k, .06+.3*k+long
-                if b > w.length-.06 or any(o.wall is w and a-.1 < o.u+o.reach and o.u-o.reach < b+.1 for o in openings) \
-                        or any(v is w and a < u+half and u-half < b for v, u, half in taken):
+                if not foot.bare(w, a, b, 2.7) or foot.below(w, a, b):
                     continue
-                out = next((n for n in (1.82, 1.365, .91) if free(w, a, b, n)), None)
+                out = next((n for n in (1.82, 1.365, .91) if foot.free(w, a, b, n)), None)
                 if out:
                     found.append((long*out+r.uniform(0, .8), w, a, b, out))
     if not found:
         return
     _, w, a, b, out = max(found, key=lambda f: f[0])
-    keep(w, a, b, out)
+    foot.keep(w, a, b, out)
     skin = r.choice((('ribs', r.choice(('#8a8f8b', '#a39a86', '#6f8089', '#7f8f80'))), ('tin', '#9a8f7c'), ('mortar', style.walls[1])))
     skin, high, low = (*skin, max(style.grime, .3)), 2.62, 2.62-.12*out
     front = w.part(a, b, out)

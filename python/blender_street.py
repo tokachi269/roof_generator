@@ -32,7 +32,7 @@ def add(parts, name, collection):
     for smooth in (0, 1, 2):
         vertices, faces, slots, index, flow = [], [], [], [], []
         for key, (points, polygons) in parts.faces.items():
-            if 2*(key[0] in ('car', 'car glass', 'headlamp')) + (key[0] in ('rubber', 'ceramic', 'cloth', 'lace')) != smooth:
+            if 2*(key[0] in ('car', 'car glass', 'headlamp', 'tarp')) + (key[0] in ('rubber', 'ceramic', 'cloth', 'lace')) != smooth:
                 continue
             if key not in made:
                 made[key] = materials.make(key)

@@ -8,12 +8,14 @@ from blender_generate_buildings import building_roofs, plan_house
 
 from . import chance
 from .additions import additions
+from .belongings import belongings
 from .blocks import area, length
 from .district import gas_of, on_street, renewed, storeys_of, year_of
 from .drops import attachments
 from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
-from .roadside import GROUND, _reach, _within, front_uses, garden, has_parking, open_ground
+from .foot import Foot, within
+from .roadside import GROUND, _reach, front_uses, garden, has_parking, open_ground
 from .styles import style_of
 
 TOPS = 3.3, 6.15, 9.
@@ -123,9 +125,12 @@ def house_on(place, district, plan=None, builder=None):
     props = []
     uses = front_uses(front, ground, entrance, car)
     lanes = [[front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))] for kind, a, b, deep in uses if kind != 'garden']
-    built = additions(parts, foot, balconies, lambda p: _within(ring, p) and not _within(ground, p) and not any(_within(lane, p) for lane in lanes),
-                      GROUND, style, chance(key, 'additions'))
-    garden(parts, props, place, ground, entrance, style, year, district, uses, built)
+    foot = Foot(*foot, balconies, lambda p: within(ring, p) and not within(ground, p) and not any(within(lane, p) for lane in lanes))
+    additions(parts, foot, GROUND, style, chance(key, 'additions'))
+    things = []
+    belongings(parts, things, foot, entrance, GROUND, style, district.green, chance(key, 'belongings'))
+    garden(parts, props, place, ground, entrance, style, year, district, uses, foot.built)
+    props += things
     return House(place, year, results[-1][0].roof_type, storeys, {**building['plan'], 'street': street}, parts, props, uses,
                  attachments(storeys[-1], TOPS[len(storeys)-1]-.5), meter)
 
