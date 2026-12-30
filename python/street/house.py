@@ -11,6 +11,7 @@ from .equipment import equipment
 from .fittings import fittings
 from .parts import Parts, Wall, along_wall, carries, covers, shared
 from .rooms import plan_rooms, program_of
+from .roofing import porch_roof
 from .skin import cracks, laps, strip, strips
 from .windows import Window, door, window
 
@@ -101,7 +102,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     recess = None
     # Where the steps have no room before the wall the door stands back in it.
     tight = site.own(entrance[0].point(entrance[1], 0, 0)[:2], entrance[0].n) < 1.4
-    if upper and any(shared(w, [entrance[0]]) for w in floors[1][0]) and (tight or chance(seed, 'recess').random() < .75):
+    if upper and any(shared(w, [entrance[0]]) for w in floors[1][0]) and (tight or chance(seed, 'recess').random() < (.35 if style.year < 2001 else .6)):
         recess = _recess(below, floors[0][1], entrance)
         if recess:
             floors[0] = recess[0], floors[0][1], 0
@@ -165,7 +166,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     if style.roofs == ('flat',):
         _parapet(parts, storeys, tops, style, wall)
     _porch(parts, entrance, style, [b for b in balconies if b[3] == tops[0]], recess, site,
-           not recess and garage and not shared(entrance[0], carry[0]))
+           not recess and garage and not shared(entrance[0], carry[0]), chance(seed, 'porch'))
     taken = _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess, garage)
     meter = equipment(parts, floors, inside, balconies, roofs, style, site, chance(seed, 'equipment'), tops, entrance, taken)
     fittings(parts, floors, inside, balconies, style, site, chance(seed, 'fittings'), tops, entrance, taken)
@@ -469,7 +470,7 @@ def _upper_openings(rooms, walls, style, site, r, lower_roof, floor):
     return row.found, balcony
 
 
-def _porch(parts, entrance, style, balconies, recess, site, indoors):
+def _porch(parts, entrance, style, balconies, recess, site, indoors, r):
     wall, u = entrance
     tiles = 'tiles', '#a39a8c' if style.year >= 2001 else '#8f857a'
     room = site.own(wall.point(u, 0, 0)[:2], wall.n)-.05
@@ -479,8 +480,18 @@ def _porch(parts, entrance, style, balconies, recess, site, indoors):
     a, b = (max(u-1., 0.), min(u+1., wall.length)) if recess or room < 1.45 else (u-1., u+1.)
     parts.box(tiles, wall, (a, b), (0, deep), (0, BASE-.04))
     parts.box(tiles, wall, (a, b), (deep, deep+.3), (0, .2))
-    covered = recess or indoors or any(b[0].n == wall.n and b[1] < u < b[2] for b in balconies)
-    if not covered:
+    # The wall that carries a roof stands before a door that is set back.
+    front, middle, half = (recess[2], recess[2].length/2, recess[2].length/2+.12) if recess else (wall, u, 1.15)
+    above = any(b[0].n == front.n and b[1]-half < along_wall(b[0], front, middle) < b[2]+half for b in balconies)
+    ahead = site.own(front.point(middle, 0, 0)[:2], front.n)-.05
+    if not indoors and not above and style.roofs != ('flat',) and style.year < 2011 and ahead > .7 and r.random() < (.7 if not recess else .5):
+        # Roofed like the house, on two posts where it reaches out far.
+        gabled, out = half < 1.6 and r.random() < .45, min(1.35 if not recess else .9, ahead)
+        porch_roof(parts, front, middle-half, middle+half, 2.82, out, style, gabled)
+        if out > 1.2:
+            for v in (middle-half+.14, middle+half-.26):
+                parts.box((*style.walls, style.grime) if gabled else ('paint', style.trim, style.grime), front, (v, v+.12), (out-.32, out-.2), (BASE-.1, 2.72))
+    elif not (recess or indoors or any(b[0].n == wall.n and b[1] < u < b[2] for b in balconies)):
         out = min(.9, room)
         if style.canopy:
             canopy(parts, wall, u-.9, u+.9, 2.8, out, style)

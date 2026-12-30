@@ -25,7 +25,8 @@ decision or another lot never changes the ones that exist.
 `python/street` holds one module per cause: `district.py` (kind of area), `blocks.py` and `division.py` (lots), `plan.py`
 (house, roof), `styles.py` (period), `rooms.py`, `house.py`, `windows.py` and `balcony.py`, `equipment.py`
 (meters, gas, cooling), `additions.py` (what families add later), `belongings.py`
-(bicycles, planters, bins), `foot.py` (free ground along the walls), `roadside.py`,
+(bicycles, planters, bins), `foot.py` (free ground along the walls), `roofing.py` (courses, ridges, verges),
+`skin.py` (strips, laps, cracks), `fittings.py` (vents, dish, telephone line), `planting.py`, `roadside.py`,
 `car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
 `python/blender_street.py` turn the result into procedural materials and renders. The commands
 are listed in [Town design](../current/TOWN.md).
@@ -100,6 +101,11 @@ The common picture of old downtown, shopping streets and tiled entrances, is not
 | --- | --- | --- |
 | Walls | Hue 2.5YR to 5Y, value mostly 8 to 9, some 6 to 7, chroma .5 to 2 | measured, [Ashiya](https://www.city.ashiya.lg.jp/toshikeikaku/fuzokukikan/documents/keikannsin_siryou1_4h22_2.pdf) |
 | Roofs | Mostly achromatic, N3 most often, also N2, N5, N7; some dark reds and browns | measured, same survey |
+| Roofs from above | 13 % white, 14 % light grey, 37 % grey, 11 % dark, 10 % red and brown, 5 % green, 2 % blue, 4 % beige; the rest unclear | measured on 203 roofs in two aerial pictures of Kohoku, Yokohama. Exposure unknown, so white and light grey may be grey roofs in the sun |
+| Repainted roofs | Of the slate and steel roofs of renewed houses a quarter gets new sheet metal and 55 % a coat, mostly grey | assumed, set to meet the row above |
+| Black roofs | Hardly any before 2001 | as above |
+| Red tiles in the southern style | A few houses of 2001 to 2010, each with its own tile | assumed |
+| Cars | White 38 %, black 18 %, silver 10 %, blue 9 %, grey 7 % of new cars | measured, [Axalta, Japan, 2022](https://secure.axalta.com/content/dam/New%20Axalta%20Corporate%20Website/Images/Color/2022-axalta-color-popularity-regional-graphics.pdf) |
 | Shares per period | See `styles.py` | assumed |
 
 The survey covers one wealthy district with a small sample. It is no average of Japan.
@@ -115,6 +121,20 @@ The survey covers one wealthy district with a small sample. It is no average of 
 | from 2011 | Light siding, stone pattern around the entrance | Champagne or black, narrow upright windows, white gutters | observed |
 
 The Hokkaido shares are not those of Tokyo. No comparable series for Tokyo was found.
+
+## Roofs
+
+A roof is built from what lies on it, not painted: tiles 265 × 235 mm in waves, slabs 455 × 182 mm in courses, sheets
+with upright seams. The ridge of a tiled roof is made of flat tiles in mortar below round ones and ends in a carved tile.
+Slate and metal roofs end in bent sheets. Below open eaves rafters show on houses to 1977, purlins at the
+verges to 1987, and an opening airs the space below the gable to 2010. Sizes of tiles and slabs are product data, the periods observed
+in the pictures the user collected in 2025; the shares are assumed.
+
+## Gardens
+
+Shrubs line every boundary that lies more than 1.4 m from the house, trees stand before them where a crown has room, one or two
+per house in a suburb. Nearer to the house gravel covers the ground, on newer lots without interest in plants all of it.
+Lots larger than usual carry larger houses, with the square root of their size (assumed), so that no garden looks like a vacant lot.
 
 ## Dirt
 
@@ -165,6 +185,12 @@ only reflections show. All amounts are assumed; compare them against the sun, wh
 | Plastic roofs over balconies | 40 % before 2001, 15 % to 2014 | observed; share assumed |
 | Before a garden door | Step, deck (from 1988), plastic roof (before 2011) or poles for washing (before 2001) | observed; shares in `additions.py` assumed |
 | Room built on later | One storey, before 1988, 22 % where wall and garden have room for it | observed; share assumed |
+| Vents | A hood for bath, toilet and most washrooms, one for every living room and bedroom since 2003, half of them since 1988; a large one for the kitchen, with a box over the fan before 1995 | ventilation of all rooms specified since 2003 (Building Standards Act); rest observed, shares assumed |
+| Satellite dish | 22 %, towards the southwest | assumed |
+| Telephone line on the wall | 75 % before 2001 | observed; share assumed |
+| Canopies above windows, shutters of ribbed steel | to 1987, a fifth of the shutters closed | observed; shares assumed |
+| Upright strip around windows | a third of the houses since 2001 | observed; share assumed |
+| Cracks at the corners of windows | mortar from before 1995 that was not painted for long, 40 % of them filled | assumed |
 | Bicycles 55 %, a third below a cover, planters and pots, bins, a tap with its hose | Before bare stretches of wall, nearest to the door first | observed in most views; shares in `belongings.py` assumed |
 
 Additions and belongings take only ground that is free: inside the lot, off the house, the way to the door and

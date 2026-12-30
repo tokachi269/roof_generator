@@ -34,6 +34,49 @@ class Slope:
         return tuple(s*self.along[k]+t*self.up[k]+(self.off+h)*self.n[k] for k in range(3))
 
 
+def porch_roof(parts, w, a, b, z, out, style, gabled):
+    """A small roof before a wall, covered like the large one: it leans on the wall, or its
+    ridge points to the road above a gable."""
+    trim, thick = ('paint', style.trim, style.grime), .11
+    if gabled:
+        middle, rise = (a+b)/2, .42*(b-a)/2
+        front, high = w.point(middle, out, z+rise), w.point(middle, 0, z+rise)
+        rings = [[w.point(a, out, z), front, high, w.point(a, 0, z)][::-1], [front, w.point(b, out, z), w.point(b, 0, z), high][::-1]]
+        face = [w.point(u, out-.16, h-thick) for u, h in ((a+.1, z), (b-.1, z), (middle, z+rise-.05))]
+        parts.face((*style.walls, style.grime), *face)
+        parts.shelter((*style.walls, style.grime))
+    else:
+        rise = .36*out
+        rings = [[w.point(a, out, z), w.point(b, out, z), w.point(b, 0, z+rise), w.point(a, 0, z+rise)]]
+    for ring in rings:
+        lower = [(x, y, h-thick) for x, y, h in ring]
+        parts.face(trim, *lower[::-1])
+        for i in range(4):
+            j = (i+1) % 4
+            parts.face(trim, lower[i], lower[j], ring[j], ring[i])
+    _cover(parts, [Slope(ring) for ring in rings], style)
+
+
+def _cover(parts, slopes, style):
+    """Courses, seams and edges on slopes that belong together."""
+    kind, tone = style.roof
+    paint = {'covering': (*style.roof, style.grime), 'trim': ('paint', style.trim, style.grime), 'ridge': ('metal', tone, style.grime)}
+    for slope in slopes:
+        if kind == 'tile':
+            _tiles(parts, slope, SPANISH if _southern(style) else JAPANESE, ('kawara', tone, style.grime))
+        elif kind == 'slate':
+            _slabs(parts, slope, ('slabs', tone, style.grime))
+        else:
+            parts.face(paint['covering'], *slope.ring)
+            if kind == 'seam':
+                _seams(parts, slope, paint['covering'])
+    _edges(parts, slopes, style, paint)
+
+
+def _southern(style):
+    return style.year >= 2001 and style.walls[0] == 'mortar'
+
+
 def roofing(parts, specs, style, seed):
     """The faces of the finished roofs, with what the spec only says in outline."""
     kind, tone = style.roof
@@ -47,22 +90,14 @@ def roofing(parts, specs, style, seed):
             name, ring = spec.group_names[group], [points[i] for i in f]
             if name == 'covering':
                 slopes.append(Slope(ring))
-                if kind not in ('tile', 'slate') or not slopes[-1].steep:
+                if not slopes[-1].steep:
                     parts.face(paint[name], *ring)
             elif name != 'ridge' or kind != 'tile':
                 parts.face(paint[name], *ring)
                 if name == 'gable':
                     parts.shelter(paint[name])
                     gables.append(ring)
-        slopes = [s for s in slopes if s.steep]
-        for slope in slopes:
-            if kind == 'tile':
-                _tiles(parts, slope, SPANISH if style.walls[0] == 'mortar' and style.year >= 2001 else JAPANESE, ('kawara', tone, style.grime))
-            elif kind == 'slate':
-                _slabs(parts, slope, ('slabs', tone, style.grime))
-            elif kind == 'seam':
-                _seams(parts, slope, paint['covering'])
-        _edges(parts, slopes, style, paint)
+        _cover(parts, [s for s in slopes if s.steep], style)
         if style.year < 2011 and r.random() < .7:
             for ring in gables:
                 _louver(parts, ring, style)
@@ -177,7 +212,7 @@ def _ridge(parts, clay, a, b, level, style):
     d = [b[k]-a[k] for k in (0, 1)]
     size = math.hypot(*d) or 1.
     left, up = (-d[1]/size, d[0]/size, 0.), (0., 0., 1.)
-    courses = 0 if style.year >= 2001 and style.walls[0] == 'mortar' else (3 if level else 2) if style.year < 1988 else (2 if level else 1)
+    courses = 0 if _southern(style) else (3 if level else 2) if style.year < 1988 else (2 if level else 1)
     z = -.03
     for k in range(courses):
         half = .135-.012*k
