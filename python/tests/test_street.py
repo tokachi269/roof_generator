@@ -6,11 +6,12 @@ import math
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from shapely.geometry import Point, Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from street import additions, belongings, chance, equipment, house as builder, plan
+from street import additions, belongings, chance, equipment, house as builder, plan, rooms
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
@@ -61,14 +62,27 @@ class Rooms(unittest.TestCase):
     def test_rooms_fill_the_storey(self):
         outline = (0, 0), (8.19, 0), (8.19, 7.28), (0, 7.28)
         for storey, count in ((0, 2), (1, 2), (0, 3), (1, 3), (2, 3)):
-            rooms = plan_rooms(outline, program_of(storey, count, 59.6), SUN, (0, -1), chance('test', storey))
-            shapes = [Polygon(r.outline) for r in rooms]
+            found = plan_rooms(outline, program_of(storey, count, 59.6), SUN, (0, -1), chance('test', storey))
+            shapes = [Polygon(r.outline) for r in found]
             self.assertAlmostEqual(sum(s.area for s in shapes), Polygon(outline).area, places=6)
             for i, s in enumerate(shapes):
                 self.assertLess(sum(s.intersection(o).area for o in shapes[:i]), 1e-6)
-            for room in rooms:
+            for room in found:
                 if room.kind in ('living', 'bedroom', 'entrance'):
                     self.assertTrue(room.walls, room.kind)
+
+    def test_plans_given_up_early_could_not_have_won(self):
+        outlines = ((0, 0), (8.19, 0), (8.19, 7.28), (0, 7.28)), ((0, 0), (9.1, 0), (9.1, 4.55), (6.4, 4.55), (6.4, 8.2), (0, 8.2)), \
+            ((0, 0), (5.5, .6), (5.2, 11.4), (-.3, 10.8))
+        cut = rooms._cut
+        for i, outline in enumerate(outlines):
+            for storey, count in ((0, 2), (1, 2), (0, 3), (1, 3)):
+                for stairs in (None, (2., 3.)):
+                    def plans():
+                        return plan_rooms(outline, program_of(storey, count, 59.6), SUN, (0, -1), chance('early', f'{i} {storey}'), stairs)
+                    early = plans()
+                    with mock.patch.object(rooms, '_cut', lambda ring, plan, axis, found, spare: cut(ring, plan, axis, found, math.inf)):
+                        self.assertEqual(early, plans())
 
 
 class Water(unittest.TestCase):

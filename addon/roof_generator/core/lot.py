@@ -9,6 +9,7 @@ them are compared by one score. The limits follow common Japanese rules, but thi
 no legal check.
 """
 from dataclasses import dataclass
+from functools import cache
 from itertools import combinations_with_replacement
 import math
 import random
@@ -332,11 +333,15 @@ def _best_shape(rules, axis, height, region, wanted, slots):
         return (x0, y0), (x0+w*step, y0), (x0+w*step, y0+d*step), (x0, y0+d*step)
     needs = [(e, rules.distance(e, height)) for e in rules.edges]
     reach = step/math.sqrt(2)
+    # An edge matters only to cells that lie near its line.
+    lines = [(*e.inward, e.start[0]*e.inward[0]+e.start[1]*e.inward[1], need+reach+1e-6, e.start, e.end, need) for e, need in needs]
     def inside(x, y):
         """2 where a whole cell may be built on, 0 where nothing of it may."""
         cell = tuple(world(p) for p in corners(x, y, 1, 1))
         middle = (cell[0][0]+cell[2][0])/2, (cell[0][1]+cell[2][1])/2
-        spare = min(_reach(e.start, e.end, middle)-need for e, need in needs)
+        mx, my = middle
+        spare = min([_reach(a, b, middle)-need for nx, ny, at, far, a, b, need in lines
+                     if -far < mx*nx+my*ny-at < far], default=math.inf)
         within = _inside(rules.lot.points, middle)
         if spare < -reach or (not within and spare > reach):
             return 0
@@ -352,11 +357,18 @@ def _best_shape(rules, axis, height, region, wanted, slots):
     columns = [[(1 << count[0])-1]*(count[1]+1)]
     for d in range(1, count[1]+1):
         columns.append([columns[-1][y] & rows[y+d-1] for y in range(count[1]-d+1)])
-    def free(x, y, w, d):
-        mask = ((1 << w)-1) << x
-        return columns[d][y] & mask == mask
+    @cache
+    def starts(y, w, d):
+        """The columns, as bits, where a free rectangle of w by d cells may begin."""
+        free, done = columns[d][y], 1
+        while done < w:
+            more = min(done, w-done)
+            free &= free >> more
+            done += more
+        return free
 
     smallest = 4 if lot else 3
+    convex = all(_turn(*c) >= 0 for c in _triples(rules.lot.points))
     parking = rules.limits.parking*wanted if slots else 0.
     planes = list(needs)
     if not lot:
@@ -391,29 +403,34 @@ def _best_shape(rules, axis, height, region, wanted, slots):
     for w, d in sizes:
         size = w*d*step*step
         for y in range(count[1]-d+1):
-            for x in range(count[0]-w+1):
-                if free(x, y, w, d):
-                    offer(_worth(size, wanted, 0), (corners(x, y, w, d),), corners(x, y, w, d))
+            for x in _bits(starts(y, w, d)):
+                offer(_worth(size, wanted, 0), (corners(x, y, w, d),), corners(x, y, w, d))
     for w, d in sizes:
         size = w*d*step*step
         if _worth(size-2*MODULE*MODULE, wanted, 2) <= least:
             continue
-        for y in range(count[1]-d+1):
-            for x in range(count[0]-w+1):
+        notches = _notches(w, d, unit, step, wanted, least)
+        for y in range(count[1]-d+1) if notches else ():
+            found = _without_corner(starts, y, w, d, notches)
+            for x in _bits(_union(mask for mask, _ in found) & ~starts(y, w, d)):
                 space = room(whole, x, y, w, d)
-                if space >= wanted*.6 and _worth(space, wanted, 2) > least and not free(x, y, w, d):
-                    for shape in _without_corner(free, corners, x, y, w, d, unit, step, wanted, least):
-                        offer(*shape)
+                if space >= wanted*.6 and _worth(space, wanted, 2) > least:
+                    for mask, notch in found:
+                        if mask >> x & 1 and notch[0] > least:
+                            offer(notch[0], *_notched(corners, x, y, w, d, notch))
     # A wall may follow a slanting limit where the whole rectangle has no room.
     for w, d in sizes:
         size = w*d*step*step
+        # A triangle saves one corner of the score.
+        if _worth(min(size, wanted), wanted, .5) <= least:
+            continue
         for y in range(0, count[1]-d+1, unit):
+            free = starts(y, w, d)
             for x in range(0, count[0]-w+1, unit):
                 space = min(size, room(some, x, y, w, d))
-                # A triangle saves one corner of the score.
-                if space < wanted*.6 or _worth(space, wanted, .5) <= least or free(x, y, w, d):
+                if space < wanted*.6 or _worth(space, wanted, .5) <= least or free >> x & 1:
                     continue
-                cut = _cut(rules, [world(p) for p in corners(x, y, w, d)], height, planes,
+                cut = _cut(rules, [world(p) for p in corners(x, y, w, d)], needs, planes, convex,
                            lambda size, count: _worth(size, wanted, count-2.5) > least)
                 if cut and (lot or _contains(region, cut)):
                     cut = tuple(local(p) for p in cut)
@@ -438,32 +455,67 @@ def _worth(size, wanted, corners):
     return min(size, wanted)-.3*max(0., size-wanted)-1.2*corners
 
 
-def _without_corner(free, corners, x, y, w, d, unit, step, wanted, least):
-    """Outlines of the rectangle without one corner, as two rectangles each."""
-    for cw in range(2*unit, w-2*unit+1, unit):
-        for cd in range(unit, d-2*unit+1, unit):
+def _bits(mask):
+    """The places of the ones in a number, lowest first."""
+    while mask:
+        low = mask & -mask
+        yield low.bit_length()-1
+        mask ^= low
+
+
+def _union(masks):
+    result = 0
+    for mask in masks:
+        result |= mask
+    return result
+
+
+def _notches(w, d, unit, step, wanted, least):
+    """Corners that a rectangle can lose and still win, by depth: score, width, depth."""
+    result = {}
+    for cd in range(unit, d-2*unit+1, unit):
+        for cw in range(2*unit, w-2*unit+1, unit):
             size = (w*d-cw*cd)*step*step
             if size < wanted*.6:
                 break
-            if _worth(size, wanted, 2) <= least:
+            score = _worth(size, wanted, 2)
+            if score > least:
+                result.setdefault(cd, []).append((score, cw, cd))
+    return result
+
+
+def _without_corner(starts, y, w, d, notches):
+    """Which corners the rectangle may lose to have room, and the columns, as bits, where."""
+    found = []
+    for cd, group in notches.items():
+        for top in (0, 1):
+            rest = starts(y+(0 if top else cd), w, d-cd)
+            if not rest:
                 continue
-            for right in (0, 1):
-                for top in (0, 1):
-                    beside = x+(0 if right else cw), y+(d-cd if top else 0), w-cw, cd
-                    rest = x, y+(0 if top else cd), w, d-cd
-                    if not free(*beside) or not free(*rest):
-                        continue
-                    a, b = corners(*beside), corners(*rest)
-                    p = corners(x, y, w, d)
-                    k = (3, 2)[right] if top else (0, 1)[right]
-                    q = corners(x+(w-cw if right else 0), y+(d-cd if top else 0), cw, cd)
-                    # The notch replaces corner k by its three other corners.
-                    notch = q[k-1], q[k-2], q[(k+1) % 4]
-                    yield _worth(size, wanted, 2), (a, b), p[:k]+notch+p[k+1:]
+            row = y+(d-cd if top else 0)
+            for score, cw, _ in group:
+                beside = starts(row, w-cw, cd)
+                for right in (0, 1):
+                    mask = rest & (beside if right else beside >> cw)
+                    if mask:
+                        found.append((mask, (score, cw, cd, right, top)))
+    # The first of equal shapes wins.
+    return sorted(found, key=lambda f: f[1][1:])
 
 
-def _cut(rules, ring, height, planes, promising):
-    convex = all(_turn(*c) >= 0 for c in _triples(rules.lot.points))
+def _notched(corners, x, y, w, d, notch):
+    """Both rectangles of the shape, and its outline."""
+    _, cw, cd, right, top = notch
+    p = corners(x, y, w, d)
+    beside = corners(x+(0 if right else cw), y+(d-cd if top else 0), w-cw, cd)
+    rest = corners(x, y+(0 if top else cd), w, d-cd)
+    k = (3, 2)[right] if top else (0, 1)[right]
+    q = corners(x+(w-cw if right else 0), y+(d-cd if top else 0), cw, cd)
+    # The notch replaces corner k by its three other corners.
+    return (beside, rest), p[:k]+(q[k-1], q[k-2], q[(k+1) % 4])+p[k+1:]
+
+
+def _cut(rules, ring, needs, planes, convex, promising):
     for edge, need in planes:
         if all(edge.depth(p) >= need-1e-9 for p in ring) or (
                 not convex and _gap(ring, edge) >= need-1e-9):
@@ -483,12 +535,17 @@ def _cut(rules, ring, height, planes, promising):
         return None
     if not promising(area(ring), len(ring)):
         return None
-    return tuple(ring) if _clear(rules, ring, height) else None
+    return tuple(ring) if _apart_from_edges(rules, ring, needs) else None
 
 
 def _clear(rules, ring, height):
-    return (_inside(rules.lot.points, ring[0])
-            and all(_gap(ring, e) >= rules.distance(e, height)-1e-7 for e in rules.edges))
+    return _apart_from_edges(rules, ring, [(e, rules.distance(e, height)) for e in rules.edges])
+
+
+def _apart_from_edges(rules, ring, needs):
+    # What lies far enough behind the line of an edge is as far from the edge itself.
+    return _inside(rules.lot.points, ring[0]) and all(
+        all([e.depth(p) >= need for p in ring]) or _gap(ring, e) >= need-1e-7 for e, need in needs)
 
 
 def _triples(ring):

@@ -11,7 +11,7 @@ from pathlib import Path
 from shapely.geometry import LineString, Point, Polygon
 
 from roof_generator.core.errors import UnsupportedRoofError
-from roof_generator.core.lot import Lot, LotLimits, house_on_lot, plan_on_lot, within_slants
+from roof_generator.core.lot import Lot, LotLimits, _notches, _without_corner, house_on_lot, plan_on_lot, within_slants
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from blender_generate_buildings import building_roofs, plan_house
@@ -154,6 +154,27 @@ class Layout(unittest.TestCase):
             self.assertTrue(all(p.is_valid and p.exterior.is_ccw for p in lots))
             for i, p in enumerate(lots):
                 self.assertLess(sum(p.intersection(q).area for q in lots[:i]), 1e-3)
+
+
+class Notches(unittest.TestCase):
+    def test_rows_of_cells_find_what_single_cells_find(self):
+        rng = random.Random(4)
+        for _ in range(40):
+            rows = [sum((rng.random() < .93) << x for x in range(14)) for _ in range(12)]
+
+            def free(x, y, w, d):
+                return all(rows[j] >> i & 1 for j in range(y, y+d) for i in range(x, x+w))
+
+            def starts(y, w, d):
+                return sum(free(x, y, w, d) << x for x in range(14-w+1))
+            w, d = rng.randint(5, 9), rng.randint(4, 8)
+            notches = _notches(w, d, 1, 1., w*d*.8, -math.inf)
+            for y in range(12-d+1):
+                found = {(x, *n[1:]) for mask, n in _without_corner(starts, y, w, d, notches) for x in range(14) if mask >> x & 1}
+                single = {(x, cw, cd, right, top) for x in range(14-w+1) for group in notches.values() for _, cw, cd in group
+                          for right in (0, 1) for top in (0, 1)
+                          if free(x+(0 if right else cw), y+(d-cd if top else 0), w-cw, cd) and free(x, y+(0 if top else cd), w, d-cd)}
+                self.assertEqual(found, single)
 
 
 if __name__ == '__main__':
