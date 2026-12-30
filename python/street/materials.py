@@ -206,10 +206,10 @@ def rusted(g, color, grime, nails=0.):
         trail = g.math('MULTIPLY', g.ramp(off, wide, 0.), g.ramp(fall, long, 0.))
         rust = g.math('MAXIMUM', rust, g.math('MULTIPLY', trail, g.ramp(g.noise(g.combine(g.math('MULTIPLY', u, 60.), g.math('MULTIPLY', fall, 6.)), 1., 4., .7), .25, .6, .3, .95)))
     g.soil(rust)
-    # Fresh rust stains the coat around it orange, old rust is almost black.
+    # Fresh rust stains the coat around it, old rust is almost black. Only a trickle of it is orange.
     stain = g.ramp(g.math('SUBTRACT', rise, g.math('MULTIPLY', bite, 2.4)), .05, -.05)
-    color = g.mix(g.math('MULTIPLY', stain, .4*old), color, linear('#a0683c'), 'MULTIPLY')
-    return g.mix(g.math('MULTIPLY', rust, .92), color, g.mix(g.noise(p, 45., 4., .7), linear('#7a4627'), linear('#3b271d')))
+    color = g.mix(g.math('MULTIPLY', stain, .4*old), color, linear('#94704f'), 'MULTIPLY')
+    return g.mix(g.math('MULTIPLY', rust, .92), color, g.mix(g.noise(p, 45., 4., .7), linear('#603d29'), linear('#33241c')))
 
 
 def overgrown(g, color, grime, edge=0.):

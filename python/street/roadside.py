@@ -125,7 +125,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         i, a, b, bay = rows[0]
         collected = i, a, kind_of(year, bay, chance(place.key, 'station'))
         if collected[2] not in BAYS:
-            station(parts, walls[i], b-1.8, collected[2], chance(place.key, 'bags'))
+            station(parts, walls[i], b-1.8, collected[2], chance(place.key, 'bags'), place.outside.get(i, 0.))
     beds = Beds(props, free, GROUND)
     ways = {}        # the ends of each path along the road, and what its post fills beside it
     for kind, a, b, _ in uses:

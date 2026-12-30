@@ -11,7 +11,7 @@ import numpy as np
 
 from street.fences import blocks
 from street.parts import Parts, Wall, mitred
-from street.surface import laid, sizes
+from street.surface import Faces, laid, rises, sizes
 
 
 def volume(parts, material):
@@ -55,6 +55,17 @@ class Shapes(unittest.TestCase):
             parts.box('v', v, (0., v.length), (-.2, -.05), (0., 1.))
             first, second = ({tuple(round(x, 5) for x in p) for p in parts.faces[k][0]} for k in 'wv')
             self.assertEqual(len(first & second), 4)
+
+    def test_rust_begins_at_the_lower_edge_of_a_sheet_and_not_at_each_of_its_folds(self):
+        from street.windows import _ribbed
+        parts = Parts()
+        _ribbed(parts, self.wall, 'tin', 0., 1.8, 1., 3., .05)
+        parts.box('tin', self.wall, (3., 3.5), (0., .1), (2., 2.5))
+        faces = Faces(*parts.faces['tin'])
+        up, high = rises(faces), faces.at[:, 2]
+        folded = (faces.at[:, 0]-3.) < 2.
+        self.assertGreater(up[folded & (high > 2.)].min(), .9)
+        self.assertLess(up[~folded & (high < 2.01) & (up < 9.)].max(), .01)
 
     def test_a_pattern_begins_where_its_wall_does(self):
         parts, w = Parts(), self.wall

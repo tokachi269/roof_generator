@@ -45,7 +45,7 @@
 
 | 向き | 中身 | 今の形 |
 |---|---|---|
-| 道路 → 敷地 | 区間のID、両端のnode、幅、左右の縁の線、角の線 | `tools/wire_roads`が書く`roads.json` |
+| 道路 → 敷地 | 区間のID、両端のnode、幅、左右の縁の線と、縁の外が歩道か(`pavement`、無ければ歩道なし)、角の線 | `tools/wire_roads`が書く`roads.json` |
 | 街の型 | `district.zones()`が読むJSON。街全体の型と、範囲ごとの型を`areas`に`outline`つきで持つ | `--district`のファイル、Webからの依頼 |
 | 家 → 道路 | 区間のID、左右、中心線に沿った始まりと終わり | 1行に1か所のテキスト |
 | 敷地 → 電線 | 道ごとの柱の位置、道が柱のどちら側か、通る区間のID | `poles.json` |

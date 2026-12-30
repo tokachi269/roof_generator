@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A lot and everything on it, without Blender."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 import math
 
@@ -34,6 +34,7 @@ class Place:
     fenced: list
     street: int           # road of the front edge
     size: float           # square metres
+    outside: dict = field(default_factory=dict)     # height of the pavement at each edge on one
 
 
 @dataclass
@@ -67,7 +68,8 @@ def place_of(lot):
     # Of two roads the wider frontage usually gets the door and the car.
     front = max(roads, key=lambda i: (ring[i].name[0] != 'corner', length(ring, i)))
     fenced = [i for i, s in enumerate(ring) if s.name[0] == 'cut' and s.s[0] < s.s[1]]
-    return Place(lot.key, [s.a for s in ring], roads, front, fenced, ring[front].name[1], area(ring))
+    return Place(lot.key, [s.a for s in ring], roads, front, fenced, ring[front].name[1], area(ring),
+                 {i: s.ground for i, s in enumerate(ring) if s.ground})
 
 
 def ground_on(place, district):

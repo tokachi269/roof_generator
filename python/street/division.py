@@ -219,14 +219,14 @@ def _split(ring, i, t, j, v, name, corner=None):
         """From a place on edge i round to one on edge j, and straight back."""
         n, sides = len(ring), []
         mid = _place(ring, i, t)[1]
-        k, start = i, Side(_at(ring, i, t), ring[i].name, (mid, ring[i].s[1]), ring[i].road)
+        k, start = i, Side(_at(ring, i, t), ring[i].name, (mid, ring[i].s[1]), ring[i].road, ring[i].ground)
         while True:
             sides.append(start)
             k = (k+1) % n
             start = ring[k]
             if k == j:
                 break
-        sides.append(Side(start.a, start.name, (start.s[0], _place(ring, j, v)[1]), start.road))
+        sides.append(Side(start.a, start.name, (start.s[0], _place(ring, j, v)[1]), start.road, start.ground))
         if corner:
             sides.append(Side(_at(ring, j, v), name, (back[0], turn)))
             sides.append(Side(corner, name, (turn, back[1])))

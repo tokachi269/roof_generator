@@ -13,7 +13,7 @@ WOOD = '#8a7357', '#a98a5f', '#6f5d49'
 def _jerrycans(parts, w, a, z, style, r):
     """Kerosene for the heater, in red or blue; the empty ones wait for the van."""
     for k in range(r.choice((1, 2, 2))):
-        tone = 'plastic', r.choice(('#b8392f', '#b8392f', '#3f6fae')), .3
+        tone = 'plastic', r.choice(('#a4483f', '#a4483f', '#58779d')), .3
         u, n = a+.03+.33*k, .06+r.uniform(0, .05)
         parts.box(tone, w, (u, u+.3), (n, n+.17), (z, z+.34))
         parts.prism(tone, [w.point(u+x, n, z+y) for x, y in ((0, .34), (.3, .34), (.26, .375), (.04, .375))], (.17*w.n[0], .17*w.n[1], 0.))
@@ -86,26 +86,9 @@ def _tub(parts, w, a, z, style, r):
 
 
 def _cat_bottles(parts, w, a, z, style, r):
-    """Water in bottles is said to keep cats away. The cats have not heard of it."""
+    """Water in bottles is said to keep cats away."""
     for k in range(r.randint(3, 6)):
         bottle(parts, w.point(a+.06+.12*k+r.uniform(-.015, .015), .07+r.uniform(0, .04), z), r)
-
-
-def _figure(parts, w, a, z, style, r):
-    """A frog of glazed clay beside the door, for a safe return home."""
-    x, y, _ = w.point(a+.15, .16, 0)
-    skin = 'ceramic', r.choice(('#7f8f5f', '#6f7f66', '#9a8f6f')), .3
-    def ball(cx, cn, cz, q, tall=1., tone=skin):
-        turns = [math.pi*k/7 for k in range(8)]
-        px, py = x+cx*w.u[0]+cn*w.n[0], y+cx*w.u[1]+cn*w.n[1]
-        parts.tube(tone, [(px, py, z+cz-q*tall*math.cos(t)) for t in turns], [max(q*math.sin(t), 1e-4) for t in turns], 14, False)
-    ball(0, 0, .075, .085, .9)
-    ball(0, .03, .16, .062, .75)
-    for s in (-1, 1):
-        ball(.035*s, .045, .2, .022)
-        ball(.035*s, .064, .203, .009, 1., ('plastic', '#1c1c1a'))
-        ball(.07*s, .02, .035, .045, .8)
-        ball(.05*s, .085, .015, .02, .7)
 
 
 def _scooter(parts, w, a, z, style, r):
@@ -132,38 +115,70 @@ def _milk_box(parts, w, a, z, style, r):
         parts.box(('plastic', '#4f86b5', .3), w, (a+.03, a+.37), (.02, .28), (z+.27, z+.31))
 
 
-def _sleeper(parts, w, a, z, style, r):
-    """Somebody found the warmest place of the street."""
-    coat = 'cloth', r.choice(('#b5834f', '#3a3734', '#d6d0c3', '#8a8378', '#8a8378'))
-    white = 'cloth', '#dcd7cb'
+def _tyres(parts, w, a, z, style, r):
+    """The other set of tyres waits for its season, under a cover where someone takes care."""
+    x, y, _ = w.point(a+.34, .36, 0)
+    if r.random() < .35:
+        parts.tube(('tarp', r.choice(('#8f9aa3', '#6f7a82'))), [(x, y, z), (x, y, z+.74), (x, y, z+.8), (x, y, z+.815)], [.335, .33, .27, .02], 20)
+        return
+    for k in range(r.choice((2, 4, 4))):
+        px, py, low = x+r.uniform(-.02, .02), y+r.uniform(-.02, .02), z+.19*k
+        profile = (.0, .2), (.004, .27), (.03, .305), (.16, .305), (.186, .27), (.19, .2), (.1, .19), (.0, .2)
+        parts.tube(('tyre', '#26262a'), [(px, py, low+h) for h, _ in profile], [q for _, q in profile], 24, False)
+
+
+def _watering_can(parts, w, a, z, style, r):
+    """Left where the last pot was watered."""
+    tone = 'plastic', r.choice(('#4f7f5f', '#4a6f9a', '#7f8f8a', '#b86f5f')), .3
     turn = r.choice((-1, 1))
-    mid = a+.3
-    def lump(tone, u, n, h, long, wide, tall, nose=0.):
-        """A soft body along the wall."""
-        rings = []
-        for k in range(9):
-            t = -math.cos(math.pi*k/8)
-            q = max(math.sqrt(max(0., 1-t*t)), .02)
-            rings.append([w.point(mid+turn*(u+long*t), n+wide*q*math.cos(s)*(1-nose*t), z+max(.002, h+tall*q*math.sin(s))) for s in (2*math.pi*j/14 for j in range(14))])
-        parts.surface(tone, [rings[0], *([p[j], p[(j+1) % 14], q[(j+1) % 14], q[j]] for p, q in zip(rings, rings[1:]) for j in range(14)), rings[-1][::-1]])
-    lump(coat, 0., .2, .075, .19, .1, .082)
-    lump(coat, -.09, .2, .08, .1, .108, .088)
-    lump(coat, .2, .205, .125, .062, .055, .052, .15)
-    lump(white, .245, .205, .108, .025, .028, .022)
-    for s in (-1, 1):
-        base = [w.point(mid+turn*(.185+x), .205+s*(.032+y), z+.165+h) for x, y, h in ((-.012, -.018, 0), (.016, -.012, -.004), (0., .018, -.012))]
-        tip = w.point(mid+turn*.182, .205+s*.04, z+.208)
-        parts.surface(coat, [base, *([base[i], base[(i+1) % 3], tip] for i in range(3))])
-        lump(white if coat[1] != '#3a3734' else coat, .16, .205+s*.045, .018, .055, .02, .018)
-    # Its tail lies around it.
-    parts.tube(coat, [w.point(mid+turn*u, n, z+.024) for u, n in ((-.17, .22), (-.2, .29), (-.1, .325), (.02, .325), (.1, .31))], [.024, .022, .02, .018, .01], 9)
+    def at(u, h, n=.17):
+        return w.point(a+.27+turn*u, n, z+h)
+    parts.tube(tone, [at(0, 0), at(0, .2), at(.01, .23)], [.085, .08, .055], 16)
+    parts.tube(tone, [at(.07, .05), at(.16, .16), at(.22, .29)], [.02, .013, .011], 9)
+    parts.tube(tone, [at(.215, .28), at(.235, .315)], [.012, .034], 12)
+    parts.tube(tone, [at(.03, .21), at(-.02, .31), at(-.1, .29), at(-.13, .19), at(-.08, .08)], .009, 7)
+
+
+def _chair(parts, w, a, z, style, r):
+    """It was too good to throw away, and now one sits on it to take off the boots."""
+    wood = 'door', r.choice(WOOD)
+    parts.box(wood, w, (a+.03, a+.43), (.06, .46), (z+.4, z+.43))
+    for u in (.04, .385):
+        parts.box(wood, w, (a+u, a+u+.035), (.42, .455), (z, z+.4))
+        parts.box(wood, w, (a+u, a+u+.035), (.065, .1), (z, z+.4))
+        parts.box(wood, w, (a+u, a+u+.035), (.065, .1), (z+.43, z+.8))
+        parts.box(wood, w, (a+u+.008, a+u+.027), (.1, .42), (z+.16, z+.185))
+    for h in (.55, .72):
+        parts.box(wood, w, (a+.075, a+.385), (.075, .09), (z+h, z+h+.06))
+
+
+def _umbrellas(parts, w, a, z, style, r):
+    """Put down beside the door to dry."""
+    for k in range(r.choice((1, 1, 2, 3))):
+        u, lean = a+.07+.11*k, r.uniform(-.03, .03)
+        def at(t):
+            return w.point(u+lean*t, .05+.17*(1-t), z+.86*t)
+        parts.tube(('plastic', r.choice(('#cfd6d8', '#cfd6d8', '#2f3a4f', '#33302e', '#7a3f45')), .1), [at(t) for t in (.07, .1, .45, .68, .74)], [.006, .017, .03, .022, .009], 9)
+        parts.tube(('metal', '#a5a8a6'), [at(0), at(.08)], .004, 6)
+        x, y, h = at(.98)
+        parts.tube(('plastic', r.choice(('#e0e0dc', '#4a3a2e'))), [at(.73), (x, y, h), (x+.02*w.u[0], y+.02*w.u[1], h+.02), (x+.045*w.u[0], y+.045*w.u[1], h+.005), (x+.05*w.u[0], y+.05*w.u[1], h-.03)], .007, 7)
+
+
+def _cone(parts, w, a, z, style, r):
+    """Nobody knows from which building site it came. It keeps a place free."""
+    x, y, _ = w.point(a+.2, .22, 0)
+    tone = 'plastic', r.choice(('#a8604a', '#a8604a', '#5a708c')), .6
+    parts.box(tone, w, (a+.03, a+.37), (.05, .39), (z, z+.03))
+    for low, high, skin in ((.03, .22, tone), (.22, .36, ('plastic', '#cfccc2', .6)), (.36, .62, tone)):
+        parts.tube(skin, [(x, y, z+low), (x, y, z+high)], [.13-.17*low, .13-.17*high], 18)
 
 
 # (share of the houses, first and last year they were built, width, depth, height, near the door, how)
 THINGS = ((.3, 0, 2011, .72, .3, .5, False, _jerrycans), (.16, 0, 2030, .5, .4, 1.75, False, _ladder), (.28, 0, 2030, .6, .3, 1.4, False, _tools),
           (.2, 0, 2001, .5, .42, 1., False, _blocks_left), (.2, 0, 2030, .56, .48, .7, False, _crates), (.2, 0, 2030, .5, .5, .4, False, _tub),
-          (.1, 0, 2001, .8, .2, .4, True, _cat_bottles), (.08, 0, 2030, .3, .32, .3, True, _figure), (.12, 1995, 2030, 1.1, .36, .8, True, _scooter),
-          (.12, 0, 2030, .42, .3, .4, True, _milk_box), (.06, 0, 2030, .62, .36, .3, False, _sleeper))
+          (.1, 0, 2001, .8, .2, .4, True, _cat_bottles), (.12, 1995, 2030, 1.1, .36, .8, True, _scooter),
+          (.12, 0, 2030, .42, .3, .4, True, _milk_box), (.1, 0, 2030, .7, .7, .85, False, _tyres), (.14, 0, 2030, .54, .3, .4, False, _watering_can),
+          (.05, 0, 2001, .47, .5, .9, False, _chair), (.16, 0, 2030, .4, .26, .95, True, _umbrellas), (.04, 0, 2030, .4, .42, .7, False, _cone))
 
 
 def trifles(parts, place, ground, style, chance_of):

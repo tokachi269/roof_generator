@@ -28,6 +28,16 @@ class Garbage(unittest.TestCase):
                     inward = p[1]-front.a[1]
                     self.assertTrue((-.12 < inward < 1.05) if kind in BAYS else (-.85 < inward < .12), (kind, seed, p))
 
+    def test_what_stands_on_a_pavement_is_as_high_as_it(self):
+        front = Wall((0., 0.), (12., 0.))
+        for kind in sorted(set(ROADSIDE)):
+            low, high = Parts(), Parts()
+            station(low, front, 5., kind, random.Random(3))
+            station(high, front, 5., kind, random.Random(3), .1)
+            for k, (points, _) in low.faces.items():
+                for p, q in zip(points, high.faces[k][0]):
+                    self.assertAlmostEqual(p[2]+.1, q[2])
+
     def test_old_streets_and_new_ones_have_their_own_kinds(self):
         old, new = ({kind_of(year, True, random.Random(k)) for k in range(300)} for year in (1970, 2015))
         self.assertGreaterEqual(len(old), 5)

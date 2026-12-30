@@ -4,6 +4,7 @@ import math
 
 from . import chance
 from .parts import Wall
+from .garbage import box
 from .planting import grown, pots
 from .trifles import trifles
 
@@ -63,6 +64,14 @@ def planter(parts, props, w, a, ground, r):
     """The common planter of 65 cm with small flowers, or two pots."""
     if r.random() < .35:
         pots(props, w, a, a+.7, .15, ground, r, 1.)
+        return
+    if r.random() < .3:
+        # A box in which fish was sold holds earth as well as a bought one.
+        box(parts, w, a+.06, .04, ground, '#d3d2ca', 1, r, .5, .3, .2)
+        parts.box(('soil', 'earth'), w, (a+.1, a+.52), (.08, .3), (ground+.15, ground+.16))
+        kind, size = r.choice((('lilyturf', .7), ('hydrangea', .24), ('rose', .28), ('fern', .45), ('weed', 1.2)))
+        for u in (.2, .42):
+            props.append(grown(kind, w.point(a+u+r.uniform(-.04, .04), .19, 0), ground+.15, size, r))
         return
     # Put down by hand, so never quite along the wall.
     turn = r.uniform(-.06, .06)

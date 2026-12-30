@@ -14,11 +14,13 @@ FLAT = .06      # a curve becomes a chain of straight edges this close to it
 @dataclass(frozen=True)
 class Side:
     """One straight edge of an outline from ``a``. ``name`` says what lies along it and
-    ``s`` where the edge starts and ends on that, in metres along a road."""
+    ``s`` where the edge starts and ends on that, in metres along a road. ``ground`` is how high
+    people walk there: on a pavement, or on the road itself at 0."""
     a: tuple
     name: tuple
     s: tuple
     road: float = 0.    # width of the road there, 0 beside a neighbour
+    ground: float = 0.
 
 
 def length(ring, i):
@@ -56,7 +58,9 @@ def read_blocks(roads):
             points, along = line['points'], line['along']
             if side == 'right':
                 points, along = points[::-1], along[::-1]
-            ring += _straight(points, along, ('road', number, side), width)
+            # Roads written before they named their pavements have none.
+            ground = points[0][2] if points and line.get('pavement') else 0.
+            ring += _straight(points, along, ('road', number, side), width, ground)
             role = 'end' if side == 'left' else 'start'
             corner = corners.get((number, role, side))
             if corner:
@@ -92,7 +96,7 @@ def read_blocks(roads):
     return blocks, refused
 
 
-def _straight(points, along, name, width):
+def _straight(points, along, name, width, ground=0.):
     """Sides along a line without its last point."""
     keep = {0, len(points)-1}
     todo = [(0, len(points)-1)] if points else []
@@ -106,7 +110,7 @@ def _straight(points, along, name, width):
             keep.add(at)
             todo += (i, at), (at, j)
     keep = sorted(keep) if points else []
-    return [Side(tuple(points[i][:2]), name, (along[i], along[j]), width) for i, j in zip(keep, keep[1:])]
+    return [Side(tuple(points[i][:2]), name, (along[i], along[j]), width, ground) for i, j in zip(keep, keep[1:])]
 
 
 def _clean(ring):

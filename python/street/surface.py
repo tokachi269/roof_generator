@@ -54,12 +54,30 @@ def laid(parts, material, faces=None):
 
 
 def rises(faces):
-    """For every corner how far up its face it is from the lower edge, where rust begins; far for
-    a level face, which has none."""
-    low = np.full(len(faces.count), 1e9)
-    np.minimum.at(low, faces.of, faces.at[:, 2])
+    """For every corner how far up its sheet it is from the lower edge, where rust begins; far for
+    a level face, which has none. A sheet is all that hangs together, over all its folds."""
+    piece = _pieces(faces)
+    low = np.full(len(faces.points), 1e9)
+    np.minimum.at(low, piece, faces.at[:, 2])
     steep = np.sqrt(np.maximum(1-faces.unit[:, 2]**2, 1e-9))
-    return np.where((np.abs(faces.unit[:, 2]) > LEVEL)[faces.of], 9., (faces.at[:, 2]-low[faces.of])/steep[faces.of])
+    return np.where((np.abs(faces.unit[:, 2]) > LEVEL)[faces.of], 9., (faces.at[:, 2]-low[piece])/steep[faces.of])
+
+
+def _pieces(faces):
+    """For every corner a number that all corners of what hangs together have in common."""
+    if not len(faces.corners):
+        return faces.corners
+    _, same = np.unique(np.round(faces.points, 4), axis=0, return_inverse=True)
+    at = same.reshape(-1)[faces.corners]
+    least = np.arange(len(faces.points))
+    while True:
+        # Each face passes on the least number of its corners, and each number the least it knows.
+        new = least.copy()
+        np.minimum.at(new, at, np.minimum.reduceat(least[at], faces.start)[faces.of])
+        new = new[new]
+        if (new == least).all():
+            return least[at]
+        least = new
 
 
 def sizes(parts):

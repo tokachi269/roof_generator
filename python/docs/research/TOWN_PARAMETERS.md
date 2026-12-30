@@ -245,7 +245,9 @@ the parking, and never below a balcony or before a window.
   ones, old streets mostly nets (shares assumed). On half of them it is collection day; on the others the net is rolled up, the
   cage folded flat and the bottle crates stacked.
 - Small things stand around a house for a reason (`trifles.py`): kerosene cans, a stepladder, brooms and shovels, blocks and roof
-  tiles left over, crates, a tub, bottles of water against cats, a glazed frog, a scooter with a ball, a milk box, a sleeping cat.
+  tiles left over, crates, a tub, bottles of water against cats, a scooter with a ball, a milk box, winter tyres, a watering can,
+  an old chair, umbrellas, a traffic cone, and foam boxes from the fishmonger as planters.
+  No animals, by decision.
   Kinds known from street pictures, except for the [bottles](https://newsable.asianetnews.com/lifestyle/the-mystery-of-water-bottles-on-japanese-streets-explained-sui7kt)
   without a source; shares assumed.
 

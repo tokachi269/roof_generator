@@ -27,8 +27,9 @@ def kind_of(year, bay, r):
     return 'walls' if pick < .25 else 'crate' if pick < .33 else r.choice(ROADSIDE)
 
 
-def station(parts, front, u, kind, r):
-    """Build it from ``u`` along the front of a lot."""
+def station(parts, front, u, kind, r, ground=0.):
+    """Build it from ``u`` along the front of a lot. What stands outside stands on the ``ground`` there."""
+    before = {k: len(points) for k, (points, _) in parts.faces.items()}
     wide, deep = BAYS.get(kind, (1.7, .5))
     full = r.random() < .55
     if kind in BAYS:
@@ -40,6 +41,9 @@ def station(parts, front, u, kind, r):
         box(parts, front, u-.6, .08, 0., r.choice(CRATES), r.randint(1, 3), r)
     elif kind == 'walls' and not full and r.random() < .6:
         box(parts, front, u+wide-.65, -.5, FLOOR, r.choice(CRATES), r.randint(1, 3), r)
+    if ground and kind not in BAYS:
+        for k, (points, _) in parts.faces.items():
+            points[before.get(k, 0):] = [(x, y, z+ground) for x, y, z in points[before.get(k, 0):]]
 
 
 def _walls(parts, front, u, wide, deep, full, r):
@@ -65,19 +69,22 @@ def _walls(parts, front, u, wide, deep, full, r):
 def _net_only(parts, front, u, wide, full, r):
     """No more than a net at the foot of somebody's fence, and what keeps the wind from taking it."""
     if full:
-        bags = _bags(parts, front, u+.1, u+wide-.1, .12, .42, 0., r)
-        _net(parts, front, (u, u+wide), (.03, .56), 0., bags, r)
+        bags = _bags(parts, front, u+.15, u+wide-.15, .15, .34, 0., r)
+        _net(parts, front, (u-.12, u+wide+.12), (.03, .78), 0., bags, r)
         for k in range(r.randint(2, 4)):
-            x, n = u+r.uniform(.05, wide-.05), .53
+            x, n = u+r.uniform(0., wide), .72
             if r.random() < .5:
                 parts.box(('facing', '#9a5f48', 'brick', .4), front, (x, x+.21), (n-.05, n+.05), (.01, .07))
             else:
                 bottle(parts, front.point(x, n, .01), r)
     else:
         _rolled(parts, front, u+.1, u+wide*.7, .1, 0., r)
-    for x in (.45, .95):
-        parts.tube(('metal', '#8f918f'), [front.point(u+x, .02, 0), front.point(u+x, .02, 1.33)], .009, 6)
-    _board(parts, front.part(u+.4, u+1.1, .03), .95, r)
+    if r.random() < .6:
+        # Low on two stakes, or on one as high as people look.
+        size, low = r.choice(((1., .95), (.8, .35), (.62, 1.15)))
+        for x in ((.45, .35+.5*size) if size > .7 else (.4+.3*size,)):
+            parts.tube(('metal', '#8f918f'), [front.point(u+x, .02, 0), front.point(u+x, .02, low+.38*size)], .009, 6)
+        _board(parts, front.part(u+.4, u+1.1, .03), low, r, size)
 
 
 def _hooks(parts, front, u, wide, full, r):
@@ -196,7 +203,7 @@ def _board(parts, w, z, r, size=1.):
     """What may be put out on which day; lines instead of words, until there are signs."""
     wide, high = .6*size, .4*size
     lean = r.uniform(-.02, .02)
-    ground = r.choice(('#d9d8d0', '#d9d8d0', '#d7cf9a', '#c9d6d9'))
+    ground = r.choice(('#c6c4b8', '#bdbab0', '#c4bb86', '#b4c2c4', '#a9b89a'))
     def bar(tone, x0, x1, z0, z1, n0, n1):
         ring = [w.point(x, n1, z+y+lean*x) for x, y in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
         parts.prism(('plastic', tone, .3), ring, ((n0-n1)*w.n[0], (n0-n1)*w.n[1], 0.))
@@ -246,9 +253,10 @@ def _net(parts, front, u, n, floor, bags, r):
 
     def height(p):
         return max([floor+.006]+[z+1.45*s*math.sqrt(1-(math.dist(q, p)/(1.2*s))**2) for q, z, s in bags if math.dist(q, p) < 1.2*s])
-    high = [[height((x, m)) for x in xs] for m in ns]
-    for _ in range(3):
-        high = [[max(high[j][k], *(high[i][m]-1.6*math.dist((xs[k], ns[j]), (xs[m], ns[i])) for i in range(max(0, j-1), min(across, j+2)) for m in range(max(0, k-1), min(along, k+2))))
+    # It is larger than the heap, so that its edge lies on the ground.
+    high = [[height((x, m)) if 0 < j < across-1 and 0 < k < along-1 else floor+.006 for k, x in enumerate(xs)] for j, m in enumerate(ns)]
+    for _ in range(2):
+        high = [[high[j][k] if j in (0, across-1) or k in (0, along-1) else max(high[j][k], *(high[i][m]-1.6*math.dist((xs[k], ns[j]), (xs[m], ns[i])) for i in range(max(0, j-1), min(across, j+2)) for m in range(max(0, k-1), min(along, k+2))))
                  for k in range(along)] for j in range(across)]
     rows = [[front.point(x, m, h+.012+r.uniform(0, .012)) for x, h in zip(xs, row)] for m, row in zip(ns, high)]
     tone = r.choice(NET)

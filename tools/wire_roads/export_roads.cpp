@@ -120,8 +120,22 @@ int main(int argc, char** argv) {
         << found->length_m << ",\"width\":" << left - right << ",\"section\":" << item.layout_template
         << ",\"on_ground\":" << (item.structure == 0 ? "true" : "false") << '}';
   });
+  // Whether people walk on a pavement along the edge, at its height, or on the road itself.
+  const auto paved = [&](const RoadEdge& item) {
+    for (const auto& segment : loaded.value.graph().segments) {
+      if (segment.id != item.segment_id) continue;
+      for (const auto& section : loaded.value.graph().layout_templates) {
+        if (section.id != segment.layout_template || section.strips.empty()) continue;
+        // The first strip stands on the right.
+        const auto& strip = item.side == RoadSide::kRight ? section.strips.front() : section.strips.back();
+        return strip.function == StripFunction::kSidewalk;
+      }
+    }
+    return false;
+  };
   rows(out, "edges", road.edges, [&](const RoadEdge& item) {
-    out << "{\"segment\":" << item.segment_id << ",\"side\":" << side(item.side) << ",\"points\":";
+    out << "{\"segment\":" << item.segment_id << ",\"side\":" << side(item.side)
+        << ",\"pavement\":" << (paved(item) ? "true" : "false") << ",\"points\":";
     write(out, item.points);
     out << ",\"along\":";
     write(out, item.segment_distances_m);

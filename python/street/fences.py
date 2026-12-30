@@ -27,7 +27,7 @@ class Front:
 
 
 IRON, BROWN, DARK, GREY = '#48413c', '#53453b', '#2b2725', '#9b9994'
-BRICK = '#8d5a45', '#a9744f', '#7b5f50', '#b08a68', '#8a7f74'
+BRICK = '#855a4a', '#8f6d59', '#7b5f50', '#a08b76', '#8a7f74'
 RENDER = '#d9d2c2', '#cfc5b0', '#c9c2b4', '#e0dbcf', '#b9a48c'
 
 
@@ -61,7 +61,7 @@ def front_of(year, style, r):
                                           ('rendered', .75, render, 'cast', .6), ('rendered', 1.1, render, '', 0.), ('split', .8, grey, 'bars', .6), ('brick', .7, brick, 'bars', .6))
         gate, post = r.choice(('cast', 'cast', 'bars', 'planks')), {'split': 'split', 'brick': 'brick', 'rendered': r.choice(('rendered', 'brick'))}[base]
     else:
-        metal = r.choice((DARK, style.sash, GREY, '#dcdad4', '#8a6a4e'))
+        metal = r.choice((DARK, style.sash, GREY, '#dcdad4', '#6f5d4e'))
         base, high, tone, top, tall = one(('block', .4, '#a9a79f', 'mesh', .8), ('block', .4, '#a9a79f', 'mesh', .8), ('block', .4, '#a9a79f', 'slats', .8), ('rendered', .5, render, 'slats', .7),
                                           ('', 0., '', 'slats', 1.6), ('', 0., '', 'planks', 1.5), ('block', .4, '#a9a79f', 'panel', .8), ('rendered', 1.3, render, '', 0.))
         gate, post = r.choice(('slats', 'bars', 'mesh', '', '')), r.choice(('pole', 'sleeve', 'sleeve', 'brick'))
@@ -214,7 +214,7 @@ def gate(parts, w, a, b, front, worn, r, room):
     letters = '#8d3a30' if r.random() < .15 else r.choice(('#8c8a85', '#3a3734', '#b5b2aa'))
     if kind == 'pole':
         u = a-.35 if left else b+.1
-        tone = r.choice(('#393432', '#8a6a4e', '#b7b5af'))
+        tone = r.choice(('#393432', '#6f5d4e', '#b7b5af'))
         parts.box(('metal', tone), w, (u, u+.12), (-.3, -.18), (GROUND, 1.45))
         parts.box(('metal', letters), w, (u-.12, u+.2), (-.34, -.12), (1.02, 1.2))
         parts.box(('plastic', '#d5d2ca'), w, (u+.02, u+.1), (-.18, -.17), (1.28, 1.4))
