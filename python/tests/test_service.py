@@ -23,7 +23,7 @@ class Poles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.roads = roads('roads')
-        cls.openings = [(e['segment'], e['side'], a, a+3.) for e in cls.roads['edges']
+        cls.openings = [(e['segment'], e['side'], a, a+3., 'car') for e in cls.roads['edges']
                         for a in range(4, int(e['along'][-1])-4, 9)]
         cls.routes = routes(cls.roads, cls.openings, 1)
 

@@ -128,8 +128,13 @@ class Lots(unittest.TestCase):
             self.assertLess(shape(a.ring).hausdorff_distance(shape(b.ring)), 1.)
 
     def test_openings_without_room_for_a_kerb_between_are_one(self):
-        self.assertEqual(_joined([(3, 'left', 6., 7.), (3, 'left', 0., 5.), (3, 'right', 5.5, 7.), (3, 'left', 9., 10.)]),
-                         [(3, 'left', 0., 7.), (3, 'left', 9., 10.), (3, 'right', 5.5, 7.)])
+        self.assertEqual(_joined([(3, 'left', 6., 7., 'car'), (3, 'left', 0., 5., 'car'), (3, 'right', 5.5, 7., 'car'), (3, 'left', 9., 10., 'car')]),
+                         [(3, 'left', 0., 7., 'car'), (3, 'left', 9., 10., 'car'), (3, 'right', 5.5, 7., 'car')])
+
+    def test_a_way_for_people_is_not_joined_to_one_for_cars(self):
+        # Before a pavement the kerb is lowered for cars only.
+        self.assertEqual(_joined([(3, 'left', 0., 3., 'car'), (3, 'left', 3.4, 4.7, 'people'), (3, 'left', 5.2, 8., 'car'), (3, 'left', 5., 6., 'people')]),
+                         [(3, 'left', 0., 3., 'car'), (3, 'left', 3.4, 6., 'people'), (3, 'left', 5.2, 8., 'car')])
 
 
 if __name__ == '__main__':

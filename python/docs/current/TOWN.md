@@ -14,7 +14,7 @@
 | 街区 | 敷地 | 縁の線のID | 済 |
 | 敷地割り | 敷地 | 街区、前回の計画 | 済 |
 | 家、庭、門、駐車場 | 家 | 敷地、道路の幅、築年 | 済 |
-| 乗入れの位置と幅 | 家 | 駐車場と通路 | 済 |
+| 乗入れの位置と幅、車か人か | 家 | 駐車場と通路 | 済 |
 | 敷地の境の塀 | 家 | 敷地割りの線 | 済 |
 | 道路ぎわの塀 | 家がある所は家、ない所はwire `roadside` | 門と駐車場の位置 | 家の分は済 |
 | 舗装の補修跡、マンホール、路面の標示 | wire `road` | 道路 | 決定 |
@@ -113,6 +113,8 @@ wireは変更しない。`tools/wire_roads`がwireのソースとWASMを読む�
 | 4 | `export_wires.mts wire_web_core.wasm poles.json wires.json` | 電線と柱の上 |
 | 5 | `connect_town.py town.pickle poles.json wires.json drops.json` | 引込線 |
 | 6 | `blender_street.py --town town.pickle --roads roads.json --wires wires.json --drops drops.json` | 画像、`.blend` |
+
+乗入れは道、側、始まり、終わり、`car`か`people`の5つの値で渡す。違う種類は隣り合っていてもつながない。歩道のある側では、車の分だけ縁石を下げる。歩道のない側では両方を下げ、間に縁石の立ち上がる余地がなければつなぐ。どこを下げるかは道路を作る側が決める。
 
 `plan.json`、`poles.json`、`drops.json`は次の回に前回の計画として読まれる。
 

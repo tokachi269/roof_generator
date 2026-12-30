@@ -4,14 +4,16 @@
 //
 //     export_roads roads.txt roads.json [driveways.txt]
 //
-// The driveways are the ones the houses ask for, one a line: road, side, from, to. Wire
-// lowers its own kerbs there. The saved roads stay as they are.
+// The driveways are the ones the houses ask for, one a line: road, side, from, to, and
+// whether for a car or for people. Wire lowers its own kerbs there, along a pavement only for
+// cars. The saved roads stay as they are.
 #include "city/road/road.hpp"
 
 #include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <tuple>
 
 using namespace city::road;
 
@@ -68,15 +70,50 @@ void mesh(std::ostream& out, const Mesh& item) {
 constexpr double kStepM = 0.05;
 constexpr double kRampM = 0.6;
 
+// Whether people walk on a pavement along the edge, at its height, or on the road itself.
+bool paved(const RoadState& roads, RoadSegmentId id, RoadSide on) {
+  for (const auto& segment : roads.graph().segments) {
+    if (segment.id != id) continue;
+    for (const auto& section : roads.graph().layout_templates) {
+      if (section.id != segment.layout_template || section.strips.empty()) continue;
+      // The first strip stands on the right.
+      const auto& strip = on == RoadSide::kRight ? section.strips.front() : section.strips.back();
+      return strip.function == StripFunction::kSidewalk;
+    }
+  }
+  return false;
+}
+
 bool lower(RoadState& roads, const char* path) {
   std::ifstream in(path);
+  struct Stretch {
+    RoadSegmentId segment;
+    RoadSide on;
+    double from, to;
+  };
+  std::vector<Stretch> wanted{};
   RoadSegmentId segment = 0;
-  std::string on{};
+  std::string on{}, kind{};
   double from = 0.0, to = 0.0;
-  while (in >> segment >> on >> from >> to) {
-    const auto added = roads.AddSideOverride({segment, on == "left" ? RoadSide::kLeft : RoadSide::kRight,
-                                              (from + to) / 2.0, to - from, kStepM, kRampM});
-    if (!added.ok) std::cerr << "driveway at road " << segment << ", " << from << " m: " << added.error << '\n';
+  while (in >> segment >> on >> from >> to >> kind) {
+    const RoadSide edge = on == "left" ? RoadSide::kLeft : RoadSide::kRight;
+    if (kind == "car" || !paved(roads, segment, edge)) wanted.push_back({segment, edge, from, to});
+  }
+  std::ranges::sort(wanted, {}, [](const Stretch& item) { return std::tuple(item.segment, item.on, item.from); });
+  // Without room for both ramps the kerb stays down between two.
+  std::vector<Stretch> joined{};
+  for (const auto& item : wanted) {
+    if (!joined.empty() && joined.back().segment == item.segment && joined.back().on == item.on &&
+        item.from < joined.back().to + 2.0 * kRampM + 0.1) {
+      joined.back().to = std::max(joined.back().to, item.to);
+    } else {
+      joined.push_back(item);
+    }
+  }
+  for (const auto& item : joined) {
+    const auto added = roads.AddSideOverride({item.segment, item.on, (item.from + item.to) / 2.0,
+                                              item.to - item.from, kStepM, kRampM});
+    if (!added.ok) std::cerr << "driveway at road " << item.segment << ", " << item.from << " m: " << added.error << '\n';
   }
   return in.eof();
 }
@@ -120,22 +157,9 @@ int main(int argc, char** argv) {
         << found->length_m << ",\"width\":" << left - right << ",\"section\":" << item.layout_template
         << ",\"on_ground\":" << (item.structure == 0 ? "true" : "false") << '}';
   });
-  // Whether people walk on a pavement along the edge, at its height, or on the road itself.
-  const auto paved = [&](const RoadEdge& item) {
-    for (const auto& segment : loaded.value.graph().segments) {
-      if (segment.id != item.segment_id) continue;
-      for (const auto& section : loaded.value.graph().layout_templates) {
-        if (section.id != segment.layout_template || section.strips.empty()) continue;
-        // The first strip stands on the right.
-        const auto& strip = item.side == RoadSide::kRight ? section.strips.front() : section.strips.back();
-        return strip.function == StripFunction::kSidewalk;
-      }
-    }
-    return false;
-  };
   rows(out, "edges", road.edges, [&](const RoadEdge& item) {
     out << "{\"segment\":" << item.segment_id << ",\"side\":" << side(item.side)
-        << ",\"pavement\":" << (paved(item) ? "true" : "false") << ",\"points\":";
+        << ",\"pavement\":" << (paved(loaded.value, item.segment_id, item.side) ? "true" : "false") << ",\"points\":";
     write(out, item.points);
     out << ",\"along\":";
     write(out, item.segment_distances_m);

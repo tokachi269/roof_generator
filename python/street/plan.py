@@ -157,11 +157,11 @@ def _roofs(style, front, r):
 
 
 def openings(house, lot):
-    """Where cars and people cross the gutter: the road and the stretch along it."""
+    """Where cars and people cross the gutter: the road, the stretch along it and which of them."""
     side = lot.ring[house.place.front]
     size, result = length(lot.ring, house.place.front), []
     for kind, a, b, _ in house.uses:
         if kind != 'garden':
             ends = sorted(side.s[0]+u/size*(side.s[1]-side.s[0]) for u in (a, b))
-            result.append((side.name, *ends))
+            result.append((side.name, *ends, 'car' if kind == 'parking' else 'people'))
     return result

@@ -13,7 +13,7 @@ from .plan import Ground, ground_on, house_on, openings, place_of
 class Town:
     houses: list
     grounds: list       # lots without a house
-    openings: list      # road, side and the stretch along it
+    openings: list      # road, side, the stretch along it, and whether for a 'car' or only 'people'
     plan: dict          # per block: the division and the houses
     refused: list
 
@@ -41,7 +41,7 @@ def build(roads, seed, zones, plan=None, each=map):
         else:
             houses.append(house)
             new[key]['houses'][lot.key] = house.plan
-        stretches += [(name[1], name[2], a, b) for name, a, b in openings(house, lot) if name[0] == 'road']
+        stretches += [(name[1], name[2], a, b, kind) for name, a, b, kind in openings(house, lot) if name[0] == 'road']
     return Town(houses, grounds, _joined(stretches), new, refused)
 
 
@@ -50,14 +50,15 @@ def _middle(ring):
 
 
 def _joined(stretches, ramps=1.3):
-    """Openings so close that the kerb between them would not come up again are one."""
+    """Openings of a kind so close that the kerb between them would not come up again are one."""
     result = []
-    for road, side, a, b in sorted(stretches):
-        if result and result[-1][:2] == (road, side) and a < result[-1][3]+ramps:
-            result[-1] = road, side, result[-1][2], max(b, result[-1][3])
+    for road, side, a, b, kind in sorted(stretches, key=lambda s: (s[0], s[1], s[4], s[2])):
+        last = result[-1] if result else None
+        if last and (*last[:2], last[4]) == (road, side, kind) and a < last[3]+ramps:
+            result[-1] = road, side, last[2], max(b, last[3]), kind
         else:
-            result.append((road, side, a, b))
-    return result
+            result.append((road, side, a, b, kind))
+    return sorted(result)
 
 
 def _key(ring, seed, plan):

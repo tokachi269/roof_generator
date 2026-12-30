@@ -21,7 +21,7 @@ def routes(roads, openings, seed, before=()):
     edges = {(e['segment'], e['side']): e for e in roads['edges']}
     segments = {s['id']: s for s in roads['segments'] if s['on_ground']}
     closed = {}
-    for road, side, a, b in openings:
+    for road, side, a, b, _ in openings:
         closed.setdefault((road, side), []).append((a-.5, b+.5))
     old = {}
     for route in before:

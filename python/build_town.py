@@ -43,7 +43,7 @@ def main():
     if args.plan:
         args.plan.write_text(json.dumps(town.plan), encoding='utf-8')
     if args.openings:
-        args.openings.write_text(''.join('%d %s %.3f %.3f\n' % o for o in town.openings), encoding='utf-8')
+        args.openings.write_text(''.join('%d %s %.3f %.3f %s\n' % o for o in town.openings), encoding='utf-8')
     if args.poles:
         before = json.loads(args.poles.read_text(encoding='utf-8'))['routes'] if args.poles.exists() else ()
         lines = routes(roads, town.openings, args.seed, before)
