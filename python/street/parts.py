@@ -17,6 +17,10 @@ class Wall:
     def point(self, u, n, z):
         return self.a[0]+u*self.u[0]+n*self.n[0], self.a[1]+u*self.u[1]+n*self.n[1], z
 
+    def before(self, a, b, n):
+        """The outline on the ground of what reaches out ``n`` metres from a stretch."""
+        return [self.point(u, m, 0)[:2] for u, m in ((a, 0), (b, 0), (b, n), (a, n))]
+
     def part(self, u, v, n=0.):
         return Wall(self.point(u, n, 0)[:2], self.point(v, n, 0)[:2],
                     (self.mitres[0] if u < 1e-6 else 0., self.mitres[1] if v > self.length-1e-6 else 0.))
@@ -52,6 +56,24 @@ def covers(w, v):
     offsets = [((p[0]-v.a[0])*v.n[0]+(p[1]-v.a[1])*v.n[1]) for p in (w.a, w.b)]
     middle = ((w.a[0]+w.b[0])/2-v.a[0])*v.u[0]+((w.a[1]+w.b[1])/2-v.a[1])*v.u[1]
     return max(map(abs, offsets)) < .02 and 0 < middle < v.length and w.n[0]*v.n[0]+w.n[1]*v.n[1] > .99
+
+
+def alike(w, v):
+    """Both walls look the same way. Walls of two storeys never do so to the last digit."""
+    return w.n[0]*v.n[0]+w.n[1]*v.n[1] > .99
+
+
+def meet(p, q):
+    """Whether two convex outlines, seen from above, share more than an edge."""
+    for ring in (p, q):
+        for a, b in zip(ring, [*ring[1:], ring[0]]):
+            size = math.dist(a, b)
+            if size > 1e-6:
+                n = (b[1]-a[1])/size, (a[0]-b[0])/size
+                s, t = ([x*n[0]+y*n[1] for x, y in o] for o in (p, q))
+                if max(s) < min(t)+.01 or max(t) < min(s)+.01:
+                    return False
+    return True
 
 
 def carries(w, v, u):

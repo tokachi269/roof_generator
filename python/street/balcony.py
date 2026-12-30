@@ -2,7 +2,7 @@
 """Balconies, their roofs, and what hangs there to dry."""
 import math
 
-from .parts import Wall
+from .parts import Wall, meet
 from .styles import SILVER
 
 # Households that dry their washing outside, April 2026: 40.9 % (Panasonic, 4700 answers).
@@ -11,9 +11,27 @@ CLOTHES = '#e6e4dd', '#dcdad2', '#c9cdd2', '#8f9db0', '#3f4a5c', '#2f3136', '#b7
 TOWELS = '#e8e6df', '#d8d2c4', '#b9c6cf', '#d7b9b2', '#c3cbb4', '#8ea0ad', '#cbb79b'
 
 
-def balcony(parts, wall, a, b, top, style, material, site, r):
+def depth_of(wall, a, b, site):
     """Up to the edge of the lot where the house stands close to it."""
-    depth = min(.95, *(site.own(wall.point(u, 0, 0)[:2], wall.n)-.08 for u in (a, b)))
+    return min(.95, *(site.own(wall.point(u, 0, 0)[:2], wall.n)-.08 for u in (a, b)))
+
+
+def _posts(wall, a, b, depth, door):
+    """Where the posts below a railing stand: at its ends, but beside whoever goes in at the
+    ``door`` (wall, place). Without room there the balcony hangs from the house."""
+    w, u = door
+    way = w.before(u-.75, u+.75, 1.8)
+    for at in (a, b-.06):
+        inside = -1 if at > a else 1
+        spots = (at+inside*.1*k for k in range(int((b-a)/.2)))
+        free = (v for v in spots if not meet(way, [wall.point(v+s, depth-.04+t, 0)[:2] for s, t in ((0, -.03), (.06, -.03), (.06, .03), (0, .03))]))
+        found = next(free, None)
+        if found is not None:
+            yield found
+
+
+def balcony(parts, wall, a, b, top, style, material, site, r, door):
+    depth = depth_of(wall, a, b, site)
     floor, rail = top+.02, 1.12
     if style.balcony == 'panel':
         # Upright boards of dull glass between posts on a low wall.
@@ -52,7 +70,7 @@ def balcony(parts, wall, a, b, top, style, material, site, r):
         for u in (a, b-.02):
             for k in range(1, 8):
                 parts.box(metal, wall, (u, u+.02), (depth*k/8, depth*k/8+.02), (floor+.1, floor+rail))
-        for u in (a, b-.06):
+        for u in _posts(wall, a, b, depth, door):
             parts.box(metal, wall, (u, u+.06), (depth-.07, depth-.01), (.1, floor))
     roofed = r.random() < (.4 if style.year < 2001 else .15 if style.year < 2015 else 0.)
     if roofed:

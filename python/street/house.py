@@ -6,11 +6,11 @@ import math
 from roof_generator.core.footprint import area
 
 from . import chance
-from .balcony import balcony as draw_balcony, loggia
+from .balcony import balcony as draw_balcony, depth_of, loggia
 from .equipment import drains, equipment
 from .fittings import fittings
 from .foot import within
-from .parts import Parts, Wall, along_wall, carries, covers, shared
+from .parts import Parts, Wall, alike, along_wall, carries, covers, meet, shared
 from .rooms import plan_rooms, program_of
 from .roofing import porch_roof
 from .skin import cracks, laps, strip, strips
@@ -177,10 +177,10 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
         _garage(parts, garage, second if style.second_place in ('ground', 'entrance') else wall,
                 second if style.second_place == 'ground' else wall, tops[0])
     for back, edge, spot, k in loggias:
-        front = second if style.second_place == 'balcony' or style.second_place == 'entrance' and edge.n == entrance[0].n else wall
+        front = second if style.second_place == 'balcony' or style.second_place == 'entrance' and alike(edge, entrance[0]) else wall
         loggia(parts, back, edge, spot, tops[k-1] if shared(edge, carry[k-1]) else tops[k-1]-.25, tops[k-1]+.02, tops[k], style, front, chance(seed, f'loggia {k}'))
     for balcony in balconies:
-        draw_balcony(parts, *balcony, style, second if style.second_place in ('ground', 'balcony') else wall, site, chance(seed, f'balcony {balcony[3]:.0f}'))
+        draw_balcony(parts, *balcony, style, second if style.second_place in ('ground', 'balcony') else wall, site, chance(seed, f'balcony {balcony[3]:.0f}'), entrance)
     if style.roofs == ('flat',):
         _parapet(parts, storeys, tops, style, wall)
     _porch(parts, entrance, style, [b for b in balconies if b[3] == tops[0]], recess, site,
@@ -532,16 +532,17 @@ def _porch(parts, entrance, style, balconies, recess, site, indoors, r):
     parts.box(tiles, wall, (a, b), (deep, deep+.3), (0, .2))
     # The wall that carries a roof stands before a door that is set back.
     front, middle, half = (recess[2], recess[2].length/2, recess[2].length/2+.12) if recess else (wall, u, 1.15)
-    above = any(b[0].n == front.n and b[1]-half < along_wall(b[0], front, middle) < b[2]+half for b in balconies)
+    over = [w.before(a, b, depth_of(w, a, b, site)) for w, a, b, _ in balconies]
     ahead = site.own(front.point(middle, 0, 0)[:2], front.n)-.05
-    if not indoors and not above and style.roofs != ('flat',) and style.year < 2011 and ahead > .7 and r.random() < (.7 if not recess else .5):
+    # Nothing reaches up into a balcony; that keeps the rain off as well.
+    if not indoors and not any(meet(front.before(middle-half-.1, middle+half+.1, 1.45), b) for b in over) and style.roofs != ('flat',) and style.year < 2011 and ahead > .7 and r.random() < (.7 if not recess else .5):
         # Roofed like the house, on two posts where it reaches out far.
         gabled, out = half < 1.6 and r.random() < .45, min(1.35 if not recess else .9, ahead)
         porch_roof(parts, front, middle-half, middle+half, 2.82, out, style, gabled)
         if out > 1.2:
             for v in (middle-half+.14, middle+half-.26):
                 parts.box((*style.walls, style.grime) if gabled else ('paint', style.trim, style.grime), front, (v, v+.12), (out-.335, out-.215), (BASE-.1, 2.72))
-    elif not (recess or indoors or any(b[0].n == wall.n and b[1] < u < b[2] for b in balconies)):
+    elif not (recess or indoors or any(meet(wall.before(u-.9, u+.9, .92), b) for b in over)):
         out = min(.9, room)
         if style.canopy:
             canopy(parts, wall, u-.9, u+.9, 2.8, out, style)
@@ -623,7 +624,7 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, v
             # Nor does it hang free before an entrance or a balcony that is set back.
             if any(k <= high and edge.n[0]*wall.n[0]+edge.n[1]*wall.n[1] > .9 and -.1 < _along(edge, wall.point(along, 0, 0)) < edge.length+.1 for edge, k in voids):
                 continue
-            if high and any(o.wall.n == wall.n and math.dist(o.wall.point(o.u, 0, 0)[:2], wall.point(along, 0, 0)[:2]) < o.width/2+.12
+            if high and any(alike(o.wall, wall) and math.dist(o.wall.point(o.u, 0, 0)[:2], wall.point(along, 0, 0)[:2]) < o.width/2+.12
                             for _, others, _ in floors[:high] for o in others):
                 continue
             foot = .05

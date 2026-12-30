@@ -6,12 +6,14 @@ import math
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from shapely.geometry import Point, Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import additions, belongings, chance, equipment, house as builder, plan, rooms
+from street.balcony import _posts
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
@@ -128,6 +130,31 @@ class Shutters(unittest.TestCase):
                             c, d = p.stretch(p.case)
                             self.assertTrue(d < a or b < c)
         self.assertGreater(cases, 8)
+
+
+class Entrances(unittest.TestCase):
+    def test_no_roof_over_the_door_reaches_into_a_balcony(self):
+        """On lots at any angle, where the walls of two storeys differ in the last digit."""
+        style = next(s for s in (style_of(1985, f'{k}', f'{k}', .4, .5, 2025, None) for k in range(40)) if s.balcony == 'rail' and s.roofs != ('flat',))
+        site = SimpleNamespace(own=lambda p, d: 4.)
+        always = SimpleNamespace(random=lambda: 0.)
+        for k in range(24):
+            turn = .1+k*math.pi/12
+            u, n = (math.cos(turn), math.sin(turn)), (math.sin(turn), -math.cos(turn))
+            at = [(3.+x*u[0]-y*n[0], 7.+x*u[1]-y*n[1]) for x, y in ((0, 0), (8.1, 0), (2.7, 0), (8.1, 0), (8.1, 6.))]
+            wall, over, beside = Wall(at[0], at[1]), Wall(at[2], at[3]), Wall(at[3], at[4])
+            for balcony, expected in (((over, 0., 3., 2.9), 0), ((over, 3.7, 5.4, 2.9), 1), ((beside, .1, 3., 2.9), 1)):
+                with mock.patch.object(builder, 'porch_roof') as roof, mock.patch.object(builder, 'canopy') as canopy:
+                    builder._porch(Parts(), (wall, 4.), style, [balcony], None, site, False, always)
+                self.assertEqual((roof.call_count, canopy.call_count), (expected, 0), (k, balcony[1:3]))
+
+    def test_the_posts_of_a_balcony_leave_the_way_to_the_door(self):
+        wall = Wall((0., 0.), (8., 0.))
+        self.assertEqual(list(_posts(wall, 1., 5., .95, (wall, 7.))), [1., 4.94])
+        first, second = _posts(wall, 1., 5., .95, (wall, 4.6))
+        self.assertEqual(first, 1.)
+        self.assertLess(second+.06, 4.6-.7)
+        self.assertEqual(list(_posts(wall, 4., 5.2, .95, (wall, 4.6))), [])
 
 
 class Houses(unittest.TestCase):
