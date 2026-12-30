@@ -162,7 +162,7 @@ only reflections show. All amounts are assumed; compare them against the sun, wh
 | Washing outside | 41 % of the houses on a day | measured, [Panasonic, 2026](https://panasonic.jp/topics/2026/05/000001201.html) |
 | Quilts over the balustrade | 12 % | assumed |
 | Railings before upper windows | 65 % before 1988, 25 % to 1994 | observed; shares assumed |
-| Plastic roofs over balconies | 40 % before 2001 | observed; share assumed |
+| Plastic roofs over balconies | 40 % before 2001, 15 % to 2014 | observed; share assumed |
 | Before a garden door | Step, deck (from 1988), plastic roof (before 2011) or poles for washing (before 2001) | observed; shares in `additions.py` assumed |
 | Room built on later | One storey, before 1988, 22 % where wall and garden have room for it | observed; share assumed |
 | Bicycles 55 %, a third below a cover, planters and pots, bins, a tap with its hose | Before bare stretches of wall, nearest to the door first | observed in most views; shares in `belongings.py` assumed |

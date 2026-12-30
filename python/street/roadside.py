@@ -3,6 +3,7 @@
 import math
 
 from . import chance
+from .belongings import planter
 from .car import MODELS, car
 from .foot import within
 from .parts import Wall
@@ -151,7 +152,21 @@ def _hedge(props, w, a, b, r):
 
 def _open_front(parts, props, w, a, b, deep, r):
     """New houses often leave the front open: a kerb of stones, a slender tree, a few posts."""
-    parts.box(('concrete', '#a7a39a', .2), w, (a, b), (-.14, -.02), (0, GROUND+.05))
+    if deep > 1.6 and r.random() < .35:
+        # A low bed edged with bricks.
+        bricks = 'facing', r.choice(BRICKS), 'brick', .3
+        for n in ((-.14, -.03), (-1.05, -.94)):
+            parts.box(bricks, w, (a, b), n, (0, GROUND+.24))
+        for u in ((a, a+.11), (b-.11, b)):
+            parts.box(bricks, w, u, (-.94, -.14), (0, GROUND+.24))
+        parts.box(('soil', 'earth'), w, (a+.11, b-.11), (-.94, -.14), (GROUND, GROUND+.19))
+    else:
+        parts.box(('concrete', '#a7a39a', .2), w, (a, b), (-.14, -.02), (0, GROUND+.05))
+        if r.random() < .3:
+            # Planters in a row at the road.
+            inner = Wall(w.point(b, -.15, 0)[:2], w.point(a, -.15, 0)[:2])
+            for k in range(min(r.randint(1, 4), int((b-a-.2)/.74))):
+                planter(parts, props, inner, .1+.74*k, GROUND, r)
     if b-a > 1.4 and r.random() < .35:
         wood, u = ('door', r.choice(('#5a3a28', '#6e4a30', '#4a3a30'))), a+.25
         for k in range(r.randint(4, 7)):
@@ -189,6 +204,7 @@ def _shed(parts, ring, walls, built, place, entrance, r):
 
 
 STALL = 2.5, 5.
+BRICKS = '#a9744f', '#8d6a55', '#b89a78', '#8f8a82'
 
 
 def open_ground(parts, props, place, kind, district):
@@ -283,6 +299,16 @@ def _parking(parts, props, front, a, b, deep, style, r):
     # Drain lids and a water meter in the slab.
     parts.tube(('metal', '#6d6e6c'), [front.point(a+.35, -.5, top+.02), front.point(a+.35, -.5, top+.026)], .09, 16)
     parts.box(('plastic', '#51687a'), front, (b-.7, b-.46), (-.9, -.74), (top+.02, top+.026))
+    lid = 'plastic', r.choice(('#9a9a94', '#7f8583'))
+    for k in range(r.randint(1, 3)):
+        x, y, _ = front.point(a+.22, -1.3-.95*k, 0)
+        if .95*k+1.5 < deep:
+            parts.tube(lid, [(x, y, top+.02), (x, y, top+.025)], r.choice((.09, .12)), 18)
+    if style.year >= 1996 and r.random() < .4:
+        # A slot that takes the rain off the slab.
+        parts.box(('metal', '#8b8e8c'), front, (a+.06, b-.06), (-.2, -.09), (top+.015, top+.024))
+        for k in range(int((b-a-.2)/.05)):
+            parts.box(('rubber', '#141414'), front, (a+.1+.05*k, a+.115+.05*k), (-.185, -.105), (top+.024, top+.0245))
     if 1981 <= style.year < 2011 and r.random() < .3:
         _folding_gate(parts, front, a, b)
     if style.shutter == 'roll' and style.year < 2011 and b-a > 2.4 and deep > 4.6 and r.random() < .4:
@@ -302,39 +328,6 @@ def _folding_gate(parts, front, a, b):
                     parts.tube(metal, [front.point(u+step*s, -.12, z), front.point(u+step*(1-s), -.12, z+.32)], .008, 5, False)
         if k % 4 == 0:
             parts.tube(('rubber', '#1b1b1c'), [front.point(u-.012, -.145, .155), front.point(u+.012, -.145, .155)], .035, 10)
-
-
-def bicycle(parts, x, y, z, heading, r):
-    c, s = math.cos(heading), math.sin(heading)
-    def at(u, h, v=0.):
-        return x+c*u-s*v, y+s*u+c*v, z+h
-    frame = 'metal', r.choice(('#8f9396', '#2b3c55', '#7a2f2a', '#d0cfc8', '#23382f'))
-    for u in (0., 1.08):
-        ring = [at(u+.33*math.cos(t), .335+.33*math.sin(t)) for t in (math.pi*k/14 for k in range(29))]
-        parts.tube(('rubber', '#1b1b1c'), ring, .017, 6, False)
-        for k in range(9):
-            t = 2*math.pi*k/9
-            parts.tube(('metal', '#a8aaab'), [at(u, .335), at(u+.32*math.cos(t), .335+.32*math.sin(t))], .0015, 3, False)
-        cover = [at(u+.37*math.cos(t), .335+.37*math.sin(t)) for t in (.35+math.pi*k/12 for k in range(10))]
-        parts.tube(('metal', '#9a9c9d'), cover, .014, 5)
-    for line, size in (([at(1.08, .335), at(.98, .62), at(.9, .95)], .014), ([at(.95, .72), at(.6, .36), at(.42, .32)], .018), ([at(.42, .3), at(.3, .8)], .015),
-                       ([at(0, .335), at(.42, .3)], .01), ([at(0, .335), at(.33, .66)], .009), ([at(.9, .95), at(.84, 1.02), at(.72, 1.02, .24)], .011),
-                       ([at(.84, 1.02), at(.72, 1.02, -.24)], .011), ([at(-.3, .72), at(.3, .72)], .012)):
-        parts.tube(frame, line, size, 7)
-    parts.tube(('rubber', '#1b1b1c'), [at(.14, .83), at(.3, .85), at(.4, .84)], [.085, .06, .03], 8)
-    # A basket of wire, narrower at its bottom.
-    wire = 'metal', '#77797a'
-    rings = [[at(1.22+u*q, h, v*q) for u, v in ((-.14, -.18), (.14, -.18), (.14, .18), (-.14, .18), (-.14, -.18))]
-             for h, q in ((.72, .8), (.8, .87), (.88, .94), (.96, 1.))]
-    for i, ring in enumerate(rings):
-        for a, b in zip(ring, ring[1:]):
-            parts.tube(wire, [a, b], .004 if i == 3 else .002, 4, False)
-    for a, b, c, d in zip(rings[0], rings[0][1:], rings[3], rings[3][1:]):
-        for k in range(8):
-            parts.tube(wire, [tuple(p+(q-p)*k/8 for p, q in zip(*e)) for e in ((a, b), (c, d))], .0016, 3, False)
-    for k in range(1, 8):
-        a, b, c, d, _ = rings[0]
-        parts.tube(wire, [tuple(p+(q-p)*k/8 for p, q in zip(*e)) for e in ((a, b), (d, c))], .0016, 3, False)
 
 
 def _park(parts, front, a, b, deep, r):
@@ -476,4 +469,10 @@ def _planting(props, front, a, b, deep, lush, r):
     for k in range(max(1, int((b-a)/3))):
         if b-a > 1.6 and deep > 1.8 and r.random() < lush:
             kind = r.choice(('tree', 'tree', 'conifer', 'broad' if deep > 3. and lush > .6 else 'slender'))
-            props.append((kind, *front.point(r.uniform(a+.7, b-.7), -min(deep*.5, 1.7), GROUND), r.uniform(.7, 1.15), r.uniform(0, 6.3)))
+            u, size = r.uniform(a+.7, b-.7), r.uniform(.7, 1.15)
+            if kind == 'conifer' and r.random() < .5:
+                # Golden cypresses were planted small and in pairs, and have grown.
+                kind = 'golden conifer'
+                if u+1.7 < b-.3:
+                    props.append((kind, *front.point(u+1.4, -min(deep*.5, 1.7), GROUND), size*r.uniform(.75, 1.1), r.uniform(0, 6.3)))
+            props.append((kind, *front.point(u, -min(deep*.5, 1.7), GROUND), size, r.uniform(0, 6.3)))

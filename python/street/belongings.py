@@ -2,8 +2,6 @@
 """What people keep outside at the foot of the house: bicycles, planters, bins, a tap with its hose."""
 import math
 
-from .roadside import bicycle
-
 # Seen in most street views, never counted.
 BICYCLE, COVERED, PLANTERS, BINS, TAP = .55, .3, .6, .3, .6
 
@@ -39,7 +37,7 @@ def belongings(parts, props, foot, entrance, ground, style, green, r):
                 if r.random() < COVERED:
                     _cover(parts, w, a+.02, r, ground)
                 else:
-                    bicycle(parts, x, y, ground, turn+r.uniform(-.05, .05), r)
+                    _bicycle(parts, x, y, ground, turn+r.uniform(-.05, .05), r)
     if r.random() < TAP and place(.4, .4, .3, False) is not None:
         ring = foot.built[-1]
         _tap(parts, ring, ground, style, r)
@@ -52,10 +50,10 @@ def belongings(parts, props, foot, entrance, ground, style, green, r):
         for _ in range(r.randint(1, 5)):
             spot = place(.68, .26, .4)
             if spot:
-                _planter(parts, props, *spot, ground, r)
+                planter(parts, props, *spot, ground, r)
 
 
-def _planter(parts, props, w, a, ground, r):
+def planter(parts, props, w, a, ground, r):
     """The common planter of 65 cm with small flowers, or two pots."""
     if r.random() < .35:
         for u in (.17, .5):
@@ -103,6 +101,39 @@ def _tap(parts, ring, ground, style, r):
     q = points[-1]
     points += [(q[0]+.02*nx, q[1]+.02*ny, ground+.2), (q[0]+.07*nx, q[1]+.07*ny, ground+.02), (q[0]+.3*nx-.1*ny, q[1]+.3*ny+.1*nx, ground+.012)]
     parts.tube(hose, points, .007, 6)
+
+
+def _bicycle(parts, x, y, z, heading, r):
+    c, s = math.cos(heading), math.sin(heading)
+    def at(u, h, v=0.):
+        return x+c*u-s*v, y+s*u+c*v, z+h
+    frame = 'metal', r.choice(('#8f9396', '#2b3c55', '#7a2f2a', '#d0cfc8', '#23382f'))
+    for u in (0., 1.08):
+        ring = [at(u+.33*math.cos(t), .335+.33*math.sin(t)) for t in (math.pi*k/14 for k in range(29))]
+        parts.tube(('rubber', '#1b1b1c'), ring, .017, 6, False)
+        for k in range(9):
+            t = 2*math.pi*k/9
+            parts.tube(('metal', '#a8aaab'), [at(u, .335), at(u+.32*math.cos(t), .335+.32*math.sin(t))], .0015, 3, False)
+        cover = [at(u+.37*math.cos(t), .335+.37*math.sin(t)) for t in (.35+math.pi*k/12 for k in range(10))]
+        parts.tube(('metal', '#9a9c9d'), cover, .014, 5)
+    for line, size in (([at(1.08, .335), at(.98, .62), at(.9, .95)], .014), ([at(.95, .72), at(.6, .36), at(.42, .32)], .018), ([at(.42, .3), at(.3, .8)], .015),
+                       ([at(0, .335), at(.42, .3)], .01), ([at(0, .335), at(.33, .66)], .009), ([at(.9, .95), at(.84, 1.02), at(.72, 1.02, .24)], .011),
+                       ([at(.84, 1.02), at(.72, 1.02, -.24)], .011), ([at(-.3, .72), at(.3, .72)], .012)):
+        parts.tube(frame, line, size, 7)
+    parts.tube(('rubber', '#1b1b1c'), [at(.14, .83), at(.3, .85), at(.4, .84)], [.085, .06, .03], 8)
+    # A basket of wire, narrower at its bottom.
+    wire = 'metal', '#77797a'
+    rings = [[at(1.22+u*q, h, v*q) for u, v in ((-.14, -.18), (.14, -.18), (.14, .18), (-.14, .18), (-.14, -.18))]
+             for h, q in ((.72, .8), (.8, .87), (.88, .94), (.96, 1.))]
+    for i, ring in enumerate(rings):
+        for a, b in zip(ring, ring[1:]):
+            parts.tube(wire, [a, b], .004 if i == 3 else .002, 4, False)
+    for a, b, c, d in zip(rings[0], rings[0][1:], rings[3], rings[3][1:]):
+        for k in range(8):
+            parts.tube(wire, [tuple(p+(q-p)*k/8 for p, q in zip(*e)) for e in ((a, b), (c, d))], .0016, 3, False)
+    for k in range(1, 8):
+        a, b, c, d, _ = rings[0]
+        parts.tube(wire, [tuple(p+(q-p)*k/8 for p, q in zip(*e)) for e in ((a, b), (d, c))], .0016, 3, False)
 
 
 def _cover(parts, w, a, r, ground):

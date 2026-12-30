@@ -54,7 +54,7 @@ def balcony(parts, wall, a, b, top, style, material, site, r):
                 parts.box(metal, wall, (u, u+.02), (depth*k/8, depth*k/8+.02), (floor+.1, floor+rail))
         for u in (a, b-.06):
             parts.box(metal, wall, (u, u+.06), (depth-.07, depth-.01), (.1, floor))
-    roofed = style.year < 2001 and r.random() < .4
+    roofed = r.random() < (.4 if style.year < 2001 else .15 if style.year < 2015 else 0.)
     if roofed:
         light_roof(parts, wall, a-.2, b+.2, floor+2.42, depth+.25, (depth-.1, floor+1.1), style, r)
     # Arms for the laundry pole and the pole itself: below the roof, or on the wall, higher where

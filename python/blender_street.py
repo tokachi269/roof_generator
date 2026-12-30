@@ -99,7 +99,7 @@ def plants():
             for side in (1, -1):
                 half = (0, -1), (.27, -.62), (.42, -.05), (.3, .5), (0, 1)
                 parts.face(('leaf', color), *(tuple(c[i]+k*(side*s*u[i]+t*v[i]+s*fold[i]) for i in range(3)) for s, t in half[::side]))
-    for kind in ('shrub', 'ball', 'loose', 'hedge', 'tree', 'slender', 'conifer', 'broad', 'flower', 'pot', 'flower pot', 'tall pot', 'weed'):
+    for kind in ('shrub', 'ball', 'loose', 'hedge', 'tree', 'slender', 'conifer', 'golden conifer', 'broad', 'flower', 'pot', 'flower pot', 'tall pot', 'weed'):
         r, parts = chance('plants', kind), Parts()
         if kind == 'shrub':
             for _ in range(7):
@@ -134,12 +134,12 @@ def plants():
                 for t in (.42, .52, .62, .72, .82, .92, 1.):
                     c = lean*t*t*math.cos(a)+r.uniform(-.22, .22), lean*t*t*math.sin(a)+r.uniform(-.22, .22), 3.1*t
                     leaves(parts, r, c, (.3, .3, .2), 150, .042, '#6f8a45')
-        elif kind == 'conifer':
+        elif kind.endswith('conifer'):
             parts.tube(('bark', '#6a5c4c'), [(0, 0, 0), (0, 0, .5)], .05, 7)
             for k in range(11):
                 z = .25+.21*k
                 wide = .46*(1-(k/11)**1.7)+.05
-                leaves(parts, r, (0, 0, z), (wide, wide, .22), 560, .03, '#4c6340')
+                leaves(parts, r, (0, 0, z), (wide, wide, .22), 560, .03, '#4c6340' if kind == 'conifer' else '#84803a')
         elif kind == 'broad':
             parts.tube(('bark', '#5f5346'), [(0, 0, 0), (.06, .03, 1.2), (.0, .1, 2.4), (.12, .04, 4.)], [.13, .11, .08, .03], 10)
             for _ in range(26):
