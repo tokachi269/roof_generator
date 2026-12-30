@@ -111,6 +111,12 @@ class Houses(unittest.TestCase):
         again = house_on(self.places[0], DISTRICT)
         self.assertEqual(again.parts.faces, self.houses[0].parts.faces)
 
+    def test_plans_saved_before_they_named_the_street_still_build(self):
+        house = self.houses[0]
+        saved = {k: v for k, v in house.plan.items() if k != 'street'}
+        again = house_on(house.place, DISTRICT, saved)
+        self.assertEqual((again.plan, again.year, again.storeys), (house.plan, house.year, house.storeys))
+
     def test_a_small_edit_keeps_house_and_style(self):
         for place, house in zip(self.places[:3], self.houses):
             moved = [(x+.06*math.cos(i), y+.06*math.sin(i)) for i, (x, y) in enumerate(place.points)]

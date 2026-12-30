@@ -78,7 +78,8 @@ def house_on(place, district, plan=None, builder=None):
     names who built a row of houses, which then share their year and style."""
     key, ring = place.key, tuple(place.points)
     # An edit may turn the front of a corner lot to the other road, but not the age of its house.
-    street = plan['street'] if plan else f"{key.rsplit('/', 1)[0]}/{place.street}"
+    # Towns saved before plans named the street go by the one the house faces.
+    street = (plan or {}).get('street') or f"{key.rsplit('/', 1)[0]}/{place.street}"
     year = year_of(builder, district) if builder else year_of(key, district, street)
     district = on_street(district, street)
     style = style_of(year, builder or key, key, district.price, district.upkeep, district.now, renewed(key, year, district))
