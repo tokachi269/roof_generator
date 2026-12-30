@@ -20,6 +20,11 @@ from .footprint import area
 MODULE = .91
 SHORTEST_WALL = .9
 CAR = 2.5, 5.
+# As far as a house stands back from its road when land is left: behind a car and a way past it,
+# or behind a few steps and a bed.
+BEHIND_CAR, BEHIND_BED = 6.5, 2.5
+# How much the open land is wanted in the sun, against one at the road.
+SUNNY = .8
 
 
 @dataclass(frozen=True)
@@ -158,6 +163,8 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
         return kept[1], plan
     # Most houses have equal floors. Their ground floor keeps the limits of the top.
     share = 1. if rng.random() < .65 else rng.uniform(.6, .85)
+    # Not everybody uses the last strip behind the house.
+    back = rng.uniform(.6, 1.)
     found = []
     for height in ((elevations[-1], elevations[0]) if share == 1 else elevations[:1]):
         for x, y in directions.values():
@@ -170,6 +177,7 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
         return kept[1], plan
     if not found:
         raise UnsupportedRoofError('no house fits on the lot')
+    found = [(score, _settled(rules, outline, axis, height, slots, back), axis) for score, outline, axis in found]
     if kept and max(f[0] for f in found) < kept[0]+KEEP*wanted:
         return kept[1], plan
     storeys = [max(found, key=lambda f: f[0])[1:]]
@@ -187,6 +195,48 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
         left -= area(below)
     storeys = tuple(outline for outline, _ in storeys)
     return storeys, (lot, storeys)
+
+
+def _settled(rules, outline, axis, height, slots, share):
+    """The same house where its open land is of use: at the road and in the sun. What is left behind
+    it is a way to pass; ``share`` is how far it goes there."""
+    north = rules.lot.north
+    roads = [e for e in rules.edges if e.road]
+    main = max(roads, key=lambda e: math.dist(e.start, e.end))
+    away = main.inward[0]+SUNNY*north[0], main.inward[1]+SUNNY*north[1]
+    parts = _convex_parts(outline)
+
+    def car(dx, dy):
+        moved = [[(x+dx, y+dy) for x, y in part] for part in parts]
+        return any(all(_apart(slot, part) for part in moved) for slot in slots)
+    parked, step = car(0., 0.), MODULE/2
+    at_road = min(main.depth(p) for p in outline)
+    # A car that found its place beside the house needs none before it.
+    furthest = max(BEHIND_CAR if parked and at_road >= CAR[1] else BEHIND_BED, at_road)
+
+    def fits(i, j):
+        dx, dy = step*(i*axis[0]-j*axis[1]), step*(i*axis[1]+j*axis[0])
+        if at_road+dx*main.inward[0]+dy*main.inward[1] > furthest or parked and not car(dx, dy):
+            return None
+        if not _clear(rules, tuple((x+dx, y+dy) for x, y in outline), height):
+            return None
+        return dx, dy
+    # Step by step, so that the house never jumps over what is in its way.
+    seen, edge, best = {(0, 0)}, [(0, 0)], (0., 0., 0.)
+    while edge:
+        i, j = edge.pop()
+        for spot in ((i+1, j), (i-1, j), (i, j+1), (i, j-1)):
+            move = None if spot in seen else fits(*spot)
+            seen.add(spot)
+            if move and move[0]*away[0]+move[1]*away[1] > -step:
+                edge.append(spot)
+                best = max(best, (round(move[0]*away[0]+move[1]*away[1], 6), *move))
+    for part in (share, 1.):
+        dx, dy = best[1]*part, best[2]*part
+        moved = tuple((x+dx, y+dy) for x, y in outline)
+        if _clear(rules, moved, height) and (not parked or car(dx, dy)):
+            return moved
+    return outline
 
 
 # A new house replaces the planned one when it is better by this share of the wanted
@@ -239,13 +289,20 @@ def _shift(rules, storeys, elevations):
         return all(_clear(rules, tuple((x+dx, y+dy) for x, y in o), z) for o, z in zip(storeys, elevations))
     if fits(0., 0.):
         return 0., 0.
-    for ring in range(1, 11):
-        r = ring*MODULE/10
-        for k in range(24):
-            shift = r*math.cos(k*math.pi/12), r*math.sin(k*math.pi/12)
-            if fits(*shift):
-                return shift
-    return None
+    # Every edge asks for a move of some length along its own direction. The smallest move that
+    # satisfies them all goes straight onto one of these lines or to where two of them meet.
+    lines = [(*e.inward, max(rules.distance(e, z)-min(map(e.depth, o)) for o, z in zip(storeys, elevations)))
+             for e in rules.edges]
+    moves = [(nx*far, ny*far) for nx, ny, far in lines]
+    for i, (nx, ny, far) in enumerate(lines):
+        for mx, my, other in lines[:i]:
+            turn = nx*my-ny*mx
+            if abs(turn) > 1e-3:
+                moves.append(((far*my-other*ny)/turn, (other*nx-far*mx)/turn))
+    # Where a lot turns inward a house may also pass beside the line of an edge.
+    moves += [(r*MODULE/10*math.cos(k*math.pi/12), r*MODULE/10*math.sin(k*math.pi/12))
+              for r in range(1, 11) for k in range(24)]
+    return next((m for m in sorted(moves, key=lambda m: math.hypot(*m)) if math.hypot(*m) <= MODULE+1e-9 and fits(*m)), None)
 
 
 def _smaller_houses(storeys):

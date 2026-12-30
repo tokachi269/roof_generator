@@ -2,15 +2,20 @@
 """What people keep outside at the foot of the house: bicycles, planters, bins, a tap with its hose."""
 import math
 
+from . import chance
+from .parts import Wall
+from .planting import grown, pots
+from .trifles import trifles
+
 # Seen in most street views, never counted.
 BICYCLE, COVERED, PLANTERS, BINS, TAP = .55, .3, .6, .3, .6
 
 
-def belongings(parts, props, foot, entrance, ground, style, green, r):
+def belongings(parts, props, foot, entrance, ground, style, green, r, key):
     """Each thing stands before a bare stretch of wall, near the door first."""
     door = entrance[0].point(entrance[1], 0, 0)
 
-    def place(long, out, high, near=True):
+    def place(long, out, high, near=True, r=r):
         """A free stretch: (wall, start), the nearest to the door or any."""
         found = []
         for w in foot.walls:
@@ -51,22 +56,25 @@ def belongings(parts, props, foot, entrance, ground, style, green, r):
             spot = place(.68, .26, .4)
             if spot:
                 planter(parts, props, *spot, ground, r)
+    trifles(parts, place, ground, style, lambda topic: chance(key, topic))
 
 
 def planter(parts, props, w, a, ground, r):
     """The common planter of 65 cm with small flowers, or two pots."""
     if r.random() < .35:
-        for u in (.17, .5):
-            props.append((r.choice(('pot', 'flower pot', 'pot')), *w.point(a+u, .15, ground), r.uniform(.75, 1.1), r.uniform(0, 6.3)))
+        pots(props, w, a, a+.7, .15, ground, r, 1.)
         return
+    # Put down by hand, so never quite along the wall.
+    turn = r.uniform(-.06, .06)
+    w, a = Wall(w.point(a, -.34*turn, 0)[:2], w.point(a+1., .66*turn, 0)[:2]), 0.
     clay = 'plastic', r.choice(('#7a5a45', '#8a6a52', '#d6d2c6', '#5f6b57', '#a8a49a')), .25
     for (u0, u1), (n0, n1), (z0, z1) in (((.02, .66), (.05, .23), (.0, .16)), ((.0, .68), (.03, .25), (.16, .19))):
         parts.box(clay, w, (a+u0, a+u1), (n0, n1), (ground+z0, ground+z1))
     parts.box(('soil', 'earth'), w, (a+.03, a+.65), (.06, .22), (ground+.19, ground+.193))
-    kind = r.choice(('flower', 'flower', 'ball', 'loose'))
+    kind, size = r.choice((('azalea', .22), ('rose', .3), ('lavender', .5), ('lilyturf', .7), ('hydrangea', .24), ('weed', 1.)))
     for u in (.14, .34, .54):
         if r.random() < .88:
-            props.append((kind, *w.point(a+u+r.uniform(-.03, .03), .14, ground+.17), r.uniform(.22, .32), r.uniform(0, 6.3)))
+            props.append(grown(kind, w.point(a+u+r.uniform(-.03, .03), .14, 0), ground+.17, size, r))
 
 
 def _bin(parts, w, a, ground, r):
@@ -158,8 +166,4 @@ def _cover(parts, w, a, r, ground):
             z = high-.03*min(1., abs(s)/.3)**2-(high-.13-.03*math.sin(13*u+phase))*drop
             ring.append(w.point(a+u, n, ground+z))
         rings.append(ring)
-    for p, q in zip(rings, rings[1:]):
-        for k in range(around):
-            parts.face(skin, p[k], q[k], q[k+1], p[k+1])
-    parts.face(skin, *rings[0])
-    parts.face(skin, *rings[-1][::-1])
+    parts.surface(skin, [(p[k], q[k], q[k+1], p[k+1]) for p, q in zip(rings, rings[1:]) for k in range(around)]+[rings[0], rings[-1][::-1]])

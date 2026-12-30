@@ -16,6 +16,7 @@ LOW = ('bedroom', 11), ('entrance', 6), ('stairs', 5), ('bath', 4.5), ('wash', 4
 MIDDLE = ('living', 34), ('stairs', 5), ('toilet', 2.2)
 PLANS = 1200
 NARROW = {'living': 3.2, 'bedroom': 2.4, 'tatami': 2.4, 'bath': 1.5, 'entrance': 1.5}
+DOOR = 1.55, 15.      # the wall a door needs towards the road, and what a plan without it loses
 # What a metre of wall towards the sun is worth, up to the length of LONG.
 LIGHT, LONG = {'living': 2.2, 'tatami': .8, 'bedroom': .8}, 4.
 
@@ -152,7 +153,8 @@ def _light(kind, outer, toward):
     sun and the road."""
     sun, road = (max((min(b-a, LONG)*toward[i][k] for i, a, b in outer), default=-LONG) for k in (0, 1))
     if kind == 'entrance':
-        return 4*min(road, 1.7)
+        # Nobody walks around the house to its door; without a wall at the road all else counts less.
+        return 4*min(road, 1.7)-(DOOR[1] if road < DOOR[0] else 0.)
     if kind == 'stairs':
         return 0.
     if kind in LIGHT:

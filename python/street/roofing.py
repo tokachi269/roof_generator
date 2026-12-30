@@ -43,18 +43,19 @@ def porch_roof(parts, w, a, b, z, out, style, gabled):
         front, high = w.point(middle, out, z+rise), w.point(middle, 0, z+rise)
         rings = [[w.point(a, out, z), front, high, w.point(a, 0, z)][::-1], [front, w.point(b, out, z), w.point(b, 0, z), high][::-1]]
         face = [w.point(u, out-.16, h-thick) for u, h in ((a+.1, z), (b-.1, z), (middle, z+rise-.05))]
-        parts.face((*style.walls, style.grime), *face)
-        parts.shelter((*style.walls, style.grime))
+        parts.prism((*style.walls, style.grime), face, (-.05*w.n[0], -.05*w.n[1], 0.))
+        parts.shelter((*style.walls, style.grime), None, 5)
     else:
         rise = .36*out
         rings = [[w.point(a, out, z), w.point(b, out, z), w.point(b, 0, z+rise), w.point(a, 0, z+rise)]]
-    for ring in rings:
+    slopes = [Slope(ring) for ring in rings]
+    for ring in (s.ring for s in slopes):
         lower = [(x, y, h-thick) for x, y, h in ring]
         parts.face(trim, *lower[::-1])
         for i in range(4):
             j = (i+1) % 4
             parts.face(trim, lower[i], lower[j], ring[j], ring[i])
-    _cover(parts, [Slope(ring) for ring in rings], style)
+    _cover(parts, slopes, style)
 
 
 def _cover(parts, slopes, style):
@@ -104,7 +105,8 @@ def roofing(parts, specs, style, seed):
 
 
 def _tiles(parts, slope, shape, material):
-    """Every course is a sheet of waves whose lower edge lies on the course below."""
+    """Every course is a sheet of waves whose lower edge lies on the course below and shows how
+    thick a tile is."""
     wide, long, section = shape
     parts.face(('paint', BEHIND), *slope.ring)
     stops = [x for x, _ in section]
@@ -116,19 +118,21 @@ def _tiles(parts, slope, shape, material):
         return p+(q-p)*(x-a)/(b-a)+.012+.032*(1-(t-start)/long)
     for start, band in _bands(slope, long):
         s0, s1 = min(s for s, _ in band), max(s for s, _ in band)
+        rings = []
         cuts = [wide*(k+x) for k in range(math.floor(s0/wide), math.floor(s1/wide)+1) for x in stops[:-1]]
         for a, b in zip(cuts, cuts[1:]+[cuts[-1]+wide*(1-stops[-2])]):
             cell = _between(band, 0, a, b)
             if len(cell) < 3:
                 continue
             # The wave has a kink at both sides of the cell; inside it is straight.
-            ring = [slope.at(s, t, high(min(max(s, a+1e-7), b-1e-7), t, start)) for s, t in cell]
-            parts.face(material, *ring)
-            if start < slope.low+1e-6:
-                front = [(s, t) for s, t in cell if t < start+1e-6]
-                if len(front) == 2:
-                    (p, t), (q, _) = sorted(front)
-                    parts.face(material, slope.at(p, t, -.012), slope.at(q, t, -.012), slope.at(q, t, high(q-1e-7, t, start)), slope.at(p, t, high(p+1e-7, t, start)))
+            rings.append([slope.at(s, t, high(min(max(s, a+1e-7), b-1e-7), t, start)) for s, t in cell])
+            front = [(s, t) for s, t in cell if t < start+1e-6]
+            if len(front) == 2:
+                (p, t), (q, _) = sorted(front)
+                over = high(p+1e-7, t, start), high(q-1e-7, t, start)
+                under = (-.012, -.012) if start < slope.low+1e-6 else [h-.02 for h in over]
+                rings.append([slope.at(p, t, under[0]), slope.at(q, t, under[1]), slope.at(q, t, over[1]), slope.at(p, t, over[0])])
+        parts.surface(material, rings, slope.n)
 
 
 def _slabs(parts, slope, material):
@@ -142,10 +146,10 @@ def _slabs(parts, slope, material):
             a = wide*(k+shift)
             cell = _between(band, 0, a+.0025, a+wide-.0025)
             if len(cell) >= 3:
-                parts.face(material, *(slope.at(s, t, .002+lip*(1-(t-start)/long)) for s, t in cell))
+                parts.face(material, *(slope.at(s, t, .004+lip*(1-(t-start)/long)) for s, t in cell))
         edge = sorted(s for s, t in band if t < start+1e-6)
         if len(edge) > 1:
-            parts.face(material, *(slope.at(s, start, h) for s, h in ((edge[0], 0.), (edge[-1], 0.), (edge[-1], .002+lip), (edge[0], .002+lip))))
+            parts.face(material, *(slope.at(s, start, h) for s, h in ((edge[0], 0.), (edge[-1], 0.), (edge[-1], .004+lip), (edge[0], .004+lip))))
             parts.face(('paint', BEHIND), *(slope.at(s, t, .0015) for s, t in band))
 
 
@@ -159,8 +163,7 @@ def _seams(parts, slope, material):
             continue
         low, high = min(t), max(t)-.02
         c = [slope.at(a+s, u, h) for u in (low, high) for h in (0., .032) for s in (-.012, .012)]
-        for f in ((2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3), (0, 1, 3, 2)):
-            parts.face(material, *(c[i] for i in f))
+        parts.surface(material, [[c[i] for i in f] for f in ((2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3), (0, 1, 3, 2))], slope.n)
 
 
 def _edges(parts, slopes, style, paint):
@@ -226,12 +229,7 @@ def _ridge(parts, clay, a, b, level, style):
         u = tuple((b[k]-a[k])/math.dist(a, b)*way for k in range(3))
         face = [(-.15, -.05), (.15, -.05), (.12, z-.02), (.105, z+.07), (.05, z+.13), (-.05, z+.13), (-.105, z+.07), (-.12, z-.02)] if courses else \
             [(.1*math.cos(t), .03+.1*math.sin(t)) for t in (math.pi*k/6 for k in range(7))]
-        rings = [[tuple(p[k]+u[k]*n+left[k]*x+up[k]*y for k in range(3)) for x, y in face] for n in (-.02, .045)]
-        for ring in rings:
-            parts.face(clay, *ring)
-        for i in range(len(face)):
-            j = (i+1) % len(face)
-            parts.face(clay, rings[0][i], rings[1][i], rings[1][j], rings[0][j])
+        parts.prism(clay, [tuple(p[k]-.02*u[k]+left[k]*x+up[k]*y for k in range(3)) for x, y in face], [.065*x for x in u])
 
 
 def _round(parts, material, a, b, left, off, z, radius, long=.3):
@@ -245,9 +243,7 @@ def _round(parts, material, a, b, left, off, z, radius, long=.3):
         return [tuple(p[k]+left[k]*radius*grow*x+(radius*grow*y if k == 2 else 0.) for k in range(3)) for x, y in arc]
     for i in range(count):
         low, high = ring(i/count, 1.07), ring((i+1)/count, .96)
-        for k in range(len(arc)-1):
-            parts.face(material, low[k], low[k+1], high[k+1], high[k])
-        parts.face(material, *low[::-1])
+        parts.surface(material, [(low[k], low[k+1], high[k+1], high[k]) for k in range(len(arc)-1)]+[low[::-1]], (0., 0., 1.))
 
 
 def _purlins(parts, a, b, inward, paint):
@@ -298,18 +294,17 @@ def _louver(parts, ring, style):
     bar((-half, half), (high-.03, high), (0., .045))
     for x in ((-half, -half+.025), (half-.025, half)):
         bar(x, (-high, high), (0., .035))
-    parts.face(('paint', BEHIND), *(tuple(middle[k]+u[k]*x+n[k]*.004+(y if k == 2 else 0.) for k in range(3)) for x, y in ((-half, -high), (half, -high), (half, high), (-half, high))))
+    parts.surface(('paint', BEHIND), [[tuple(middle[k]+u[k]*x+n[k]*.004+(y if k == 2 else 0.) for k in range(3)) for x, y in ((-half, -high), (half, -high), (half, high), (-half, high))]], n)
     for k in range(7):
         y = -high+.05+.044*k
-        parts.face(metal, *(tuple(middle[i]+u[i]*x+n[i]*o+(z if i == 2 else 0.) for i in range(3))
-                            for x, o, z in ((-half, .03, y), (half, .03, y), (half, .006, y+.036), (-half, .006, y+.036))))
+        parts.surface(metal, [[tuple(middle[i]+u[i]*x+n[i]*o+(z if i == 2 else 0.) for i in range(3))
+                               for x, o, z in ((-half, .03, y), (half, .03, y), (half, .006, y+.036), (-half, .006, y+.036))]], n)
 
 
 def _bar(parts, material, a, b, left, up, x, y):
     """A box from a to b with its section given across and up."""
     c = [tuple(p[k]+left[k]*v+up[k]*w for k in range(3)) for p in (a, b) for w in y for v in x]
-    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
-        parts.face(material, *(c[i] for i in f))
+    parts.surface(material, [[c[i] for i in f] for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))])
 
 
 def _bands(slope, long):

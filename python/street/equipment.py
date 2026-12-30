@@ -2,8 +2,8 @@
 """What people fix to their house: cooling, gas and water heating, meters, aerial and solar panels."""
 import math
 
-from .fittings import shut
-from .parts import along_wall, carries, covers
+from .fittings import dish, shut
+from .parts import Wall, along_wall, carries, covers
 
 # Air conditioners per household of two and more, March 2023: 2.89 (Cabinet Office). They
 # stand for the rooms people stay in; the share is set to meet that number.
@@ -32,11 +32,64 @@ def equipment(parts, floors, rooms, balconies, roofs, style, site, r, tops, entr
     sides = sorted(walls, key=lambda w: w.n[0]*site.sun[0]+w.n[1]*site.sun[1])
     _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken)
     _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken)
-    if r.random() < (.6 if style.year < 2011 else .15):
-        _aerial(parts, roofs, r)
+    _reception(parts, floors, roofs, style, r, tops)
     if r.random() < style.solar:
         _solar(parts, roofs, site.sun)
     return meter
+
+
+# Of the houses before and after 2001 with waste pipes on the wall; later ones hide them inside.
+OUTSIDE = .65, .12
+
+
+def drains(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken):
+    """Pipes that lead waste water from the upper storeys down the wall, and the rain from
+    balconies, each where no window is in its way."""
+    tone = 'plastic', r.choice(('#a9a79f', '#b9b3a2', '#8d8c86', '#cfc9b9', '#6f5f52')), style.grime
+
+    def down(storey, w, u, high, radius, off):
+        """From ``high`` on the wall to the lid of its shaft in the ground."""
+        for k in range(storey):
+            if not shut(floors, k, w, u, radius+.05) or not any(carries(v, w, u) for v in floors[k][0]):
+                return None
+        g = next(v for v in floors[0][0] if carries(v, w, u))
+        x = along_wall(g, w, u)
+        if any(on is g and abs(x-v) < half+radius+.05 for on, v, half in taken) or g is entrance[0] and abs(x-entrance[1]) < 1.2:
+            return None
+        taken.append((g, x, radius+.03))
+        parts.tube(tone, [w.point(u, off, high), w.point(u, off, .02)], radius, 12)
+        for k in range(int((high-.5)/1.2)+1):
+            z = .45+1.2*k
+            parts.box(('metal', '#9a9c99', style.worn), w, (u-radius-.012, u+radius+.012), (0, off+radius*.6), (z, z+.022))
+            # Lengths are glued into sleeves.
+            if k % 2:
+                parts.tube(tone, [w.point(u, off, z+.3), w.point(u, off, z+.38)], radius+.006, 12)
+        c = w.point(u, off+.24, 0)
+        parts.tube(('plastic', '#8f918b', .3), [(*c[:2], .1), (*c[:2], .137)], .11, 16)
+        return g
+    if r.random() < OUTSIDE[style.year >= 2001]:
+        for storey in range(1, len(rooms)):
+            for kind, outer in rooms[storey]:
+                if kind not in ('toilet', 'bath', 'wash'):
+                    continue
+                for w in sorted(outer, key=lambda w: w.n[0]*site.road[0]+w.n[1]*site.road[1]):
+                    spots = [w.length*k/8 for k in range(1, 8)]
+                    u = next((u for u in spots if shut(floors, storey, w, u, .1, .5)), None)
+                    z = tops[storey-1]+.22
+                    if u is not None and down(storey, w, u, z, .05, .085):
+                        # It leaves the wall above the floor and breathes above.
+                        parts.tube(tone, [w.point(u, 0, z+.04), w.point(u, .085, z+.04), w.point(u, .085, z-.02)], .05, 12)
+                        if style.year < 1995 and shut(floors, storey, w, u, .1):
+                            parts.tube(tone, [w.point(u, .085, z), w.point(u, .085, tops[storey]-.55)], .024, 10)
+                            parts.tube(tone, [w.point(u, .085, tops[storey]-.55), w.point(u, .085, tops[storey]-.49)], .034, 10)
+                        break
+    for w, a, b, floor in balconies:
+        storey = tops.index(floor)+1
+        for u in r.sample((a+.14, b-.14), 2):
+            v = next((v for v in floors[storey-1][0] if carries(v, w, u)), None)
+            if v is not None and down(storey, w, u, floor-.42, .03, .05):
+                parts.tube(tone, [w.point(u, .05, floor-.44), w.point(u, .05, floor-.38), w.point(u, .16, floor-.34), w.point(u, .16, floor-.3)], .03, 10)
+                break
 
 
 def _free(floors, entrance, w, half, wanted, taken=()):
@@ -208,23 +261,81 @@ def _cooler(parts, w, u, low, bracket=False):
         parts.tube(('plastic', '#c9c6bd'), [w.point(c[0]+s*.238*math.cos(e), n+.302, c[1]+s*.238*math.sin(e)) for s in (-1, 1)], .003, 4)
 
 
-def _aerial(parts, roofs, r):
-    """Television aerial on a mast with guy wires."""
+# Every aerial of a town looks at the same transmitter.
+TRANSMITTER = -.6
+MAST = 'metal', '#a7a9a8', .4
+# Before the switch to digital in July 2011, and since, when flat ones came up: on the roof,
+# on a bracket at the wall, flat on the wall. Never counted.
+AERIALS = {False: (.6, .12, 0.), True: (.18, .1, .3)}
+
+
+def _reception(parts, floors, roofs, style, r, tops):
+    """How this household receives television; the others have it by cable."""
+    roof, bracket, flat = AERIALS[style.year >= 2009]
+    pick, turn = r.random(), TRANSMITTER+r.uniform(-.06, .06)
+    if pick < roof:
+        _mast(parts, roofs, style, turn, r)
+        return
+    storey = len(floors)-1
+    look = math.cos(turn), math.sin(turn)
+    if pick > roof+bracket+flat:
+        return
+    for w in sorted(floors[storey][0], key=lambda w: -(w.n[0]*look[0]+w.n[1]*look[1])):
+        for u in (.35, w.length-.35, w.length/2):
+            if w.n[0]*look[0]+w.n[1]*look[1] > -.3 and shut(floors, storey, w, u, .25):
+                high = tops[storey]
+                if pick < roof+bracket:
+                    for z in (high-1.1, high-.7):
+                        parts.tube(MAST, [w.point(u, 0, z), w.point(u, .5, z)], .012, 6)
+                    x, y, _ = w.point(u, .5, 0)
+                    parts.tube(MAST, [(x, y, high-1.25), (x, y, high+1.3)], .016, 8)
+                    _yagi(parts, x, y, high+1.2, turn, 20, 1.5, .27)
+                else:
+                    shell = 'plastic', r.choice(('#dedcd5', '#dedcd5', '#4a443f', '#8f8b84')), .15
+                    parts.box(shell, w, (u-.11, u+.11), (.03, .14), (high-1.25, high-.65))
+                    parts.box(MAST, w, (u-.03, u+.03), (0, .03), (high-1.05, high-.85))
+                    parts.tube(('rubber', '#26262a'), [w.point(u, .08, high-1.25), w.point(u, .015, high-1.33), w.point(u, .015, high-1.6)], .0045, 5)
+                return
+
+
+def _mast(parts, roofs, style, turn, r):
+    """A pole on a small stand on the ridge, held by wires, with what it has gathered over the years."""
     x, y, z = max((tuple(a+b for a, b in zip(v, s.location)) for s in roofs for v in s.vertices), key=lambda p: (round(p[2], 2), p[0]))
-    metal, top = ('metal', '#a7a9a8'), z+r.uniform(1.2, 1.9)
-    x -= .4
-    parts.tube(metal, [(x, y, z-.3), (x, y, top)], .016, 8)
+    analogue = style.year < 2009 and r.random() < .6
+    # In a valley between taller houses the pole grows.
+    top, x = z+(r.uniform(3., 4.2) if r.random() < .14 else r.uniform(1.3, 2.1)), x-.4
+    parts.tube(MAST, [(x, y, z-.02), (x, y, top)], .016, 8)
     for a in (.6, 2.2, 3.7, 5.3):
-        parts.tube(metal, [(x, y, z+.8), (x+1.1*math.cos(a), y+1.1*math.sin(a), z-.35)], .002, 3, False)
-    turn = -.6
+        c, s = math.cos(a), math.sin(a)
+        parts.tube(MAST, [(x+.03*c, y+.03*s, z+.32), (x+.24*c, y+.24*s, z-.07)], .009, 5)
+        for share, reach in ((.55, 1.1), (.8, 1.7))[:1+(top-z > 2.5)]:
+            parts.tube(MAST, [(x, y, z+share*(top-z)), (x+reach*c, y+reach*s, z-.32*reach)], .002, 3, False)
+    _yagi(parts, x, y, top-.05, turn, r.choice((13, 20, 20)), r.choice((1.1, 1.5)), .28)
+    if analogue:
+        # Nobody took down what the digital programme made useless.
+        _yagi(parts, x, y, top-.45, turn+r.choice((0., 0., .5)), r.choice((5, 8)), r.choice((1.1, 1.9)), .8)
+        if r.random() < .3:
+            _yagi(parts, x, y, top-.85, turn+r.uniform(.3, 1.4), 5, 1.1, 1.6)
+    if r.random() < .3:
+        look = -.55, -.55, .63
+        dish(parts, (x-.16, y-.16, z+.75), (x, y, z+.7), look)
+    parts.box(('plastic', '#d3d1c9', .4), Wall((x-.05, y-.03), (x+.05, y-.03)), (0, .1), (0, .05), (top-.72, top-.58))
+    # The cable goes down the pole and over the roof.
+    parts.tube(('rubber', '#26262a'), [(x+.02, y, top-.1), (x+.022, y, top-.6), (x+.02, y, z+.1), (x+.07, y+.05, z+.02)], .004, 5, False)
+
+
+def _yagi(parts, x, y, z, turn, count, long, size):
+    """A boom with ``count`` rods that grow shorter to the front, and a reflector at its back."""
     c, s = math.cos(turn), math.sin(turn)
-    for low, size, count in ((0., .3, 13), (.35, .75, 5)):
-        long = 1.25 if count > 5 else 1.
-        parts.tube(metal, [(x+c*(t-.4)*long, y+s*(t-.4)*long, top-.05-low) for t in (0, 1)], .009, 6)
-        for k in range(count):
-            t = (k/(count-1)-.4)*long
-            half = size*(.5-.12*k/count)
-            parts.tube(metal, [(x+c*t-q*s*half, y+s*t+q*c*half, top-.05-low) for q in (-1, 1)], .004, 5)
+    parts.tube(MAST, [(x+c*(t-.38)*long, y+s*(t-.38)*long, z) for t in (0, 1)], .009, 6)
+    for k in range(count):
+        t, half = (k/(count-1)-.38)*long, size*(.5-.14*k/count)
+        parts.tube(MAST, [(x+c*t-q*s*half, y+s*t+q*c*half, z) for q in (-1, 1)], .004, 5)
+    if count > 10:
+        t = -.38*long
+        for up in (-.09, -.045, .045, .09):
+            parts.tube(MAST, [(x+c*t-q*s*.17, y+s*t+q*c*.17, z+up) for q in (-1, 1)], .004, 5)
+        parts.tube(MAST, [(x+c*t, y+s*t, z-.1), (x+c*t, y+s*t, z+.1)], .006, 5)
 
 
 def _solar(parts, roofs, sun, wide=1.65, tall=1., margin=.35):

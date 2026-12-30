@@ -132,9 +132,26 @@ in the pictures the user collected in 2025; the shares are assumed.
 
 ## Gardens
 
-Shrubs line every boundary that lies more than 1.4 m from the house, trees stand before them where a crown has room, one or two
-per house in a suburb. Nearer to the house gravel covers the ground, on newer lots without interest in plants all of it.
+Every household keeps three trees, three shrubs and two low plants out of what was sold when it was built (`planting.py`):
+pines, camellias, persimmons and azaleas to 1987, golden cypresses, roses and red hedges to 2000, ash, olive and photinia since.
+Shrubs stand in groups of one kind along every boundary that lies more than 1.4 m from the house, trees before them where a crown
+has room, low plants along the edge. They touch but never grow into each other. Nothing stands quite upright, and pots stand
+neither in line nor level. Kinds seen in street pictures, shares assumed.
+
+There are about fifty kinds in three shapes each (`plants.py`), and no two plants of one shape have the same size, turn, lean or
+green. Leaves are rather pale and dull, as pictures of streets show; only camellias, citrus and yews are dark. The leaves stand
+in the order of their use: the first part of them, drawn larger, looks like the whole plant from further away.
+
+Weeds come up where there is earth: in the joint between lot and road, between slabs, along boundaries, never through a slab.
+Beside neglected houses nobody walks through the gap to the neighbour any more, and weeds fill it.
+
+Nearer to the house gravel covers the ground, on newer lots without interest in plants all of it.
 Lots larger than usual carry larger houses, with the square root of their size (assumed), so that no garden looks like a vacant lot.
+
+The middle of a block is seldom a garden: houses stand there with gaps to pass. So a house moves away from its road and to the
+north until only the usual gap is left behind it, at most 6.5 m where the car stands before it and 2.5 m otherwise (`core/lot.py`,
+lengths assumed). In the two test towns the deepest tenth of the land behind the houses shrank from 3.1 to 2.0 m and from 4.0 to
+2.6 m. What the sun does not reach there carries no beds, only a plant of the shade here and there (`planting.py`).
 
 ## Dirt
 
@@ -151,6 +168,8 @@ that sheds water onto it (`Parts.water`); the materials read the distance from i
 | Bare concrete ages all over | Even film, most below the top and at the foot, without a sharp border | measured in pictures, below |
 | Sun on roofs | The coat bleaches towards grey | observed (Adachi, Machida) |
 | Water that stays on roofs | Dark green growth at the lower edges of the courses, lichen spots, more to the north | moss after some ten years, [roofers](https://itp.ne.jp/kurashi-column/roof-exterior/article139/); amounts assumed |
+
+| Rust | On ribbed steel, sheets and shutters: from the nails, the cut edges and the laps, running down from there | observed |
 
 Dirt on walls only darkens the surface, so its texture stays visible. Paint resets the wall, not the
 garden wall. Compared with four street views, wall against asphalt in the same light:
@@ -187,6 +206,10 @@ only reflections show. All amounts are assumed; compare them against the sun, wh
 | Room built on later | One storey, before 1988, 22 % where wall and garden have room for it | observed; share assumed |
 | Vents | A hood for bath, toilet and most washrooms, one for every living room and bedroom since 2003, half of them since 1988; a large one for the kitchen, with a box over the fan before 1995 | ventilation of all rooms specified since 2003 (Building Standards Act); rest observed, shares assumed |
 | Satellite dish | 22 %, towards the southwest | assumed |
+| Aerial | To 2008: 60 % on the roof, half of these with their analogue rods, 12 % on a bracket; since then 18 %, 10 % and 30 % flat on the wall. All look at one transmitter | kinds observed; analogue ended in July 2011; shares assumed |
+| Balcony within the house | 30 % of the balconies since 1978 that do not reach a corner and leave the room behind 2.2 m | observed; share assumed |
+| Waste pipes on the wall | From toilets and baths upstairs, 65 % before 2001, 12 % since; every balcony with room for one has a rain pipe | observed; shares assumed |
+| Small tiled roof over a wide window | 40 % of 1978 to 2010 on houses with tiles or slates | observed; share assumed |
 | Telephone line on the wall | 75 % before 2001 | observed; share assumed |
 | Canopies above windows, shutters of ribbed steel | to 1987, a fifth of the shutters closed | observed; shares assumed |
 | Upright strip around windows | a third of the houses since 2001 | observed; share assumed |
@@ -207,6 +230,24 @@ the parking, and never below a balcony or before a window.
 | House grid | 910 mm | specified, common module |
 | L-shaped gutter blocks | 600 mm long | observed |
 | Floor area | 118.5 m² custom, 100.7 m² ready-built (2024) | measured, secondary source |
+
+## Lots without a house, and behind others
+
+- A lot at the road and one behind it with a strip of 2.5 to 3.1 m, where the land is too narrow for two fronts (`division.py`).
+  A strip needs two metres by law (Building Standards Act, article 43); how much less such a lot is worth is assumed.
+- Rented parking only where the cars take at least a third of the land. Otherwise the land is cut now and then, overgrown, covered
+  with black cloth, or a vegetable garden, some with a shack of steel sheets (`openland.py`). Shares assumed.
+- One lot in fifteen or so has the garbage of its street at the end of its fence (share assumed; Ikoma asks for a place for about
+  [15 households](https://www.city.ikoma.lg.jp/cmsfiles/contents/0000016/16017/settikijyun.pdf)). Six kinds (`garbage.py`): three walls about a
+  metre high with a concrete floor, open to the road, as [Kitamoto](https://www.city.kitamoto.lg.jp/material/files/group/47/kaihatsu-youkou08.pdf)
+  asks of new estates; a net alone, held down by bricks and bottles, as cities [sell it](https://www.city.hiratsuka.kanagawa.jp/common/200084980.pdf);
+  a net on a pipe; a folding cage of net; a galvanised cage with a lid; a cabinet with sliding doors. New estates have the solid
+  ones, old streets mostly nets (shares assumed). On half of them it is collection day; on the others the net is rolled up, the
+  cage folded flat and the bottle crates stacked.
+- Small things stand around a house for a reason (`trifles.py`): kerosene cans, a stepladder, brooms and shovels, blocks and roof
+  tiles left over, crates, a tub, bottles of water against cats, a glazed frog, a scooter with a ball, a milk box, a sleeping cat.
+  Kinds known from street pictures, except for the [bottles](https://newsable.asianetnews.com/lifestyle/the-mystery-of-water-bottles-on-japanese-streets-explained-sui7kt)
+  without a source; shares assumed.
 
 ## Roadside, observed
 
@@ -229,6 +270,8 @@ only looked at for comparison; none is stored or used as a texture.
 
 ## Open
 
+- Seventeen of 204 houses in the downtown test town and two of 139 in the suburb get no service line, mostly single storeys
+  between higher neighbours. Real ones have a small pole or a bracket of their own, which is not modelled.
 - Shares of builders, colours and shapes for the Tokyo area.
 - Apartment buildings: 44.9 % of all dwellings and 71.6 % in Tokyo are flats (measured, 2023,
   [Statistics Bureau](https://www.stat.go.jp/info/today/pdf/202.pdf)). They are not modelled yet.

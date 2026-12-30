@@ -17,6 +17,7 @@ from street.blocks import Side
 from street.division import Lot
 from street.parts import Parts, Wall
 from street.plan import NORTH, ground_on, house_on, place_of
+from street.planting import WEEDS, WILD
 from street.district import DISTRICTS, SUMIDA, District, builders, gas_of, read, renewed, storeys_of, year_of, zones
 from street.rooms import plan_rooms, program_of
 from street.styles import style_of
@@ -218,15 +219,47 @@ class Houses(unittest.TestCase):
         self.assertGreaterEqual(found, 16)
 
     def test_plants_stand_in_the_garden(self):
-        green = {'tree', 'broad', 'conifer', 'golden conifer', 'slender', 'shrub', 'ball', 'loose', 'flower'}
         count = 0
         for house in self.houses:
             ring, body = Polygon(house.place.points), Polygon(house.storeys[0])
-            for kind, x, y, *_ in house.props:
-                if kind in green:
+            for name, x, y, *_ in house.props:
+                kind = name.rpartition(' ')[0]
+                if kind not in WILD+WEEDS+('ivy',):
                     count += 1
                     self.assertTrue(ring.contains(Point(x, y)) and not body.contains(Point(x, y)), (house.place.key, kind))
         self.assertGreater(count, 10*len(self.houses))
+
+    def test_weeds_come_up_in_joints_and_not_through_slabs(self):
+        count = 0
+        for house in self.houses:
+            slabs = []
+            for key, (points, faces) in house.parts.faces.items():
+                if key[0] == 'asphalt' or key[:2] == ('concrete', '#918f88'):
+                    for f in faces:
+                        ring = [points[i] for i in f]
+                        flat = Polygon([p[:2] for p in ring])
+                        if flat.area > .1:
+                            slabs.append(flat.buffer(-.045))
+            for name, x, y, *_ in house.props:
+                if name.rpartition(' ')[0] in WILD+WEEDS:
+                    count += 1
+                    self.assertFalse(any(s.contains(Point(x, y)) for s in slabs), (house.place.key, name))
+        self.assertGreater(count, len(self.houses))
+
+    def test_a_loggia_lies_within_the_house(self):
+        found = 0
+        for k in range(24):
+            try:
+                house = house_on(lot(f'loggia {k}', [(0, 0), (11, 0), (11, 14), (0, 14)], {0: 5.}), DISTRICTS['suburb'])
+            except ValueError:
+                continue
+            front = min(p[1] for p in house.storeys[1]) if len(house.storeys) > 1 else 0.
+            for key, (points, _) in house.parts.faces.items():
+                if key[0] == 'deck' and any(abs(p[2]-3.32) < .005 for p in points):
+                    floor = [p for p in points if abs(p[2]-3.32) < .005]
+                    found += 1
+                    self.assertGreaterEqual(min(p[1] for p in floor), front-1e-6)
+        self.assertGreater(found, 0)
 
     def test_houses_stay_on_their_lot(self):
         for house in self.houses:

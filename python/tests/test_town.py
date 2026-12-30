@@ -15,7 +15,7 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from street.blocks import area, read_blocks
+from street.blocks import Side, area, read_blocks
 from street.division import Wanted, _fronts, divide
 from street.plan import place_of
 from street.town import _joined
@@ -105,6 +105,27 @@ class Lots(unittest.TestCase):
             back, _ = divide(ring, 'other', plan=plan)
             for a, b in zip(lots, back):
                 self.assertLess(shape(a.ring).symmetric_difference(shape(b.ring)).area, 1e-6)
+
+    def test_land_too_narrow_for_two_fronts_gets_a_lot_behind_the_other(self):
+        def land(w, d, lean=0.):
+            corners = (0., 0.), (w, 0.), (w+lean, d), (lean, d)
+            names = ('road', 1, 'left'), ('side', 1), ('side', 2), ('side', 3)
+            long = w, d, w, d
+            return [Side(p, name, (0., s), 5. if name[0] == 'road' else 0.) for p, name, s in zip(corners, names, long)]
+        ring = land(8.6, 29.)
+        lots, plan = divide(ring, 'deep', Wanted(115.))
+        self.assertEqual(len(lots), 2)
+        rear, ahead = sorted(lots, key=lambda lot: max(_fronts(lot.ring).values()))
+        self.assertGreaterEqual(max(_fronts(rear.ring).values()), 2.5)
+        self.assertGreaterEqual(max(_fronts(ahead.ring).values()), 4.6)
+        self.assertAlmostEqual(area(rear.ring)+area(ahead.ring), 8.6*29., places=6)
+        self.assertEqual(len(place_of(rear).fenced)+len(place_of(ahead).fenced), 2)
+        plan = json.loads(json.dumps(plan))
+        again, kept = divide(land(8.9, 29.3, .4), 'other', Wanted(115.), plan)
+        self.assertIs(kept, plan)
+        for a, b in zip(lots, again):
+            self.assertTrue(shape(b.ring).is_valid)
+            self.assertLess(shape(a.ring).hausdorff_distance(shape(b.ring)), 1.)
 
     def test_openings_without_room_for_a_kerb_between_are_one(self):
         self.assertEqual(_joined([(3, 'left', 6., 7.), (3, 'left', 0., 5.), (3, 'right', 5.5, 7.), (3, 'left', 9., 10.)]),

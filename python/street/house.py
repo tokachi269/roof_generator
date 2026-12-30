@@ -6,9 +6,10 @@ import math
 from roof_generator.core.footprint import area
 
 from . import chance
-from .balcony import balcony as draw_balcony
-from .equipment import equipment
+from .balcony import balcony as draw_balcony, loggia
+from .equipment import drains, equipment
 from .fittings import fittings
+from .foot import within
 from .parts import Parts, Wall, along_wall, carries, covers, shared
 from .rooms import plan_rooms, program_of
 from .roofing import porch_roof
@@ -17,6 +18,8 @@ from .windows import Window, door, window
 
 BASE = .4            # top of the foundation
 FLOOR = .58
+LOGGIA = .3           # of the balconies, never counted
+SMALL_ROOF = .4       # over a wide window of a house with tiles, never counted
 STOREY = .13         # from the top of a wall to the floor above it
 # Nominal sizes (width, height) of JSMA standard sashes.
 TERRACE = (2.56, 2.03), (1.69, 2.03), (1.69, 1.83)
@@ -79,7 +82,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     ground = garage.ground if garage else storeys[0]
     # Upper walls stand on these; a garage only takes away what is below them.
     carry = [_walls(o) for o in storeys]
-    floors, inside, balconies, stairs = [], [], [], None
+    floors, inside, balconies, loggias, stairs = [], [], [], [], None
     for k, outline in enumerate((ground, *storeys[1:])):
         name = ('ground', 'upper')[k] if k < 2 else f'storey {k}'
         rooms = plan_rooms(outline, program_of(k, len(storeys), area(outline)), site.sun, site.road, chance(seed, name), stairs)
@@ -93,7 +96,11 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
             walls = carry[k]
             lower_roof = {i: _roof_at(w, roofs, tops[k]-.8)+.12 for i, w in enumerate(walls) if not shared(w, carry[k-1])}
             openings, balcony = _upper_openings(rooms, walls, style, site, r, lower_roof, tops[k-1]+STOREY)
-            if balcony:
+            back = balcony and style.year >= 1978 and chance(seed, f'{name} loggia').random() < LOGGIA and _loggia(walls, openings, balcony, outline)
+            if back:
+                walls = back[0]
+                loggias.append((*back[1:], k))
+            elif balcony:
                 balconies.append((*balcony, tops[k-1]))
         floors.append((walls, openings, k))
         inside.append([(room.kind, [walls[i].part(a, b) for i, a, b in room.walls]) for room in rooms])
@@ -122,11 +129,12 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
             holes = [((o.u-o.width/2, o.u+o.width/2), (o.z, o.z+o.height)) for o in openings if o.wall is w]
             skin = chance(seed, f'skin {storey}/{i}')
             here = [o for o in openings if o.wall is w]
+            lapped = ()
             if material[0] == 'ribs':
-                laps(parts, material, w, (bottom_here, top), here, skin)
+                lapped = laps(parts, material, w, (bottom_here, top), here, skin)
             elif material[0] in ('mortar', 'stucco') and style.year < 1995 and style.grime > .3:
                 cracks(parts, w, (bottom_here, top), here, style.grime, skin)
-            parts.wall(material, w, (bottom_here, top), holes, sources=_sources(w, storey, floors, tops, style.roofs == ('flat',)))
+            parts.wall(material, w, (bottom_here, top), holes, sources=_sources(w, storey, floors, tops, style.roofs == ('flat',)), laps=lapped)
             for o in openings:
                 if o.wall is w:
                     if o.kind == 'door':
@@ -134,20 +142,27 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
                     else:
                         window(parts, o, style, chance(seed, f'{storey}/{i}/{o.u:.1f}'))
                         # Below a balcony no canopy is needed, and above one the eaves are near.
-                        if style.canopy and o.kind == 'slide' and o.width > 1. and not any(
+                        if style.canopy and o.kind == 'slide' and o.width > 1. and not any(w is back for back, *_ in loggias) and not any(
                                 covers(b[0], w) and b[1] < o.u < b[2] and b[3] in tops[max(storey-1, 0):storey+1] for b in balconies):
                             a, b = o.stretch(o.case)
                             canopy(parts, w, a-.12, b+.12, o.z+o.height+.08, .3 if storey else .38, style)
+                        elif not storey and 1978 <= style.year < 2011 and style.roof[0] in ('tile', 'slate') and o.kind in ('bay', 'slide') and o.width > 1.5 \
+                                and skin.random() < SMALL_ROOF and not any(covers(b[0], w) for b in balconies) \
+                                and o.u-o.width/2 > .3 and o.u+o.width/2 < w.length-.3 and site.own(w.point(o.u, 0, 0)[:2], w.n) > 1.2:
+                            # Its small roof is covered like the large one.
+                            low = o.z+o.height+(.3 if o.shutter == 'roll' else .1)
+                            if low+.34 < tops[0]:
+                                porch_roof(parts, w, o.u-o.width/2-.22, o.u+o.width/2+.22, low, .72, style, False)
             if not storey:
                 if style.second_place == 'door' and w is entrance[0]:
                     _facing(parts, second, w, entrance[1], [o for o in openings if o.wall is w])
                 parts.wall(('concrete', '#a5a39c', style.worn), _inset(w, .02), (0, BASE))
                 # Drip edge between wall and foundation.
-                parts.box(('metal', style.sash, style.worn), w, (-.012, w.length+.012), (0, .012), (BASE-.012, BASE+.01))
+                parts.box(('metal', style.sash, style.worn), w, (-.016, w.length+.016), (0, .016), (BASE-.012, BASE+.01))
                 if style.band and (not upper or any(covers(a, w) for a in carry[1])):
                     parts.box(('paint', style.band), w, (-.03, w.length+.03), (-.01, .03), (tops[0]-.2, tops[0]))
             if style.walls[0] == 'siding':
-                _corner(parts, w, material[1], bottom_here, top)
+                _corner(parts, walls, i, material[1], bottom_here, top)
     if style.second_place == 'strip':
         for w, a, b in strips(floors, style, site, chance(seed, 'strip')):
             strip(parts, second, w, a, b, floors, tops, BASE)
@@ -156,21 +171,27 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
         front = second if style.second_place not in ('', 'door', 'sides', 'strip') else wall
         parts.wall(front, edge, (tops[0]-.3, tops[0]))
         for u in ((0, .1), (edge.length-.1, edge.length)):
-            parts.box(front, edge, u, (-.9, 0), (tops[0]-.3, tops[0]-.02))
+            parts.box(front, edge, u, (-.9, -.004), (tops[0]-.298, tops[0]-.02))
         parts.polygon(('paint', '#cfcbc1'), spot[::-1], tops[0]-.28)
     if garage:
         _garage(parts, garage, second if style.second_place in ('ground', 'entrance') else wall,
                 second if style.second_place == 'ground' else wall, tops[0])
+    for back, edge, spot, k in loggias:
+        front = second if style.second_place == 'balcony' or style.second_place == 'entrance' and edge.n == entrance[0].n else wall
+        loggia(parts, back, edge, spot, tops[k-1] if shared(edge, carry[k-1]) else tops[k-1]-.25, tops[k-1]+.02, tops[k], style, front, chance(seed, f'loggia {k}'))
     for balcony in balconies:
         draw_balcony(parts, *balcony, style, second if style.second_place in ('ground', 'balcony') else wall, site, chance(seed, f'balcony {balcony[3]:.0f}'))
     if style.roofs == ('flat',):
         _parapet(parts, storeys, tops, style, wall)
     _porch(parts, entrance, style, [b for b in balconies if b[3] == tops[0]], recess, site,
            not recess and garage and not shared(entrance[0], carry[0]), chance(seed, 'porch'))
-    taken = _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess, garage)
-    meter = equipment(parts, floors, inside, balconies, roofs, style, site, chance(seed, 'equipment'), tops, entrance, taken)
+    voids = [(recess[2], 0)] if recess else []
+    taken = _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, voids+[(edge, k) for _, edge, _, k in loggias], garage)
+    drains(parts, floors, inside, balconies, style, site, chance(seed, 'drains'), tops, entrance, taken)
+    meter = equipment(parts, floors, inside, balconies+[(back, 0., back.length, tops[k-1]) for back, _, _, k in loggias], roofs, style, site, chance(seed, 'equipment'), tops, entrance, taken)
     fittings(parts, floors, inside, balconies, style, site, chance(seed, 'fittings'), tops, entrance, taken)
     high = [(o.wall, *o.stretch(o.case)) for o in floors[-1][1]]+[(w, a, b) for w, a, b, floor in balconies if upper and floor == tops[len(storeys)-2]]
+    high += [(edge, 0., edge.length) for _, edge, _, k in loggias if k == len(storeys)-1]
     return parts, entrance, meter, (floors[0][0], floors[0][1], taken), balconies, high
 
 
@@ -185,7 +206,7 @@ def canopy(parts, w, u0, u1, z, out, style):
     for a, b in ((0, 1), (1, 2), (2, 3)):
         parts.face(sheet, *(w.point(*p) for p in (low[a], low[b], top[b], top[a])))
     for u in (u0+.03, u1-.06):
-        parts.face(('paint', style.trim, style.grime), *(w.point(u, n, h) for n, h in ((0, rear), (0, rear-.16), (out*.6, edge+fall*.4-.02))))
+        parts.prism(('paint', style.trim, style.grime), [w.point(u, n, h) for n, h in ((0, rear), (0, rear-.16), (out*.6, edge+fall*.4-.02))], (.02*w.u[0], .02*w.u[1], 0.))
 
 
 def _facing(parts, material, w, u, openings, reach=1.3, high=2.78, thick=.015):
@@ -242,7 +263,7 @@ def _parapet(parts, storeys, tops, style, wall, high=PARAPET, thick=.14):
         for w in _walls(outline):
             if shared(w, above):
                 continue
-            parts.box(wall, w, (-.012, w.length+.012), (-thick, .012), (tops[k]-.2, tops[k]+high))
+            parts.box(wall, w, (-.018, w.length+.018), (-thick, .018), (tops[k]-.2, tops[k]+high))
             parts.box(('metal', style.trim), w, (-.03, w.length+.03), (-thick-.02, .03), (tops[k]+high, tops[k]+high+.05))
 
 
@@ -252,18 +273,44 @@ def _recess(walls, openings, entrance, depth=.91):
     Returns the new walls, the entrance on them, the old wall line above and the area.
     """
     front, u = entrance
-    i = next(k for k, w in enumerate(walls) if w is front)
-    before, after = walls[i-1], walls[(i+1) % len(walls)]
     near = [o for o in openings if o.wall is front and abs(o.u-u) < o.width/2+1.05]
     start = min(o.u-o.width/2 for o in near)-.22
     end = max(o.u+o.width/2 for o in near)+.22
+    found = _set_back(walls, openings, front, near, start, end, depth)
+    if not found:
+        return None
+    result, back, edge, spot = found
+    return result, (back, _along(back, front.point(u, 0, 0))), edge, spot
+
+
+def _along(w, p):
+    return (p[0]-w.a[0])*w.u[0]+(p[1]-w.a[1])*w.u[1]
+
+
+def _loggia(walls, openings, balcony, outline, depth=1.):
+    """A balcony below the roof of the house instead of before its wall, or None where the room
+    behind it would become too small."""
+    front, a, b = balcony
+    start, end = max(a, .35), min(b, front.length-.35)
+    near = [o for o in openings if o.wall is front and start < o.u < end]
+    if not near or end-start < 1.7 or any(not within(outline, front.point(u, -depth-2.2, 0)[:2]) for u in (start, (start+end)/2, end)) \
+            or any(o.u-o.width/2 < start+.1 or o.u+o.width/2 > end-.1 for o in near):
+        return None
+    # Its side walls take up what is left at a corner of the house.
+    return _set_back(walls, openings, front, near, start, end, depth, False)
+
+
+def _set_back(walls, openings, front, near, start, end, depth, corners=True):
+    """Move a stretch of a wall with the openings ``near`` it back, at a corner together with it."""
+    i = next(k for k, w in enumerate(walls) if w is front)
+    before, after = walls[i-1], walls[(i+1) % len(walls)]
     if any(o.wall is front and o not in near and o.u-o.width/2 < end+.1 and o.u+o.width/2 > start-.1 for o in openings):
         return None
 
     def square(side, last):
         free = all(not (o.u+o.width/2 > side.length-depth-.15 if last else o.u-o.width/2 < depth+.15) for o in openings if o.wall is side)
         return free and side.length > depth+1 and abs(side.u[0]*front.u[0]+side.u[1]*front.u[1]) < .02
-    left, right = start < .9 and square(before, True), end > front.length-.9 and square(after, False)
+    left, right = corners and start < .9 and square(before, True), corners and end > front.length-.9 and square(after, False)
     if left and right:
         return None
     start = 0. if left else max(start, .12)
@@ -285,7 +332,7 @@ def _recess(walls, openings, entrance, depth=.91):
     for o in near:
         o.wall, o.u = back, o.u-start
     result[i:i+1] = new
-    return result, (back, u-start), front.part(start, end), (p, q, b, a)
+    return result, back, front.part(start, end), (p, q, b, a)
 
 
 def _shutter_cases(openings):
@@ -325,9 +372,12 @@ def _inset(w, depth):
     return Wall(w.point(depth, -depth, 0)[:2], w.point(w.length-depth, -depth, 0)[:2])
 
 
-def _corner(parts, w, color, bottom, top):
-    for u in ((0, .04), (w.length-.04, w.length)):
-        parts.box(('paint', color), w, u, (0, .012), (bottom, top))
+def _corner(parts, walls, i, color, bottom, top, thick=.012):
+    """Mouldings cover the ends of the boards; those of two walls close the corner between them."""
+    w, after = walls[i], walls[(i+1) % len(walls)]
+    outward = w.u[0]*after.u[1]-w.u[1]*after.u[0] > 0
+    for u in ((0, .04), (w.length-.04, w.length+(thick if outward else 0.))):
+        parts.box(('paint', color), w, u, (0, thick), (bottom, top))
 
 
 class _Row:
@@ -490,7 +540,7 @@ def _porch(parts, entrance, style, balconies, recess, site, indoors, r):
         porch_roof(parts, front, middle-half, middle+half, 2.82, out, style, gabled)
         if out > 1.2:
             for v in (middle-half+.14, middle+half-.26):
-                parts.box((*style.walls, style.grime) if gabled else ('paint', style.trim, style.grime), front, (v, v+.12), (out-.32, out-.2), (BASE-.1, 2.72))
+                parts.box((*style.walls, style.grime) if gabled else ('paint', style.trim, style.grime), front, (v, v+.12), (out-.335, out-.215), (BASE-.1, 2.72))
     elif not (recess or indoors or any(b[0].n == wall.n and b[1] < u < b[2] for b in balconies)):
         out = min(.9, room)
         if style.canopy:
@@ -529,19 +579,16 @@ def _eaves(roofs):
     return found
 
 
-def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, recess, garage):
+def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, voids, garage):
     material, feet = ('plastic', style.gutter, style.grime), []
     for index, (a, b, n, pitch) in enumerate(_eaves(roofs)):
         eave = Wall(a[:2], b[:2])
         z = a[2]-.05
         # Half round channel with thickness, hanging just outside the edge.
-        profile = [(.06-.058*math.cos(t), -.058*math.sin(t)) for t in (math.pi*k/8 for k in range(9))]
-        for (p, q), (s, t) in zip(profile, profile[1:]):
-            for grow in (0, .006):
-                ring = [eave.point(u, .06+(x-.06)*(1+grow*17), z+y*(1+grow*17)) for u, x, y in ((0, p, q), (eave.length, p, q), (eave.length, s, t), (0, s, t))]
-                parts.face(material, *ring)
-        for u in (0, eave.length):
-            parts.face(material, *(eave.point(u, p, z+q) for p, q in profile))
+        inside, outside = ([(.06-q*math.cos(t), -q*math.sin(t)) for t in (math.pi*k/8 for k in range(9))] for q in (.058, .064))
+        parts.prism(material, [eave.point(0, n, z+y) for n, y in outside+inside[::-1]], (eave.u[0]*eave.length, eave.u[1]*eave.length, 0.))
+        for u in (0., eave.length-.004):
+            parts.prism(material, [eave.point(u, n, z+y) for n, y in inside], (eave.u[0]*.004, eave.u[1]*.004, 0.))
         # Snow guards: small metal angles in a row above the eave.
         if style.roof[0] in ('slate', 'seam'):
             count = int(eave.length/.45)
@@ -573,10 +620,9 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, r
                 p = wall.point(along, 0, 0)
                 if garage.start-.1 < (p[0]-garage.wall.a[0])*garage.wall.u[0]+(p[1]-garage.wall.a[1])*garage.wall.u[1] < garage.end+.1:
                     continue
-            if recess and recess[2].n[0]*wall.n[0]+recess[2].n[1]*wall.n[1] > .9:
-                p = wall.point(along, 0, 0)
-                if -.1 < (p[0]-recess[2].a[0])*wall.u[0]+(p[1]-recess[2].a[1])*wall.u[1] < recess[2].length+.1:
-                    continue
+            # Nor does it hang free before an entrance or a balcony that is set back.
+            if any(k <= high and edge.n[0]*wall.n[0]+edge.n[1]*wall.n[1] > .9 and -.1 < _along(edge, wall.point(along, 0, 0)) < edge.length+.1 for edge, k in voids):
+                continue
             if high and any(o.wall.n == wall.n and math.dist(o.wall.point(o.u, 0, 0)[:2], wall.point(along, 0, 0)[:2]) < o.width/2+.12
                             for _, others, _ in floors[:high] for o in others):
                 continue

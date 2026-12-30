@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What the surface of a wall shows: strips in another material, laps of sheet metal, cracks."""
+import math
 
 from .parts import Wall, covers
 
@@ -49,18 +50,20 @@ def strip(parts, material, w, a, b, floors, tops, base, thick=.014):
 
 
 def laps(parts, material, w, z, openings, r):
-    """Sheets of ribbed metal overlap at changing heights, held by rows of nails."""
-    u = 0.
+    """Sheets of ribbed metal overlap at changing heights, held by rows of nails: (start, end, height)."""
+    u, found = 0., []
     while u < w.length-.3:
         end = min(u+r.choice((.78, .78, 1.56, 2.34)), w.length)
         y = z[0]+r.uniform(.5, 1.7)
         while y < z[1]-.2:
             if not any(o.u-o.width/2-.06 < end and u < o.u+o.width/2+.06 and o.z-.1 < y < o.z+o.height+.3 for o in openings):
                 parts.box(material, w, (u, end), (-.004, .009), (y-.003, y+.003))
-                for k in range(int((end-u)/.18)):
-                    parts.box(('metal', '#6f6a62'), w, (u+.06+.18*k, u+.072+.18*k), (0, .011), (y+.025, y+.037))
+                found.append((u, end, y))
+                for k in range(math.ceil((u-.06)/.13), int((end-.071)/.13)+1):
+                    parts.box(('metal', '#6f6a62'), w, (.059+.13*k, .071+.13*k), (0, .011), (y+.025, y+.037))
             y += 1.82
         u = end
+    return found
 
 
 def cracks(parts, w, z, openings, age, r):

@@ -29,6 +29,19 @@ LOTS = {
 TOPS = 3.3, 6.15
 
 
+class OpenLand(unittest.TestCase):
+    """What a house leaves of its lot lies at the road or in the sun, and not in the middle of the
+    block: behind it is a way to pass."""
+    def test_a_deep_lot_is_open_in_front_and_not_behind(self):
+        for north in ((0., 1.), (1., 0.)):
+            for depth in (16., 18.):
+                for seed in range(6):
+                    lot = Lot(((0, 0), (9.5, 0), (9.5, depth), (0, depth)), {0: 5}, north)
+                    house = house_on_lot(lot, TOPS, LotLimits(coverage=.45), seed)[0]
+                    front, behind = min(p[1] for p in house), depth-max(p[1] for p in house)
+                    self.assertGreater(front, behind, (north, depth, seed))
+
+
 class Houses(unittest.TestCase):
     def assert_fits(self, lot, storeys, limits=LotLimits()):
         whole = Polygon(lot.points)

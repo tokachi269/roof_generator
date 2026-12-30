@@ -53,6 +53,7 @@ def car(parts, x, y, heading, ground, r, longest=9.):
     count = round(length/.045)
     rows = [section(length*k/count) for k in range(count+1)]
     pillar = [w for w in ({'kei': (1.62, 2.62), 'compact': (2.3, 3.2), 'van': (2.1, 3.25)}[kind])]
+    skins = {}
     for k in range(count):
         u = length*(k+.5)/count
         slope = abs(rows[k+1][-1][1]-rows[k][-1][1])/(length/count)
@@ -72,16 +73,18 @@ def car(parts, x, y, heading, ground, r, longest=9.):
                 material = 'plastic', '#7c1512'
             for side in (1, -1):
                 q = [place(length*(k+a)/count, side*rows[k+a][j+b][0], rows[k+a][j+b][1]) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
-                parts.face(material, *(q if side < 0 else q[::-1]))
+                skins.setdefault(material, []).append(q if side > 0 else q[::-1])
+    for material, rings in skins.items():
+        parts.surface(material, rings)
     # Front and rear close the body.
     for row, u, turn in ((rows[0], 0., 1), (rows[-1], length, -1)):
         ring = [(v, z) for v, z in row]+[(-v, z) for v, z in row[-2::-1]]
         parts.face(paint, *(place(u, v, z) for v, z in ring[::turn]))
         low, high = row[0][1], row[-1][1]
-        parts.face(('rubber', '#1b1b1c'), *(place(u-.004*turn, v, z) for v, z in ((-.5, low+.02), (.5, low+.02), (.46, low+.17), (-.46, low+.17))))
+        parts.face(('rubber', '#1b1b1c'), *(place(u-.004*turn, v, z) for v, z in ((-.5, low+.02), (.5, low+.02), (.46, low+.17), (-.46, low+.17))[::turn]))
         plate = ('plastic', '#c4a23a') if kind == 'kei' else ('plastic', '#d9d9d5')
         h = low+.2 if turn > 0 else low+.3
-        parts.face(plate, *(place(u-.012*turn, v, z) for v, z in ((-.165, h), (.165, h), (.165, h+.165), (-.165, h+.165))))
+        parts.face(plate, *(place(u-.012*turn, v, z) for v, z in ((-.165, h), (.165, h), (.165, h+.165), (-.165, h+.165))[::turn]))
         if turn > 0:
             for k in range(4):
                 z = low+.38+(high-low-.42)*k/4

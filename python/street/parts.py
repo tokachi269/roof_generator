@@ -4,9 +4,12 @@ import math
 
 
 class Wall:
-    """Frame of an upright plane: u along a-b, n to its right, outward for a ccw outline."""
-    def __init__(self, a, b):
-        self.a, self.b = a, b
+    """Frame of an upright plane: u along a-b, n to its right, outward for a ccw outline.
+
+    ``mitres`` tell how much further along what is built on the inner side begins and stops for
+    each metre it stands back, so that it meets what is built at the next boundary."""
+    def __init__(self, a, b, mitres=(0., 0.)):
+        self.a, self.b, self.mitres = a, b, mitres
         self.length = math.dist(a, b)
         self.u = (b[0]-a[0])/self.length, (b[1]-a[1])/self.length
         self.n = self.u[1], -self.u[0]
@@ -15,7 +18,29 @@ class Wall:
         return self.a[0]+u*self.u[0]+n*self.n[0], self.a[1]+u*self.u[1]+n*self.n[1], z
 
     def part(self, u, v, n=0.):
-        return Wall(self.point(u, n, 0)[:2], self.point(v, n, 0)[:2])
+        return Wall(self.point(u, n, 0)[:2], self.point(v, n, 0)[:2],
+                    (self.mitres[0] if u < 1e-6 else 0., self.mitres[1] if v > self.length-1e-6 else 0.))
+
+    def cut(self, u, n):
+        """The place ``u`` for something at the distance ``n``, moved to the mitre at an end."""
+        if u < 1e-6:
+            return u-n*self.mitres[0]
+        return u+n*self.mitres[1] if u > self.length-1e-6 else u
+
+
+def mitred(ring, first, last):
+    """The boundaries of a lot; what stands inside ``first`` at its start and inside the one before
+    at its end, as ``last`` says, is cut along the line that halves the corner."""
+    count, cuts = len(ring), []
+    for i, p in enumerate(ring):
+        cuts.append(0.)
+        if first[i] and last[i-1]:
+            (ax, ay), (bx, by) = ((q[0]-p[0], q[1]-p[1]) for q in (ring[i-1], ring[(i+1) % count]))
+            turn = math.atan2(bx*ay-by*ax, bx*ax+by*ay) % (2*math.pi)
+            # In a corner that is almost a point the pieces simply cross.
+            if .5 < turn < 5.8:
+                cuts[-1] = 1/math.tan(turn/2)
+    return [Wall(a, b, (cuts[i], cuts[(i+1) % count])) for i, (a, b) in enumerate(zip(ring, ring[1:]+ring[:1]))]
 
 
 def shared(w, walls):
@@ -48,6 +73,8 @@ class Parts:
         # Per material and face what sheds water onto it, unless it is the free upper edge of the
         # face: how much higher it is and whether it is a sill, or nothing.
         self.water = {}
+        # Where the pattern of a material begins: per material (first face, how many, Wall).
+        self.laid = {}
 
     def face(self, material, *points):
         vertices, faces = self.faces.setdefault(material, ([], []))
@@ -56,9 +83,54 @@ class Parts:
 
     def box(self, material, wall, u, n, z):
         """A box from three intervals in the frame of a wall."""
-        c = [wall.point(u[i], n[j], z[k]) for k in (0, 1) for j in (0, 1) for i in (0, 1)]
+        u, n, z = sorted(u), sorted(n), sorted(z)
+        self._lay(material, wall, 6)
+        c = [wall.point(wall.cut(u[i], n[j]), n[j], z[k]) for k in (0, 1) for j in (0, 1) for i in (0, 1)]
         for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
             self.face(material, *(c[i] for i in f))
+
+    def _lay(self, material, wall, count):
+        self.laid.setdefault(material, []).append((len(self.faces.get(material, ((), ()))[1]), count, wall))
+
+    def surface(self, material, rings, out=None):
+        """Faces that meet in one surface. They share their corners, and so are shaded as one
+        where they turn gently. A closed surface looks outwards, an open one towards ``out``."""
+        vertices, faces = self.faces.setdefault(material, ([], []))
+        found, turned = {}, []
+        for ring in rings:
+            face = []
+            for p in ring:
+                key = round(p[0], 5), round(p[1], 5), round(p[2], 5)
+                if key not in found:
+                    found[key] = len(vertices)
+                    vertices.append(p)
+                if not face or face[-1] != found[key]:
+                    face.append(found[key])
+            if len(face) > 1 and face[0] == face[-1]:
+                face.pop()
+            if len(face) > 2:
+                turned.append(tuple(face))
+        middle = [sum(vertices[i][k] for i in found.values())/max(len(found), 1) for k in range(3)]
+        side = 0.
+        for face in turned:
+            o = vertices[face[0]]
+            for i, j in zip(face[1:], face[2:]):
+                n = _cross([x-y for x, y in zip(vertices[i], o)], [x-y for x, y in zip(vertices[j], o)])
+                side += sum(a*b for a, b in zip(n, out or [x-y for x, y in zip(o, middle)]))
+        faces += turned if side > 0 else [f[::-1] for f in turned]
+
+    def slab(self, material, rows, by):
+        """A sheet through rows of points with its thickness ``by``, which may be thin."""
+        back = [[tuple(a+b for a, b in zip(p, by)) for p in row] for row in rows]
+        rings = [(g[i][j], g[i+1][j], g[i+1][j+1], g[i][j+1])[::way] for g, way in ((rows, 1), (back, -1)) for i in range(len(rows)-1) for j in range(len(rows[0])-1)]
+        rim = [(0, j) for j in range(len(rows[0]))]+[(i, -1) for i in range(1, len(rows))]+[(-1, j) for j in range(len(rows[0])-2, -1, -1)]+[(i, 0) for i in range(len(rows)-2, 0, -1)]
+        rings += [(rows[i][j], rows[k][m], back[k][m], back[i][j]) for (i, j), (k, m) in zip(rim, rim[1:]+rim[:1])]
+        self.surface(material, rings)
+
+    def prism(self, material, ring, by):
+        """A flat outline with its thickness ``by``."""
+        back = [tuple(a+b for a, b in zip(p, by)) for p in ring]
+        self.surface(material, [ring, back[::-1], *((q, p, a, b) for p, q, a, b in zip(ring, ring[1:]+ring[:1], back, back[1:]+back[:1]))])
 
     def tube(self, material, points, radius, sides=10, caps=True):
         """A round pipe along a polyline; the radius may change per point."""
@@ -85,34 +157,39 @@ class Parts:
             faces.append(tuple(range(start, start+sides)))
             faces.append(tuple(reversed(range(start+(len(rings)-1)*sides, start+len(rings)*sides))))
 
-    def shelter(self, material, source=None):
-        """Name what sheds water onto the last face."""
-        self.water.setdefault(material, {})[len(self.faces[material][1])-1] = source
+    def shelter(self, material, source=None, count=1):
+        """Name what sheds water onto the last faces."""
+        last = len(self.faces[material][1])
+        self.water.setdefault(material, {}).update((k, source) for k in range(last-count, last))
 
-    def wall(self, material, wall, z, holes=(), reveal=.09, u=None, sources=None):
+    def wall(self, material, wall, z, holes=(), reveal=.09, u=None, sources=None, laps=()):
         """A wall face with rectangular holes ((u0, u1), (z0, z1)) and their sides.
 
         ``sources`` are the edges (u0, u1, z, sill) that shed water from above a wall that
-        goes on there or ends below a roof; without them its upper edge is free."""
+        goes on there or ends below a roof; without them its upper edge is free. At the ``laps``
+        (u0, u1, z) one sheet ends over the next."""
         u = u or (0., wall.length)
-        us = sorted({*u, *(x for h in holes for x in h[0]), *(x for s in sources or () for x in s[:2] if u[0] < x < u[1])})
+        start = len(self.faces.get(material, ((), ()))[1])
+        self._lay(material, wall, 0)
+        us = sorted({*u, *(x for h in holes for x in h[0]), *(x for s in (*(sources or ()), *laps) for x in s[:2] if u[0] < x < u[1])})
         for u0, u1 in zip(us, us[1:]):
             # One face from each edge that sheds water down to the next opening.
             low = z[0]
-            for z0, z1 in [*sorted(h[1] for h in holes if h[0][0] < (u0+u1)/2 < h[0][1]), (z[1], None)]:
+            for z0, z1 in [*sorted([*(h[1] for h in holes if h[0][0] < (u0+u1)/2 < h[0][1]), *((s[2], s[2]) for s in laps if s[0] < (u0+u1)/2 < s[1])]), (z[1], None)]:
                 if z0-low > 1e-6:
                     self.face(material, *(wall.point(a, 0, b) for a, b in ((u0, low), (u1, low), (u1, z0), (u0, z0))))
-                    if z1 is not None:
+                    if z1 is not None and z1 > z0:
                         self.shelter(material, (0., True))
-                    elif sources is not None:
+                    elif z1 is None and sources is not None:
                         above = [(s[2]-z0, s[3]) for s in sources if s[0] < (u0+u1)/2 < s[1]]
                         self.shelter(material, min(above, default=None))
                 low = max(low, z1 or low)
         for (u0, u1), (z0, z1) in holes:
             ring = (u0, z0), (u1, z0), (u1, z1), (u0, z1)
             for (a, b), (c, d) in zip(ring, ring[1:]+ring[:1]):
-                self.face(material, wall.point(a, 0, b), wall.point(a, -reveal, b),
-                          wall.point(c, -reveal, d), wall.point(c, 0, d))
+                self.face(material, wall.point(a, 0, b), wall.point(c, 0, d),
+                          wall.point(c, -reveal, d), wall.point(a, -reveal, b))
+        self.laid[material][-1] = start, len(self.faces[material][1])-start, wall
 
     def polygon(self, material, outline, z):
         self.face(material, *((x, y, z) for x, y in outline))

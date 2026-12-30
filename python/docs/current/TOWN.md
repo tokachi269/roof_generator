@@ -53,6 +53,9 @@
 | 家 → 引込線 | 取付点、向きの中心、受けられる角度、メーターの管の上端 | `street/drops.py`の`Attachment` |
 | 引込線 → 描画 | 家ごとの柱、線の点列、壁に沿う線 | `drops.json` |
 | 家 → 描画 | 材質の名前ごとの頂点と面、置く物の種類と位置 | Pythonの`Parts`。Web用の書き出しは未決 |
+| 置く物 | `House.props`と`Ground.props`の`(名前と形の番号, x, y, z, 大きさ, 回転, 傾き)`。傾きは回転の前にX軸のまわり。形は`street/plants.py`の`plant(名前)`が茎、葉、実で返す。葉は先頭から使うほど株全体の形になる順に並び、割合pだけ描くときは大きさを1/√pにする | Pythonと`plants.outline(葉, 割合)` |
+| 遠景用の細かさ | 面ごとの、つながった物の幅(m) | `street/surface.py`の`sizes(parts)` |
+| 模様の原点 | 頂点ごとの模様の位置(m)。貼った壁の端から始まる | `street/surface.py`の`laid(parts, 材質)` |
 | 前回 → 今回 | 街区ごとの敷地の境界線、敷地ごとの家の計画 | `plan.json` |
 
 線が近いことや交わることから、つながりを推測しない。道路と街区は区間のIDでつなぐ。
@@ -117,7 +120,7 @@ wireは変更しない。`tools/wire_roads`がwireのソースとWASMを読む�
 
 ## BlenderとWeb
 
-家の生成は`bpy`にもNumPyにも依存しないPythonである。Blenderは結果を表示するだけにする。
+家の生成は`bpy`にもNumPyにも依存しないPythonである。描く側のための`plants.py`と`surface.py`だけがNumPyを使う。Blenderは結果を表示するだけにする。
 
 | 段階 | 家を作る所 | Webでできること |
 |---|---|---|

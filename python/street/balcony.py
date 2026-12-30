@@ -29,7 +29,7 @@ def balcony(parts, wall, a, b, top, style, material, site, r):
                 u = (line.length-.04)*k/posts
                 parts.box(metal, line, (u, u+.04), (-.02, .02), (floor+low, floor+rail))
             parts.box(metal, line, (0, line.length), (-.03, .03), (floor+rail, floor+rail+.04))
-            parts.face(('glass', 'frosted'), *(line.point(u, 0, z) for u, z in ((0, floor+low+.04), (line.length, floor+low+.04), (line.length, floor+rail-.03), (0, floor+rail-.03))))
+            parts.box(('glass', 'frosted'), line, (.004, line.length-.004), (-.004, .004), (floor+low+.04, floor+rail-.03))
     elif style.balcony == 'wall':
         for u, v, n, m in ((a, a+.13, 0, depth), (b-.13, b, 0, depth), (a, b, depth-.13, depth)):
             parts.box(material, wall, (u, v), (n, m), (floor-.32, floor+rail))
@@ -40,7 +40,7 @@ def balcony(parts, wall, a, b, top, style, material, site, r):
         parts.tube(('metal', '#b9b8b3'), [wall.point(u, depth-.07, floor+rail+z) for u, z in ((a+.25, .03), (a+.25, .16), (b-.25, .16), (b-.25, .03))], .017, 8)
     else:
         metal = ('tin', style.rail, style.grime) if style.rail else ('metal', style.sash, style.worn)
-        parts.box(('paint', '#b8b4aa'), wall, (a, b), (0, depth), (floor-.12, floor))
+        parts.box(('paint', '#b8b4aa'), wall, (a+.003, b-.003), (0, depth-.003), (floor-.12, floor))
         for z in (floor+.08, floor+rail-.04):
             parts.box(metal, wall, (a, b), (depth-.04, depth), (z, z+.05))
             for u in (a, b-.04):
@@ -57,19 +57,51 @@ def balcony(parts, wall, a, b, top, style, material, site, r):
     roofed = r.random() < (.4 if style.year < 2001 else .15 if style.year < 2015 else 0.)
     if roofed:
         light_roof(parts, wall, a-.2, b+.2, floor+2.42, depth+.25, (depth-.1, floor+1.1), style, r)
-    # Arms for the laundry pole and the pole itself: below the roof, or on the wall, higher where
-    # a solid balustrade would keep the sun away.
-    z, long = floor+(1.9 if roofed else 1.6 if style.balcony == 'wall' and r.random() < .6 else 1.28), min(b-a-.5, 2.7)
+    # Below the roof, or on the wall, higher where a solid balustrade would keep the sun away.
+    a, b, long = _pole(parts, wall, a, b, floor+(1.9 if roofed else 1.6 if style.balcony == 'wall' and r.random() < .6 else 1.28), r)
+    edge = depth-.13 if style.balcony == 'wall' else depth-.05
+    if style.balcony != 'panel' and long > 1.5 and r.random() < .12:
+        u = r.uniform(a+.1, b-1.15)
+        _bedding(parts, wall, u, u+1., edge, depth, floor+rail+.04, r)
+
+
+def _pole(parts, wall, a, b, z, r):
+    """Arms for the laundry pole and the pole itself: (start, end, length)."""
+    long = min(b-a-.5, 2.7)
     a, b = (a+b-long)/2, (a+b+long)/2
     for u in (a+.4, b-.4):
         parts.box(('metal', SILVER), wall, (u, u+.03), (0, .55), (z, z+.03))
     parts.tube(('metal', '#c4c6c6'), [wall.point(u, .48, z+.045) for u in (a+.2, b-.2)], .016, 8)
     if r.random() < OUTSIDE:
         laundry(parts, wall, a+.45, b-.45, .48, z+.06, r)
-    edge = depth-.13 if style.balcony == 'wall' else depth-.05
-    if style.balcony != 'panel' and long > 1.5 and r.random() < .12:
-        u = r.uniform(a+.1, b-1.15)
-        _bedding(parts, wall, u, u+1., edge, depth, floor+rail+.04, r)
+    return a, b, long
+
+
+def loggia(parts, back, edge, spot, low, floor, top, style, material, r):
+    """A balcony within the house: ``back`` is the wall of the room, ``edge`` the line of the wall
+    around it, from ``low`` up to the balustrade and again below the roof."""
+    long, depth, rail, head = edge.length, math.dist(spot[1], spot[2]), 1.12, top-.42
+    metal = ('tin', style.rail, style.grime) if style.rail else ('metal', style.sash, style.worn)
+    barred = style.balcony == 'rail' or r.random() < .25
+    wall = floor+(.18 if barred else rail)
+    for z0, z1 in ((low, wall), (head, top)):
+        parts.wall(material, edge, (z0, z1))
+        parts.box(material, edge, (0, long), (-.12, -.004), (max(z0, floor-.1), z1-.001))
+    parts.box(metal, edge, (0, long), (-.135, .015), (wall, wall+.03))
+    if barred:
+        for z in (floor+.28, floor+rail-.04):
+            parts.box(metal, edge, (0, long), (-.085, -.045), (z, z+.045))
+        count = round(long/.115)
+        for k in range(1, count):
+            parts.box(metal, edge, (long*k/count-.01, long*k/count+.01), (-.075, -.055), (floor+.3, floor+rail-.03))
+        for u in (.0, long/2-.025, long-.05):
+            parts.box(metal, edge, (u, u+.05), (-.09, -.04), (wall, floor+rail-.03))
+    parts.box(('deck', '#8b8d88', style.grime), edge, (0, long), (-depth, -.12), (floor-.1, floor))
+    parts.polygon(('paint', '#cfcbc1'), spot[::-1], head+.003)
+    # What the drain does not swallow runs out through a short pipe.
+    u = r.choice((.18, long-.18))
+    parts.tube(('plastic', '#b9b8b2'), [edge.point(u, -.1, floor+.05), edge.point(u, .075, floor+.045)], .027, 10)
+    _pole(parts, back, 0., long, floor+(1.6 if not barred else 1.75), r)
 
 
 def light_roof(parts, wall, a, b, high, out, posts, style, r):
@@ -83,8 +115,7 @@ def light_roof(parts, wall, a, b, high, out, posts, style, r):
     # Waves of 76 mm run down the slope.
     count = round((b-a)/.038)
     row = [(a+(b-a)*k/count, .009 if k % 2 else -.009) for k in range(count+1)]
-    for (u, p), (v, q) in zip(row, row[1:]):
-        parts.face(sheet, at(u, 0, p), at(v, 0, q), at(v, out, q), at(u, out, p))
+    parts.slab(sheet, [[at(u, n, p) for u, p in row] for n in (0., out)], (0., 0., -.003))
     beams = max(2, round((b-a)/.9))
     for k in range(beams+1):
         u = a+.04+(b-a-.08)*k/beams
@@ -105,9 +136,7 @@ def _cloth(parts, color, corner, along, wide, high, wave, r, taper=0.):
         u = (t-.5)*wide*(1-taper*s)+.5*wide
         n = wave*(.25+.75*s)*math.sin(turn+folds*2*math.pi*t)
         return corner[0]+u*along[0]+n*out[0], corner[1]+u*along[1]+n*out[1], corner[2]-high*s
-    for i in range(columns):
-        for j in range(rows):
-            parts.face(('cloth', color), at(i, j+1), at(i+1, j+1), at(i+1, j), at(i, j))
+    parts.slab(('cloth', color), [[at(i, j) for i in range(columns+1)] for j in range(rows+1)], (.004*out[0], .004*out[1], 0.))
 
 
 def laundry(parts, wall, a, b, n, z, r):
@@ -149,7 +178,7 @@ def _shirt(parts, wall, u, n, z, r):
     _cloth(parts, color, (x-wide/2*along[0], y-wide/2*along[1], top), along, wide, high, .025, r)
     for side in (-1, 1):
         p = [(side*wide/2, 0.), (side*(wide/2+.13), -.2), (side*(wide/2+.03), -.27), (side*(wide/2-.01), -.14)]
-        parts.face(('cloth', color), *((x+q*along[0], y+q*along[1], top+h) for q, h in p))
+        parts.prism(('cloth', color), [(x+q*along[0], y+q*along[1], top+h) for q, h in p], (.006*along[1], -.006*along[0], 0.))
 
 
 def _pegs(parts, wall, u, n, z, r):
@@ -187,12 +216,7 @@ def _bedding(parts, wall, a, b, inner, outer, top, r):
         out, up = -(z1-z0)/size, (n1-n0)/size
         wave = hang*.018*math.sin(turn+5*t)
         return wall.point(a+(b-a)*t+lean*hang, n+side*out*thick/2*soft+wave, z+side*up*thick/2*soft-hang*.03*math.sin(turn+3*t))
-    for i in range(len(path)-1):
-        for k in range(count):
-            for side, ends in ((1, (k, k+1)), (-1, (k+1, k))):
-                parts.face(color, *(at(q, j, side) for q, j in ((ends[0], i), (ends[1], i), (ends[1], i+1), (ends[0], i+1))))
-        for k in (0, count):
-            parts.face(color, at(k, i, -1), at(k, i+1, -1), at(k, i+1, 1), at(k, i, 1))
-    for i in (0, len(path)-1):
-        for k in range(count):
-            parts.face(color, at(k, i, -1), at(k+1, i, -1), at(k+1, i, 1), at(k, i, 1))
+    # Around the quilt from one of its long edges to the other.
+    around = [(k, 1) for k in range(count+1)]+[(k, -1) for k in range(count, -1, -1)]
+    parts.surface(color, [[at(k, i, s), at(q, i, t), at(q, i+1, t), at(k, i+1, s)] for i in range(len(path)-1) for (k, s), (q, t) in zip(around, around[1:]+around[:1])]
+                  + [[at(k, i, 1), at(k, i, -1), at(k+1, i, -1), at(k+1, i, 1)][::way] for i, way in ((0, 1), (len(path)-1, -1)) for k in range(count)])

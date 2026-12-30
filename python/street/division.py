@@ -6,7 +6,9 @@ compete by one estimate of how well both parts can become lots, until each part 
 A block first falls into holdings, whose owners divided for lots of different sizes.
 
 A plan holds the cuts by the places where they start and end: so many metres from the
-nearer end of a road, or a share of an earlier cut. On an edited block the same cuts are
+nearer end of a road, or a share of an earlier cut. A third entry says that the cut turns
+once, at a right angle to both: it goes round a lot at the road, and the lot behind keeps a
+strip to get there. On an edited block the same cuts are
 drawn again, so the lots follow the roads. The block is only divided anew when one of
 its lots is no longer fit to build on.
 """
@@ -35,6 +37,10 @@ class Wanted:
 
 # Four modules of 910 mm and the gaps to the neighbours.
 NARROWEST = 4.6
+# How wide such a strip is: two metres by law, and nowadays enough for a car.
+STRIP = 2.5, 3.1
+# What a lot behind another is worse than one at the road.
+BEHIND = .8
 # A holding was large enough for this many ordinary lots.
 HOLDING = 6
 
@@ -98,15 +104,77 @@ def _tree(ring, wanted, r, count):
                     continue
                 cost = sum(_cost(part, wanted) for part in parts)+r.uniform(0, .25)
                 if best is None or cost < best[0]:
-                    best = cost, i, t, j, v, parts
+                    best = cost, i, t, j, v, None, parts
+    for i, t, j, v, corner in _round(ring, size, r):
+        parts = _split(ring, i, t, j, v, ('cut', count[0]), corner)
+        if min(map(area, parts)) < .6*size or any(max(_fronts(part).values(), default=0.) < wanted.access for part in parts):
+            continue
+        # What counts behind is the land without the strip.
+        rear, ahead = sorted(parts, key=lambda part: max(_fronts(part).values()))
+        strip = max(_fronts(rear).values())*math.dist(_at(ring, i, t), corner)
+        short = min(math.dist(corner, _at(ring, j, v)), (area(rear)-strip)/length(ring, i))
+        cost = _cost(ahead, wanted)+BEHIND+3*((area(rear)-strip)/size-1)**2+2.5*max(0., 1-short/wanted.front)**1.5+r.uniform(0, .25)
+        if best is None or cost < best[0]:
+            best = cost, i, t, j, v, corner, parts
     # A deep block may only hold lots that are larger than wanted, or strips.
     if best is None or best[0] > _cost(ring, wanted, 1):
         return (ring, None), _cost(ring, wanted, 1)
-    _, i, t, j, v, parts = best
+    _, i, t, j, v, corner, parts = best
     count[0] += 1
-    cut = _place(ring, i, t), _place(ring, j, v)
+    cut = (_place(ring, i, t), _place(ring, j, v), *(['turns'] if corner else []))
     (first, a), (second, b) = (_tree(part, wanted, r, count) for part in parts)
     return (ring, cut, first, second), a+b
+
+
+def _round(ring, size, r):
+    """Cuts that leave a strip along one side of the front and turn behind the lot at the road."""
+    if area(ring) > 4.5*size:
+        return
+    for i, side in enumerate(ring):
+        long = length(ring, i)
+        if not side.road or side.name[0] == 'corner' or long < STRIP[0]+NARROWEST:
+            continue
+        wide = r.uniform(STRIP[0], min(STRIP[1], long-NARROWEST))
+        for j, t in (((i+1) % len(ring), wide/long), (i-1, 1-wide/long)):
+            j %= len(ring)
+            deep = length(ring, j)
+            for k in range(8, int(deep)-7):
+                v = (k+r.uniform(-.3, .3))/deep
+                v = v if j == (i+1) % len(ring) else 1-v
+                corner = _corner(ring, i, t, j, v)
+                if corner and _inside(ring, corner):
+                    yield i, t, j, v, corner
+
+
+def _corner(ring, i, t, j, v):
+    """Where lines at right angles to two edges, from places on them, meet inside."""
+    (p, d), (q, e) = ((_at(ring, k, x), (-(b[1]-a[1])/length(ring, k), (b[0]-a[0])/length(ring, k)))
+                      for k, x, a, b in ((k, x, ring[k].a, ring[(k+1) % len(ring)].a) for k, x in ((i, t), (j, v))))
+    turn = d[0]*e[1]-d[1]*e[0]
+    if abs(turn) < .5:
+        return None
+    s = ((q[0]-p[0])*e[1]-(q[1]-p[1])*e[0])/turn
+    o = ((q[0]-p[0])*d[1]-(q[1]-p[1])*d[0])/turn
+    return (p[0]+s*d[0], p[1]+s*d[1]) if s > 1. and o > 1. else None
+
+
+def _inside(ring, p, near=1.5):
+    """Within the outline and not close to it."""
+    odd = False
+    for s, o in zip(ring, (*ring[1:], ring[0])):
+        a, b = s.a, o.a
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0]+(p[1]-a[1])*(b[0]-a[0])/(b[1]-a[1]):
+            odd = not odd
+        long = math.dist(a, b) or 1.
+        u = min(max(((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/long**2, 0.), 1.)
+        if math.dist(p, (a[0]+u*(b[0]-a[0]), a[1]+u*(b[1]-a[1]))) < near:
+            return False
+    return odd
+
+
+def _at(ring, k, x):
+    a, b = ring[k].a, ring[(k+1) % len(ring)].a
+    return a[0]+x*(b[0]-a[0]), a[1]+x*(b[1]-a[1])
 
 
 def _place(ring, i, t):
@@ -143,16 +211,15 @@ def _leaning(ring, i, p, u, j, v):
     return _meet(ring, i, p, d) or (j, v)
 
 
-def _split(ring, i, t, j, v, name):
-    def at(k, x):
-        a, b = ring[k].a, ring[(k+1) % len(ring)].a
-        return a[0]+x*(b[0]-a[0]), a[1]+x*(b[1]-a[1])
+def _split(ring, i, t, j, v, name, corner=None):
+    p, q = _at(ring, i, t), _at(ring, j, v)
+    turn = math.dist(p, corner)/(math.dist(p, corner)+math.dist(corner, q)) if corner else 0.
 
     def part(i, t, j, v, back):
         """From a place on edge i round to one on edge j, and straight back."""
         n, sides = len(ring), []
         mid = _place(ring, i, t)[1]
-        k, start = i, Side(at(i, t), ring[i].name, (mid, ring[i].s[1]), ring[i].road)
+        k, start = i, Side(_at(ring, i, t), ring[i].name, (mid, ring[i].s[1]), ring[i].road)
         while True:
             sides.append(start)
             k = (k+1) % n
@@ -160,7 +227,11 @@ def _split(ring, i, t, j, v, name):
             if k == j:
                 break
         sides.append(Side(start.a, start.name, (start.s[0], _place(ring, j, v)[1]), start.road))
-        sides.append(Side(at(j, v), name, back))
+        if corner:
+            sides.append(Side(_at(ring, j, v), name, (back[0], turn)))
+            sides.append(Side(corner, name, (turn, back[1])))
+        else:
+            sides.append(Side(_at(ring, j, v), name, back))
         return tuple(s for m, s in enumerate(sides) if math.dist(s.a, sides[(m+1) % len(sides)].a) > .02)
     return part(i, t, j, v, (1., 0.)), part(j, v, i, t, (0., 1.))
 
@@ -233,10 +304,13 @@ def _again(ring, plan, wanted):
         if cut is None:
             leaves.append(part)
             return True
-        first, second = (find(part, place) for place in cut)
+        first, second = (find(part, place) for place in cut[:2])
         if not first or not second or first[0] == second[0]:
             return False
-        parts = _split(part, *first, *second, ('cut', count[0]))
+        corner = _corner(part, *first, *second) if cut[2:] else None
+        if cut[2:] and not (corner and _inside(part, corner, .5)):
+            return False
+        parts = _split(part, *first, *second, ('cut', count[0]), corner)
         count[0] += 1
         return all(follow(p) for p in parts)
 

@@ -72,11 +72,15 @@ def fence(parts, w, a, b, front, worn, n):
     """The wall of a front and what stands on it, along a stretch of a boundary."""
     if b-a < .15:
         return
+    # The pattern of the wall begins where the wall does.
+    w, a, b = w.part(a, b), 0., b-a
     top = _base(parts, front.base, w, a, b, n, front.high, front.tone, worn, front.motif)
     if front.top:
         metal = 'metal', front.metal, worn
         posts = max(1, round((b-a)/(2. if front.top in ('mesh', 'slats', 'panel') else 1.6)))
-        ends = [a+.03+(b-a-.06)*k/posts for k in range(posts+1)]
+        # A post stands at a corner for both sides.
+        start, end = (w.cut(u, n)+(0. if m else s*.03) for u, m, s in ((a, w.mitres[0], 1), (b, w.mitres[1], -1)))
+        ends = [start+(end-start)*k/posts for k in range(posts+1)]
         for u in ends:
             parts.box(metal, w, (u-.022, u+.022), (n-.045, n-.005), (top-.03, top+front.tall+(.02 if front.top != 'iron' else -.12)))
         for u, v in zip(ends, ends[1:]):
@@ -119,10 +123,10 @@ def _base(parts, kind, w, a, b, n, high, tone, worn, motif):
         # Boards or sheet metal on a frame of timber.
         parts.box(material, w, (a, b), (n-.012, n+.012), (.06, top))
         for z in (.35, top-.2):
-            parts.box(('door', '#6b5a4a'), w, (a, b), (n-.06, n-.012), (z, z+.05))
+            parts.box(('door', '#6b5a4a'), w, (a+.01, b-.01), (n-.06, n-.012), (z, z+.05))
         for k in range(int((b-a)/1.8)+2):
             u = min(a+1.8*k, b-.09)
-            parts.box(('door', '#5b4c3e'), w, (u, u+.09), (n-.1, n-.012), (-.05, top))
+            parts.box(('door', '#5b4c3e'), w, (u, u+.09), (n-.1, n-.016), (-.05, top))
         parts.box(('metal', '#6f6a62', .5), w, (a, b), (n-.05, n+.03), (top, top+.02))
     return top
 
@@ -151,9 +155,8 @@ def infill(parts, kind, metal, w, a, b, n, z, top, arch=(0., 0.)):
             parts.box(metal, w, (u-.007, u+.007), (n-.007, n+.007), (z, top-(.03 if kind != 'iron' else .02)+rise(u)))
             if kind == 'iron':
                 # Points above the rail.
-                tip = [w.point(u+s*.013, n, top-.03+rise(u)) for s in (-1, 1)]
-                parts.face(metal, *tip, w.point(u, n, top+.04+rise(u)))
-                parts.face(metal, *tip[::-1], w.point(u, n, top+.04+rise(u)))
+                tip = [w.point(u+s, n-.004, top+h+rise(u)) for s, h in ((-.013, -.03), (.013, -.03), (0., .04))]
+                parts.prism(metal, tip, (.008*w.n[0], .008*w.n[1], 0.))
         if kind == 'cast':
             # Scrolls and rings between the bars.
             rail(top-.17, .02)
@@ -187,7 +190,7 @@ def infill(parts, kind, metal, w, a, b, n, z, top, arch=(0., 0.)):
     elif kind == 'panel':
         rail(z)
         rail(top-.03)
-        parts.face(('glass', 'frosted'), *(w.point(u, n, y) for u, y in ((a, z+.03), (b, z+.03), (b, top-.03), (a, top-.03))))
+        parts.box(('glass', 'frosted'), w, (a+.004, b-.004), (n-.003, n+.003), (z+.03, top-.03))
         for u in (a+size/3, a+2*size/3):
             parts.box(metal, w, (u-.012, u+.012), (n-.012, n+.012), (z, top))
     elif kind == 'sheet':
@@ -237,6 +240,8 @@ def gate(parts, w, a, b, front, worn, r, room):
         high = max(1.3, min(1.6, GROUND+front.high+.25))
         for side, u in ((0, a-.4), (1, b)) if both else ((0, a-.4),) if left else ((1, b),):
             wide = .4 if kind != 'brick' else .36
+            # The fence ends inside the post.
+            taken[side] = .2
             body = _material(kind, front.tone if front.base == kind else {'brick': BRICK[0], 'stone': '#a29d88', 'rendered': RENDER[0]}.get(kind, front.tone or '#9c988f'), worn)
             parts.box(body, w, (u, u+wide), (-.38, -.02), (-.05, high))
             parts.box(('concrete', '#8f8b82', .4), w, (u-.02, u+wide+.02), (-.4, 0.), (high, high+.05))
@@ -268,39 +273,45 @@ def gate(parts, w, a, b, front, worn, r, room):
 
 def blocks(parts, material, w, a, b, n, courses, motif=''):
     """Concrete block wall, 390 x 190 x 100 mm with 10 mm joints. With a ``motif`` every fourth
-    block of the second course from the top is an ornamental one."""
+    block of the second course from the top is an ornamental one, open from side to side."""
     top = GROUND-.05+.2*courses
+    w, a, b = w.part(a, b), 0., b-a
     if not motif:
         parts.box(material, w, (a, b), (n-.05, n+.05), (-.05, top))
         return
-    holes, z = [], top-.4
-    count = int((b-a)/.4)
-    for k in range(2, count-1, 4):
-        holes.append(((a+.4*k+.005, a+.4*k+.395), (z+.005, z+.195)))
+    # Steel runs through the joints, so blocks stand straight above each other.
+    z = top-.4
+    holes = [((.4*k+.005, .4*k+.395), (z+.005, z+.195)) for k in range(2, int(b/.4)-1, 4)]
     for m, turn in ((n+.05, 1), (n-.05, -1)):
+        start, end = w.cut(a, m), w.cut(b, m)
         side = Wall(w.point(0, m, 0)[:2], w.point(w.length, m, 0)[:2])
         if turn < 0:
             side = Wall(side.b, side.a)
         here = holes if turn > 0 else [((w.length-q, w.length-p), h) for (p, q), h in holes]
-        parts.wall(material, side, (-.05, top), here, .05, (a, b) if turn > 0 else (w.length-b, w.length-a))
+        parts.wall(material, side, (-.05, top), here, .05, (start, end) if turn > 0 else (w.length-end, w.length-start))
     for (p, q), (y, t) in holes:
-        middle, r = (p+q)/2, .085
+        middle, r, rib = (p+q)/2, .085, .011
         if motif == 'rings':
             arcs = [(c, (y+t)/2, r, 0., 2*math.pi) for c in (p, middle, q)]
         elif motif == 'waves':
             # Fans that stand on each other.
-            arcs = [(p+(q-p)*(k+.5*(row % 2))/3, y+.055*row, .065*(1-inner), 0., math.pi) for row in range(3) for k in range(4-row % 2) for inner in (0., .45)]
+            arcs = [(p+(q-p)*(k+.5*(row % 2))/3, y+.055*row, .065*(1-inner), 0., math.pi) for row in range(3) for k in range(4-row % 2) for inner in (0., .5)]
         else:
             arcs = []
             for k in range(1, 6):
                 u = p+(q-p)*k/6
-                parts.box(material, w, (u-.009, u+.009), (n-.045, n+.045), (y, t))
-        for c, z, size, low, high in arcs:
-            ring = [(min(max(c+size*math.cos(e), p), q), min(max(z+size*math.sin(e), y), t)) for e in (low+(high-low)*k/14 for k in range(15))]
-            parts.tube(material, [w.point(u, n, v) for u, v in ring], .012, 5, False)
+                parts.box(material, w, (u-.012, u+.012), (n-.045, n+.045), (y, t))
+        for c, v, size, low, high in arcs:
+            # As deep as the block itself, like everything that is cast in one mould.
+            line = [[(min(max(c+g*math.cos(e), p), q), min(max(v+g*math.sin(e), y), t)) for e in (low+(high-low)*k/8 for k in range(9))] for g in (size-rib, size+rib)]
+            parts.surface(material, [[w.point(*at, h) for at, h in ring] for i in range(8) for ring in (
+                [((line[g][i+d][0], n+m), line[g][i+d][1]) for g, d, m in corners] for corners in (
+                    ((0, 0, .045), (1, 0, .045), (1, 1, .045), (0, 1, .045)), ((0, 1, -.045), (1, 1, -.045), (1, 0, -.045), (0, 0, -.045)),
+                    ((1, 0, .045), (1, 0, -.045), (1, 1, -.045), (1, 1, .045)), ((0, 1, .045), (0, 1, -.045), (0, 0, -.045), (0, 0, .045))))])
     parts.box(material, w, (a, b), (n-.06, n+.06), (top, top+.06))
-    for u in (a, b):
-        parts.box(material, w, (u-.002, u+.002), (n-.05, n+.05), (-.05, top))
+    for u, inwards in ((a, 1), (b, -1)):
+        if not w.mitres[inwards < 0]:
+            parts.face(material, *(w.point(u, n+m, v) for m, v in ((-.05, -.05), (.05, -.05), (.05, top), (-.05, top))[::inwards]))
 
 
 def planks(parts, w, worn):
@@ -311,8 +322,6 @@ def planks(parts, w, worn):
         u = .06+(w.length-.12)*k/count
         parts.box(material, w, (u-.055, u+.055), (-.14, -.03), (-.05, 1.62))
         if k % 2 and count > 2:
-            for q in (-.03, .03):
-                parts.face(material, *(w.point(u+q, n, z) for n, z in ((-.14, 1.05), (-.14, .85), (-.52, GROUND), (-.62, GROUND))[::1 if q > 0 else -1]))
-            parts.face(material, *(w.point(u+q, n, z) for q, n, z in ((-.03, -.14, 1.05), (.03, -.14, 1.05), (.03, -.62, GROUND), (-.03, -.62, GROUND))))
+            parts.prism(material, [w.point(u-.03, n, z) for n, z in ((-.14, 1.05), (-.14, .85), (-.52, GROUND), (-.62, GROUND))], (.06*w.u[0], .06*w.u[1], 0.))
     for k in range(5):
         parts.box(material, w, (.02, w.length-.02), (-.105, -.06), (-.05+.315*k, .26+.315*k))

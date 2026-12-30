@@ -16,7 +16,7 @@ from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
 from .foot import Foot, within
 from .roofing import roofing
-from .roadside import GROUND, _reach, front_uses, garden, has_parking, open_ground
+from .roadside import GROUND, _reach, cars_on, front_uses, garden, has_parking, open_ground
 from .styles import style_of
 
 TOPS = 3.3, 6.15, 9.
@@ -72,7 +72,8 @@ def place_of(lot):
 
 def ground_on(place, district):
     """The lot left open."""
-    kind = 'parking' if place.size > 60 and chance(place.key, 'open lot').random() < .6 else 'empty'
+    # Nobody paves land on which only a few cars find room.
+    kind = 'parking' if chance(place.key, 'open lot').random() < .6 and 25*cars_on(place) > .34*place.size else 'empty'
     parts, props = Parts(), []
     return Ground(place, kind, parts, props, open_ground(parts, props, place, kind, district))
 
@@ -124,8 +125,8 @@ def house_on(place, district, plan=None, builder=None):
     foot = Foot(*foot, balconies, lambda p: within(ring, p) and not within(ground, p) and not any(within(lane, p) for lane in lanes))
     additions(parts, foot, GROUND, style, chance(key, 'additions'))
     things = []
-    belongings(parts, things, foot, entrance, GROUND, style, district.green, chance(key, 'belongings'))
-    garden(parts, props, place, ground, entrance, style, year, district, uses, foot)
+    belongings(parts, things, foot, entrance, GROUND, style, district.green, chance(key, 'belongings'), key)
+    garden(parts, props, place, ground, entrance, style, year, district, uses, foot, site.sun)
     props += things
     return House(place, year, results[-1][0].roof_type, storeys, {**building['plan'], 'street': street}, parts, props, uses,
                  attachments(storeys[-1], TOPS[len(storeys)-1]-.5, high), meter)

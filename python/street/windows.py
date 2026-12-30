@@ -218,7 +218,7 @@ def _bay(parts, o, style, r):
     for a, b in zip(thirds, thirds[1:]):
         _sash(parts, w, metal, 'clear', a, b, z0+.03, z1-.03, deep-.025)
     for u in (u0, u1):
-        parts.face(('glass', 'clear'), *(w.point(u, n, z) for n, z in ((0, z0), (deep, z0), (deep, z1), (0, z1))))
+        parts.face(('glass', 'clear'), *(w.point(u, n, z) for n, z in ((0, z0), (deep, z0), (deep, z1), (0, z1))[::1 if u == u0 else -1]))
         for n in (0., deep-.04):
             parts.box(metal, w, (u-.02, u+.02), (n, n+.04), (z0, z1))
     _room(parts, o, u0+.03, u1-.03, z0, z1, r)

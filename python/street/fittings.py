@@ -67,11 +67,8 @@ def _bell(parts, w, u, z, half, color):
     metal, deep = ('metal', color), half*1.5
     parts.tube(metal, [w.point(u, 0, z), w.point(u, .012, z)], half*1.12, 16)
     arc = [(deep*math.sin(t), half*math.cos(t)) for t in (math.pi*k/12 for k in range(8))]
-    for (n, y), (m, x) in zip(arc, arc[1:]):
-        parts.face(metal, w.point(u-half, n, z+y), w.point(u+half, n, z+y), w.point(u+half, m, z+x), w.point(u-half, m, z+x))
-    for s in (-1, 1):
-        parts.face(metal, *(w.point(u+s*half, n, z+y) for n, y in (*arc, (0., arc[-1][1]))[::s]))
-    parts.face(('paint', '#2b2927'), *(w.point(u+s*half, n, z-half*.26) for s, n in ((-1, .01), (1, .01), (1, deep*.98), (-1, deep*.98))))
+    parts.prism(metal, [w.point(u-half, n, z+y) for n, y in (*arc, (0., arc[-1][1]))], (2*half*w.u[0], 2*half*w.u[1], 0.))
+    parts.face(('paint', '#2b2927'), *(w.point(u+s*half*.96, n, z-half*.26-.002) for s, n in ((-1, .01), (1, .01), (1, deep*.98), (-1, deep*.98))))
 
 
 def _grid(parts, w, u, z, half, color):
@@ -89,11 +86,8 @@ def _cover(parts, w, u, z, color):
     metal, half = ('metal', color), .19
     top, front, low = z+.2, z+.02, z-.2
     side = [(0., top), (.09, top), (.24, front), (.24, low), (0., low)]
-    for (n, y), (m, x) in zip(side[:-1], side[1:-1]):
-        parts.face(metal, w.point(u-half, n, y), w.point(u-half, m, x), w.point(u+half, m, x), w.point(u+half, n, y))
-    for s in (-1, 1):
-        parts.face(metal, *(w.point(u+s*half, n, y) for n, y in side[::s]))
-    parts.face(('paint', '#2b2927'), *(w.point(u+s*half, n, low+.03) for s, n in ((-1, 0.), (1, 0.), (1, .238), (-1, .238))))
+    parts.prism(metal, [w.point(u-half, n, y) for n, y in side], (2*half*w.u[0], 2*half*w.u[1], 0.))
+    parts.face(('paint', '#2b2927'), *(w.point(u+s*half*.95, n, low-.002) for s, n in ((-1, .012), (1, .012), (1, .23), (-1, .23))))
     parts.box(metal, w, (u-half-.02, u+half+.02), (0, .01), (low-.02, top+.02))
 
 
@@ -111,7 +105,7 @@ def _dish_somewhere(parts, floors, balconies, site, tops, free, r):
     for w, a, b, floor in balconies:
         if w.n[0]*look[0]+w.n[1]*look[1] > .2:
             u = a-.02 if r.random() < .5 else b+.02
-            _dish(parts, w.point(u, .75, floor+1.3), w.point(u, .75, floor+1.05), look)
+            dish(parts, w.point(u, .75, floor+1.3), w.point(u, .75, floor+1.05), look)
             return
     storey = len(floors)-1
     for w in sorted(floors[storey][0], key=lambda w: -(w.n[0]*look[0]+w.n[1]*look[1])):
@@ -119,11 +113,11 @@ def _dish_somewhere(parts, floors, balconies, site, tops, free, r):
             u = share*w.length
             if w.n[0]*look[0]+w.n[1]*look[1] > .2 and free(storey, w, u, .3):
                 z = tops[storey]-1.
-                _dish(parts, w.point(u, .3, z), w.point(u, 0., z-.12), look)
+                dish(parts, w.point(u, .3, z), w.point(u, 0., z-.12), look)
                 return
 
 
-def _dish(parts, p, foot, look):
+def dish(parts, p, foot, look):
     steel, skin = ('metal', '#8f918f'), ('plastic', '#c9c8c2', .3)
     parts.tube(steel, [foot, (p[0], p[1], foot[2]), p], .014, 7)
     side = _unit((-look[1], look[0], 0.))
@@ -133,11 +127,9 @@ def _dish(parts, p, foot, look):
         return tuple(p[k]+look[k]*(out+.05)+side[k]*q*math.cos(t)+up[k]*q*1.08*math.sin(t) for k in range(3))
     count = 20
     turns = [2*math.pi*k/count for k in range(count)]
-    for back in (0., -.006):
-        for q, s in ((0., .12), (.12, .225)):
-            for t, v in zip(turns, turns[1:]+turns[:1]):
-                ring = [at(q, t, q*q*1.1+back), at(s, t, s*s*1.1+back), at(s, v, s*s*1.1+back), at(q, v, q*q*1.1+back)]
-                parts.face(skin, *(ring if q else ring[1:]))
+    # From the middle of the front over the rim to the middle of the back.
+    path = [(0., 0.), (.12, .0158), (.225, .0557), (.225, .0497), (.12, .0098), (0., -.006)]
+    parts.surface(skin, [[at(q, t, a), at(s, t, b), at(s, v, b), at(q, v, a)] for (q, a), (s, b) in zip(path, path[1:]) for t, v in zip(turns, turns[1:]+turns[:1])])
     head = tuple(p[k]+look[k]*.3-up[k]*.1 for k in range(3))
     parts.tube(steel, [at(.215, -math.pi/2, .05), head], .007, 6)
     parts.tube(('plastic', '#4b4a47'), [head, tuple(head[k]-look[k]*.07+up[k]*.02 for k in range(3))], .022, 10)
