@@ -195,8 +195,13 @@ def rusted(g, color, grime, nails=0.):
     old = max(0., min(1., 1.4*grime-.25))
     if not old:
         return color
-    bite = g.math('MULTIPLY', g.noise(p, 21., 5., .7), g.math('MULTIPLY', g.ramp(g.noise(p, 1.7, 3.), .3, .7), .26*old+.02))
-    rust = g.ramp(g.math('SUBTRACT', rise, bite), .012, -.03)
+    # It eats its way up from the cut in pits, dense at the edge and few further up, so it never has
+    # an outline. How far it has come changes along the edge and not across the sheet.
+    far = g.ramp(g.noise(g.combine(u, 0.), 1.3, 4., .65), .35, .75, .012, .012+.2*old)
+    dense = g.ramp(g.math('DIVIDE', rise, far), 1., 0.)
+    dense = g.math('MULTIPLY', dense, dense)
+    pits = g.ramp(g.noise(g.combine(g.math('MULTIPLY', u, 95.), g.math('MULTIPLY', rise, 38.)), 1., 4., .7), .3, .7)
+    rust = g.ramp(g.math('SUBTRACT', dense, pits), -.04, .16)
     if nails:
         off = g.math('ABSOLUTE', g.math('SUBTRACT', g.math('FRACT', g.math('DIVIDE', u, nails)), .5))
         row = g.math('FLOOR', g.math('DIVIDE', u, nails))
@@ -206,10 +211,9 @@ def rusted(g, color, grime, nails=0.):
         trail = g.math('MULTIPLY', g.ramp(off, wide, 0.), g.ramp(fall, long, 0.))
         rust = g.math('MAXIMUM', rust, g.math('MULTIPLY', trail, g.ramp(g.noise(g.combine(g.math('MULTIPLY', u, 60.), g.math('MULTIPLY', fall, 6.)), 1., 4., .7), .25, .6, .3, .95)))
     g.soil(rust)
-    # Fresh rust stains the coat around it, old rust is almost black. Only a trickle of it is orange.
-    stain = g.ramp(g.math('SUBTRACT', rise, g.math('MULTIPLY', bite, 2.4)), .05, -.05)
-    color = g.mix(g.math('MULTIPLY', stain, .4*old), color, linear('#94704f'), 'MULTIPLY')
-    return g.mix(g.math('MULTIPLY', rust, .92), color, g.mix(g.noise(p, 45., 4., .7), linear('#603d29'), linear('#33241c')))
+    # Its water stains the coat around it a little. Old rust is brown to almost black.
+    color = g.mix(g.math('MULTIPLY', dense, .45*old), color, linear('#a58c74'), 'MULTIPLY')
+    return g.mix(g.math('MULTIPLY', rust, .9), color, g.mix(g.noise(p, 45., 4., .7), linear('#533a2c'), linear('#2f241d')))
 
 
 def overgrown(g, color, grime, edge=0.):
@@ -346,13 +350,11 @@ def _ribs(g, _, color, grime):
 
 
 def _seam(g, _, color, grime=0.):
-    """Metal roof with standing seams along the slope."""
-    u, v, p = g.surface()
-    wave = g.math('ABSOLUTE', g.math('SUBTRACT', g.math('FRACT', g.math('DIVIDE', u, .333)), .5))
-    line = g.ramp(wave, .47, .49)
+    """Sheets of a metal roof; the seams between them are built (`roofing.py`)."""
+    _u, _v, p = g.surface()
     base = g.mix(g.noise(p, .7, 4.), *_tones(color, .9, 1.1))
     base = rusted(g, overgrown(g, base, grime*.7), grime-.1)
-    return g.finish(g.mix(line, base, linear(color, .6)), .42+.3*grime, sheet(g, 9., (line, 25.)), Metallic=.3*(1-grime))
+    return g.finish(base, .42+.3*grime, sheet(g, 9.), Metallic=.3*(1-grime))
 
 
 def _deck(g, _, color, grime=0.):

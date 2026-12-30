@@ -169,7 +169,7 @@ that sheds water onto it (`Parts.water`); the materials read the distance from i
 | Sun on roofs | The coat bleaches towards grey | observed (Adachi, Machida) |
 | Water that stays on roofs | Dark green growth at the lower edges of the courses, lichen spots, more to the north | moss after some ten years, [roofers](https://itp.ne.jp/kurashi-column/roof-exterior/article139/); amounts assumed |
 
-| Rust | On ribbed steel, sheets and shutters: from the nails, the cut edges and the laps, running down from there | observed |
+| Rust | On ribbed steel, sheets and shutters: from the nails, the cut edges and the laps, running down from there. On roofs left alone for decades also in the middle, but sheet by sheet: one rusted through beside one almost sound, drawn out down the slope and cut off at the seams; not built, as lived-in houses are repainted | observed; the repainting is assumed |
 
 Dirt on walls only darkens the surface, so its texture stays visible. Paint resets the wall, not the
 garden wall. Compared with four street views, wall against asphalt in the same light:
