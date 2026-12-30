@@ -26,7 +26,7 @@ decision or another lot never changes the ones that exist.
 (house, roof), `styles.py` (period), `rooms.py`, `house.py`, `windows.py` and `balcony.py`, `equipment.py`
 (meters, gas, cooling), `additions.py` (what families add later), `belongings.py`
 (bicycles, planters, bins), `foot.py` (free ground along the walls), `roofing.py` (courses, ridges, verges),
-`skin.py` (strips, laps, cracks), `fittings.py` (vents, dish, telephone line), `planting.py`, `roadside.py`,
+`skin.py` (strips, laps, cracks), `fittings.py` (vents, dish, telephone line), `planting.py`, `fences.py`, `roadside.py`,
 `car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
 `python/blender_street.py` turn the result into procedural materials and renders. The commands
 are listed in [Town design](../current/TOWN.md).
@@ -215,7 +215,13 @@ only looked at for comparison; none is stored or used as a texture.
 
 - Concrete pole every 25 to 30 m with thick bundles of cables below the power lines.
 - Asphalt with straight repaired trenches, fine cracks, weeds at the kerb.
-- Low wall of two or three block courses with a fence above it; older lots have high walls
+- What closes a lot at the road is put together from a wall, what stands on it, a gate and its post (`fences.py`):
+  to 1970 pierced blocks, Oya stone, boards or ribbed steel; to 1987 also bars, forged iron, planks and rendered walls;
+  to 2000 split blocks and brick with cast panels or mesh; since then low blocks with mesh, slats or milky panels,
+  slats from the ground up, and a pole or a free wall for bell and letters. A quarter of the older fronts was renewed.
+  Kinds observed in street pictures, their shares and periods assumed
+- Gates have two leaves, at times of unequal width, forged ones with a curved top; since 2001 often none (shares assumed)
+- 40 % of the parking places of 1981 to 2015 have a gate, folding or lifted; half of the folding ones stand open (assumed)
   with ornamental blocks and stains that run from the top.
 - Garage gates, carports, meters and intercoms at the front, ducts and hoods at the side.
 - South fronts carry a balcony as wide as the house, often with two garden doors in a row.

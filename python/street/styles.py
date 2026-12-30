@@ -25,7 +25,7 @@ class Style:
     grille: str            # 'bars', 'lattice' or ''
     small: tuple           # small windows (width, height, opening)
     balcony: str           # 'wall', 'rail' or 'panel'
-    fence: str             # 'mesh', 'slats', 'rail', 'high' or 'plaster'
+    fence: str             # between neighbours 'mesh' or 'high'; 'plaster' where the house hides behind a wall
     block: str
     bay: float
     solar: float = 0.      # share of roofs with solar panels
@@ -114,7 +114,7 @@ def _postwar(r, c, price):
     """Houses of the first growth: small, often covered with boards or sheet metal by now."""
     style = _seventies(r, c, price)
     style = replace(style, roof=r.choice((('tile', c.choice(('#6b6862', '#74787b', '#85888a'))), ('seam', c.choice(SHEET)), ('slate', '#74716b'))),
-                    roofs=('gable', 'gable', 'hip'), overhang=(.4, .6), fence=r.choice(('high', 'high', 'rail')), canopy=c.choice(SHEET),
+                    roofs=('gable', 'gable', 'hip'), overhang=(.4, .6), fence=r.choice(('high', 'high', 'mesh')), canopy=c.choice(SHEET),
                     door=c.choice(('', '', '', '#5b4030')))
     kind = r.random()
     if kind < .2:
@@ -134,7 +134,7 @@ def _seventies(r, c, price):
                  r.choice((('slate', c.choice(('#74716b', '#75594b', '#7e8184', '#5f7078', '#66786c'))),
                            ('tile', c.choice(('#6b6862', '#74787b', '#85888a', '#74787b', '#3f5470', '#6a4a3c'))))),
                  (.4, .45), ('hip', 'gable'), (.45, .65), c.choice(('', '', '#4b382b', '#5b4030', '#3a302a')), 1.8, 'panel', 'bars', SLIDES,
-                 r.choice(('rail', 'rail', 'wall')), r.choice(('high', 'high', 'rail')), '#9c988f', .1,
+                 r.choice(('rail', 'rail', 'wall')), r.choice(('high', 'high', 'mesh')), '#9c988f', .1,
                  rail=c.choice(RAILS) if r.random() < .6 else '', canopy=c.choice(SHEET) if r.random() < .75 else '')
 
 
@@ -183,7 +183,7 @@ def _recent(r, c, price):
     style = Style(('siding', wall, r.choice(('lines', 'plain'))), ('siding', other, 'stone'), r.choice(('entrance', 'entrance', 'strip')), None,
                   r.choice((SHINE, SHINE, BLACK)), '#dedbd4', c.choice(('#dad6cc', '#4a4644')), ('slate', c.choice(('#39393c', '#4a4744', '#5c5e60', '#77797a'))),
                   (.35, .4, .45), ('gable', 'gable', 'shed', 'hip'), (.25, .4), c.choice(('#5e3a26', '#6b4a33', '#3a3432')), 2., 'roll', '',
-                  NARROW, r.choice(('wall', 'wall', 'panel')), 'slats', '#9b9a96', 0., .15)
+                  NARROW, r.choice(('wall', 'wall', 'panel')), 'mesh', '#9b9a96', 0., .15)
     kind = r.random()
     if kind < .4:
         # A plain box with hardly any eaves; dark walls and a light part, or the reverse.

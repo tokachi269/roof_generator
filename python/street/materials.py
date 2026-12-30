@@ -385,7 +385,6 @@ def _metal(g, _, color, worn=0.):
 
 def _iron(g, *_):
     u, v, p = g.surface()
-    n = g.node('NewGeometry')
     cells = g.node('TexVoronoi', {'Vector': p, 'Scale': 28.}, distance='CHEBYCHEV').outputs['Distance']
     return g.finish(g.mix(g.ramp(cells, .3, .5), linear('#6f6a63'), linear('#3a3735')), .5, g.bump(g.ramp(cells, .5, .35), .005), Metallic=.4)
 

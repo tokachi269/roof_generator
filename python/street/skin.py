@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What the surface of a wall shows: strips in another material, laps of sheet metal, cracks."""
-import math
 
 from .parts import Wall, covers
 

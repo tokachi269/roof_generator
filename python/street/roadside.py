@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Gardens, fences, parking and lots without a house."""
+from dataclasses import replace
 from functools import partial
 import math
 
 from . import chance
 from .belongings import planter
 from .car import MODELS, car
+from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, planks
 from .foot import within
 from .parts import Wall
 from .planting import PASSAGE, front_bed, garden_beds, hedge
 
-GROUND = .12
+# What neighbours put between their gardens.
+NEIGHBOUR = Front('block', .4, '#9c988f', 'mesh', '#5b5048', .6, '', '', False, '')
 
 
 def _reach(outline, p, d):
@@ -92,26 +95,32 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         return min(_reach(house, w.point(w.length*k/8, 0, 0)[:2], (-w.n[0], -w.n[1])) for k in range(1, 8))
     tight = {i for i in place.roads if spare(walls[i]) < 1.}
     opened = year >= 2001 and r.random() < district.open
+    closed, block = front_of(year, style, chance(place.key, 'front')), ('block', style.block, style.worn)
     hedged = year < 2001 and lush > .55 and r.random() < .45
+    ways = {}        # the ends of each path along the road, and what its post fills beside it
+    for kind, a, b, _ in uses:
+        if kind == 'path' and place.front not in tight:
+            room = [next((v-u for k, u, v, _ in uses if k == 'garden' and abs((v, u)[side]-(a, b)[side]) < .3), 0.) for side in (0, 1)]
+            ways[a, b] = gate(parts, front, a, b, replace(closed, gate='') if opened else closed, style.worn, chance(place.key, 'gate'), room)
     for kind, a, b, deep in uses:
         if kind == 'parking':
             _parking(parts, props, front, a, b, deep, style, r)
+            _car_gate(parts, front, a, b, closed.metal, year, chance(place.key, f'car gate {a:.0f}'))
         elif kind == 'path':
             if deep > 1.2:
                 parts.box(('tiles', '#9c9485') if style.year >= 2001 else ('concrete', '#9d9b93', style.worn), front, (a+.05, b-.05),
                           (-min(deep, 6.)+1., -.02), (0, GROUND+.03))
-            if place.front not in tight:
-                _gate(parts, front, a, b, style, r, opened)
         elif place.front in tight:
             _strip(parts, props, front, a, b, lush, r)
         else:
             if opened:
                 _open_front(parts, props, front, a, b, deep, r)
             elif hedged:
-                _blocks(parts, front, a, b, -.075, 1, style)
+                blocks(parts, block, front, a, b, -.075, 1)
                 hedge(props, front, a, b, GROUND, r)
             else:
-                _fence(parts, front, a, b, style, r, -.075)
+                fence(parts, front, a+sum(t[1] for (_, v), t in ways.items() if abs(v-a) < .3), b-sum(t[0] for (u, _), t in ways.items() if abs(u-b) < .3),
+                      closed, style.worn, -.075)
             front_bed(props, front, a, b, deep, lush, GROUND, r)
     for i in place.roads:
         if i == place.front:
@@ -119,21 +128,19 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         if i in tight:
             _strip(parts, props, walls[i], 0, walls[i].length, lush, r)
         elif hedged:
-            _blocks(parts, walls[i], 0, walls[i].length, -.075, 1, style)
+            blocks(parts, block, walls[i], 0, walls[i].length, -.075, 1)
             hedge(props, walls[i], 0, walls[i].length, GROUND, r)
         else:
-            _fence(parts, walls[i], 0, walls[i].length, style, r, -.075)
+            fence(parts, walls[i], 0, walls[i].length, closed, style.worn, -.075)
             front_bed(props, walls[i], .5, walls[i].length-.5, min(spare(walls[i]), 3.), lush-.2, GROUND, r)
     for i in place.fenced:
         w = walls[i]
-        if style.fence == 'high':
-            if chance(place.key, f'planks {i}').random() < .3:
-                _planks(parts, w, style)
-            else:
-                _blocks(parts, w, 0, w.length, -.075, 6, style, True)
+        if style.fence != 'high':
+            fence(parts, w, 0, w.length, NEIGHBOUR if year < 2001 else replace(NEIGHBOUR, metal='#a19a90'), style.worn, -.075)
+        elif chance(place.key, f'planks {i}').random() < .3:
+            planks(parts, w, style.worn)
         else:
-            _blocks(parts, w, 0, w.length, -.075, 2, style)
-            _mesh(parts, w, 0, w.length, -.075, GROUND+.4, .6, '#5b5048' if style.year < 2001 else '#a19a90')
+            blocks(parts, block, w, 0, w.length, -.075, 6, 'rings')
 
     def free(p, off):
         return all(foot.inside((p[0]+off*x, p[1]+off*y)) and not any(within(b, (p[0]+off*x, p[1]+off*y)) for b in built)
@@ -247,7 +254,7 @@ def open_ground(parts, props, place, kind, district):
     front = walls[place.front]
     for i in place.fenced:
         parts.box(('block', '#9c988f', .6), walls[i], (0, walls[i].length), (-.125, -.025), (-.05, GROUND+.35))
-        _mesh(parts, walls[i], 0, walls[i].length, -.075, GROUND+.35, .8, '#8f918d')
+        infill(parts, 'mesh', ('metal', '#8f918d'), walls[i], 0, walls[i].length, -.075, GROUND+.35, GROUND+1.15)
     if kind == 'parking':
         stalls = _stalls(ring, walls, place)
         paved = r.random() < .6
@@ -342,16 +349,31 @@ def _parking(parts, props, front, a, b, deep, style, r):
         parts.box(('metal', '#8b8e8c'), front, (a+.06, b-.06), (-.2, -.09), (top+.015, top+.024))
         for k in range(int((b-a-.2)/.05)):
             parts.box(('rubber', '#141414'), front, (a+.1+.05*k, a+.115+.05*k), (-.185, -.105), (top+.024, top+.0245))
-    if 1981 <= style.year < 2011 and r.random() < .3:
-        _folding_gate(parts, front, a, b)
     if style.shutter == 'roll' and style.year < 2011 and b-a > 2.4 and deep > 4.6 and r.random() < .4:
         _carport(parts, front, a, b, deep, style)
 
 
-def _folding_gate(parts, front, a, b):
-    """Folding aluminium gate across the parking place."""
-    metal, count = ('metal', '#2b2725'), round((b-a)/.2)
-    step = (b-a)/count
+def _car_gate(parts, front, a, b, metal, year, r):
+    """Some close the parking place too: with a gate that folds, mostly left open at the side, or
+    one that is lifted over the car."""
+    if b-a < 2. or not 1981 <= year < 2016 or r.random() > .4:
+        return
+    metal = metal if r.random() < .6 else r.choice(('#b9b8b3', DARK, BROWN))
+    count = round((b-a)/.2)
+    if year >= 1993 and r.random() < .35:
+        for u in (a+.04, b-.14):
+            parts.box(('metal', metal), front, (u, u+.1), (-.32, -.2), (GROUND, 1.1))
+            parts.box(('metal', metal), front, (u+.03, u+.07), (-.2, -.1), (.68, .76))
+        infill(parts, r.choice(('bars', 'slats', 'mesh')), ('metal', metal), front, a+.06, b-.06, -.09, .28, 1.12)
+    elif r.random() < .55:
+        side = Wall(front.point(b-.2, -.1, 0)[:2], front.point(b-.2, -.1-.055*count, 0)[:2])
+        _folding_gate(parts, side, 0, .055*count, metal, count)
+    else:
+        _folding_gate(parts, front, a, b, metal, count)
+
+
+def _folding_gate(parts, front, a, b, color, count):
+    metal, step = ('metal', color), (b-a)/count
     for k in range(count+1):
         u = a+step*k
         parts.box(metal, front, (u-.012, u+.012), (-.16, -.13), (.18, 1.2 if k % 2 else 1.12))
@@ -394,113 +416,3 @@ def _carport(parts, front, a, b, deep, style):
         parts.tube(metal, [front.point(u, n, z+.01) for u, z in arc], .012, 4)
     for u, z in (arc[0], arc[-1]):
         parts.tube(metal, [front.point(u, -.2, z), front.point(u, -deep+.3, z)], .03, 6)
-
-
-def _gate(parts, front, a, b, style, r, opened):
-    """Gate pillar with name plate, intercom and letter box."""
-    u = a-.35 if a > .6 else b+.1
-    if opened or style.year >= 2001:
-        parts.box(('metal', '#393432'), front, (u, u+.12), (-.3, -.18), (GROUND, 1.45))
-        parts.box(('metal', '#2e2b2a'), front, (u-.12, u+.2), (-.34, -.12), (1.02, 1.2))
-        parts.box(('plastic', '#d5d2ca'), front, (u+.02, u+.1), (-.18, -.17), (1.28, 1.4))
-        return
-    parts.box(('block', style.block, style.worn), front, (u-.05, u+.35), (-.32, -.02), (0, 1.35))
-    parts.box(('stone', '#4c4a48'), front, (u+.04, u+.26), (-.02, -.008), (1.08, 1.18))
-    parts.box(('plastic', '#c9c4b7'), front, (u+.1, u+.2), (-.02, 0.), (.88, 1.0))
-    parts.box(('metal', '#8d3a30' if r.random() < .15 else '#8c8a85'), front, (u-.02, u+.32), (-.02, .01), (.6, .74))
-    metal = 'metal', '#3a302a' if style.year >= 1988 else '#77756f'
-    for k in range(int((b-a)/.1)):
-        parts.box(metal, front, (a+.05+.1*k, a+.07+.1*k), (-.2, -.18), (GROUND+.08, 1.05))
-    for z in (GROUND+.1, 1.):
-        parts.box(metal, front, (a, b), (-.21, -.17), (z, z+.035))
-
-
-def _blocks(parts, w, a, b, n, courses, style, pierced=False):
-    """Concrete block wall, 390 x 190 x 100 mm with 10 mm joints."""
-    material = 'block', style.block, style.worn
-    top = GROUND-.05+.2*courses
-    if not pierced:
-        parts.box(material, w, (a, b), (n-.05, n+.05), (-.05, top))
-        return
-    # Every fourth block of the second course from the top is an ornamental one.
-    holes, z = [], top-.4
-    count = int((b-a)/.4)
-    for k in range(2, count-1, 4):
-        holes.append(((a+.4*k+.005, a+.4*k+.395), (z+.005, z+.195)))
-    for m, turn in ((n+.05, 1), (n-.05, -1)):
-        side = Wall(w.point(0, m, 0)[:2], w.point(w.length, m, 0)[:2])
-        if turn < 0:
-            side = Wall(side.b, side.a)
-        here = holes if turn > 0 else [((w.length-q, w.length-p), h) for (p, q), h in holes]
-        parts.wall(material, side, (-.05, top), here, .05, (a, b) if turn > 0 else (w.length-b, w.length-a))
-    for (p, q), (y, t) in holes:
-        middle, r = (p+q)/2, .085
-        for c in (p, middle, q):
-            ring = [(c+r*math.cos(e), (y+t)/2+r*math.sin(e)) for e in (math.pi*k/10 for k in range(21))]
-            ring = [(min(max(u, p), q), v) for u, v in ring]
-            parts.tube(material, [w.point(u, n, v) for u, v in ring], .014, 5, False)
-    parts.box(material, w, (a, b), (n-.06, n+.06), (top, top+.06))
-    for u in (a, b):
-        parts.box(material, w, (u-.002, u+.002), (n-.05, n+.05), (-.05, top))
-
-
-def _planks(parts, w, style):
-    """Planks of concrete between posts, at times with stays on the side of the lot."""
-    material = 'concrete', '#a19d93', style.worn
-    count = max(1, round(w.length/1.82))
-    for k in range(count+1):
-        u = .06+(w.length-.12)*k/count
-        parts.box(material, w, (u-.055, u+.055), (-.14, -.03), (-.05, 1.62))
-        if k % 2 and count > 2:
-            for q in (-.03, .03):
-                parts.face(material, *(w.point(u+q, n, z) for n, z in ((-.14, 1.05), (-.14, .85), (-.52, GROUND), (-.62, GROUND))[::1 if q > 0 else -1]))
-            parts.face(material, *(w.point(u+q, n, z) for q, n, z in ((-.03, -.14, 1.05), (.03, -.14, 1.05), (.03, -.62, GROUND), (-.03, -.62, GROUND))))
-    for k in range(5):
-        parts.box(material, w, (.02, w.length-.02), (-.105, -.06), (-.05+.315*k, .26+.315*k))
-
-
-def _mesh(parts, w, a, b, n, z, height, color):
-    metal = 'metal', color
-    posts = max(1, round((b-a)/2.))
-    for k in range(posts+1):
-        u = a+.03+(b-a-.06)*k/posts
-        parts.box(metal, w, (u-.02, u+.02), (n-.02, n+.02), (z-.05, z+height+.03))
-    for k in range(int((b-a)/.05)):
-        u = a+.05*k
-        parts.box(metal, w, (u, u+.004), (n+.02, n+.024), (z+.04, z+height))
-    for k in range(6):
-        y = z+.05+(height-.08)*k/5
-        parts.box(metal, w, (a, b), (n+.024, n+.029), (y, y+.005))
-
-
-def _fence(parts, w, a, b, style, r, n):
-    if style.fence == 'plaster':
-        # A rendered wall as tall as a person, in the colour of the house.
-        tone = style.walls[1] if style.walls[0] != 'ribs' else '#cfc9bd'
-        parts.box(('mortar', tone, style.worn), w, (a, b), (n-.075, n+.075), (-.05, 1.6))
-        parts.box(('concrete', '#8d8a83', .3), w, (a, b), (n-.1, n+.1), (1.6, 1.66))
-        return
-    if style.fence == 'high':
-        _blocks(parts, w, a, b, n, 6, style, True)
-        return
-    courses = {'mesh': 3, 'slats': 2, 'rail': 3}[style.fence]
-    _blocks(parts, w, a, b, n, courses, style)
-    z = GROUND-.05+.2*courses
-    if style.fence == 'mesh':
-        _mesh(parts, w, a, b, n, z, .6, '#1f1c1b' if style.year < 2001 else '#8f8a82')
-    elif style.fence == 'slats':
-        metal = 'metal', style.sash, style.worn
-        posts = max(1, round((b-a)/1.))
-        for k in range(posts+1):
-            u = a+.03+(b-a-.06)*k/posts
-            parts.box(metal, w, (u-.025, u+.025), (n-.04, n+.0), (z, z+.8))
-        for k in range(8):
-            y = z+.06+.092*k
-            parts.box(metal, w, (a, b), (n, n+.012), (y, y+.072))
-    else:
-        metal = 'metal', '#6a5442'
-        for y in (z+.08, z+.62):
-            parts.box(metal, w, (a, b), (n-.015, n+.015), (y, y+.035))
-        for k in range(int((b-a)/.11)+1):
-            u = a+.11*k
-            parts.box(metal, w, (u, u+.018), (n-.009, n+.009), (z+.04, z+.72))

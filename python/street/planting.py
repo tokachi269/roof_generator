@@ -3,7 +3,6 @@
 import math
 
 from . import chance
-from .foot import within
 
 PASSAGE = 1.4         # beside a house: too narrow and too much used to plant
 CROWN = {'tree': 1.2, 'broad': 2.1, 'conifer': .6, 'golden conifer': .6, 'slender': .75}
