@@ -24,6 +24,7 @@ import bpy
 import numpy as np
 
 from street import materials, plants as grown
+from street.equipment import own_pole
 from street.parts import Parts
 from street.surface import Faces, laid, rises
 
@@ -211,6 +212,8 @@ def service(drops, collection):
             parts.tube(('metal', '#9a9d9c'), [(x-.09*dx, y-.09*dy, z), (x+.03*dx, y+.03*dy, z)], .008, 6)
             if k == 0:
                 parts.tube(('ceramic', '#d5d3cc'), [(x, y, z-.035), (x, y, z-.012), (x, y, z+.012), (x, y, z+.035)], [.028, .018, .018, .028], 10)
+        if 'own' in drop:
+            own_pole(parts, **drop['own'])
         if drop['run']:
             parts.tube(('plastic', '#b9b4a8'), drop['run'], .008, 6)
     add(parts, 'service drops', collection)

@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from street.drops import OVER_ROAD, Pole, _distance, attachments, connect, poles
+from street.drops import OVER_ROAD, OWN_POLE, Pole, _distance, attachments, connect, poles, stands
+from street.parts import Wall
 from street.poles import LONGEST, SHORTEST, routes
 
 FIXTURES = Path(__file__).parent/'fixtures'
@@ -60,7 +61,7 @@ def home(key, x, y, street=1, size=8.):
     """A square house on a lot with its street to the south."""
     ring = (x, y), (x+size, y), (x+size, y+size), (x, y+size)
     place = SimpleNamespace(key=key, street=street, points=[(x-1, y-3), (x+size+1, y-3), (x+size+1, y+size+1), (x-1, y+size+1)])
-    return SimpleNamespace(place=place, storeys=(ring, ring), attachments=attachments(ring, 5.65), meter=(x+2., y-.03, 5.65))
+    return SimpleNamespace(place=place, storeys=(ring, ring), attachments=attachments(ring, 5.65), meter=(x+2., y-.03, 5.65), stands=[], year=1970)
 
 
 def pole(x, y, street=1):
@@ -101,6 +102,25 @@ class Drops(unittest.TestCase):
         house.attachments = attachments(house.storeys[-1], 2.8)
         low = Pole((4., -12., 0.), frozenset([1]), ((4., -12., OVER_ROAD-.5),), ())
         self.assertEqual(connect([house], [low])[0], {})
+
+    def test_a_house_no_line_reaches_has_a_pole_on_its_lot(self):
+        low = home('low', 0, 0)
+        low.storeys, low.attachments = low.storeys[:1], attachments(low.storeys[0], 2.8)
+        low.stands = stands(Wall(*low.place.points[:2]), [('parking', 0., 3., 5.), ('garden', 3., 10., 3.)], low.storeys, [])
+        street = pole(4., -12.)
+        drop = connect([low], [street])[0]['low']
+        end = drop['lines'][0][-1]
+        self.assertAlmostEqual(end[2], OWN_POLE)
+        self.assertTrue(-1 < end[0] < 9 and -3 < end[1] < 0, 'on the lot, before the house')
+        self.assertGreater(end[0], 2.1, 'not in the driveway')
+        self.assertGreater(_distance(end[:2], (end[0]+.01, end[1]), low.storeys[0]), .8, 'before the eaves')
+        self.assertTrue(all(z >= OVER_ROAD for x, y, z in drop['lines'][0] if y < -3))
+        self.assertNotIn('attachment', drop)
+        # It stays where it is, and a house within reach has none.
+        self.assertEqual(connect([low], [street], {'low': drop})[0]['low'], drop)
+        high = home('high', 0, 0)
+        high.stands = low.stands
+        self.assertNotIn('own', connect([high], [street])[0]['high'])
 
     def test_a_drop_stays_at_its_pole_until_another_is_clearly_nearer(self):
         house = home('a', 0, 0)

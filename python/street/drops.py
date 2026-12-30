@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Service drops: from the lines of a street to the houses.
 
-A house only says where a line may arrive and from which directions. Lines and poles come
-from wire and know no houses. What belongs together is decided here.
+A house only says where a line may arrive and from which directions, and where a small pole
+of its own could stand. Lines and poles come from wire and know no houses. What belongs
+together is decided here.
 """
 from dataclasses import dataclass
 import math
@@ -13,6 +14,9 @@ POWER, PHONE = (102,), (104, 105)     # bundle templates of wire: low voltage; t
 LONGEST = 35.
 OVER_ROAD = 5.                        # height that a line keeps above a road
 CLEAR = .4                            # from the walls of other houses
+OWN_POLE = 5.55                       # height at which a line ends on the pole of a house, 6.9 m long
+EAVES = .69                           # from a wall; the widest eaves with their gutter
+CONCRETE_UNTIL = 1990                 # small poles were of concrete, later ones are of steel
 STAY = 4.                             # metres of detour before a drop moves to another pole
 
 
@@ -54,6 +58,22 @@ def attachments(outline, z, kept=()):
     return result
 
 
+def stands(front, uses, walls, stems):
+    """Where the house could have a pole of its own: just inside the ``front`` of its lot, at the ends
+    of what is neither driveway nor path, and clear of the ``stems`` of trees. It stands before
+    the eaves over the ``walls`` if there is a place for it, else close to a wall and up through them."""
+    ways = [(a, b) for kind, a, b, _ in uses if kind != 'garden']
+    # A canopy over the door is wider than the path.
+    ends = [.35, front.length-.35, *(u for kind, a, b, _ in uses if kind != 'garden'
+                                     for off in [.2 if kind == 'parking' else .7] for u in (a-off, b+off))]
+    free = [u for u in ends if .3 < u < front.length-.3 and not any(a-.15 < u < b+.15 for a, b in ways)]
+    # The way to a lot behind others is all path; there the pole stands beside those who walk.
+    spots = [[front.part(u-.13, u+.13, -n) for u in free or (.25, front.length-.25)] for n in (.4, .22)]
+    spots = [[w for w in row if all(math.dist(w.point(.13, 0., 0.)[:2], s) > .5 for s in stems)] for row in spots]
+    clear = ([w for w in row if min(_distance(w.a, w.b, ring) for ring in walls) >= EAVES] for row in spots)
+    return next(filter(None, clear), spots[0])
+
+
 def poles(routes, wires):
     """The poles with the ends of the lines that hang on them."""
     if wires['version'] != 1:
@@ -86,25 +106,32 @@ def connect(houses, standing, before=None):
         around = [h for h, m in homes if h is not house and math.dist(m, middle) < LONGEST+25.]
         near = [p for p in standing if math.dist(p.point[:2], middle) < LONGEST+10.]
         old = before.get(house.place.key)
-        options = [o for p in near for i in range(len(house.attachments))
-                   if (o := _option(house, i, p, around, old))]
+        options = [o for p in near for i, spot in enumerate(house.attachments)
+                   if (o := _option(house, ('attachment', i), spot, len(house.storeys), p, around, old))]
+        # Below the reach of every line, or shut in by others, a house has a pole of its own.
+        # That is as high as a house of two storeys.
+        options = options or [o for p in near for i, stand in enumerate(house.stands)
+                              if (o := _option(house, ('stand', i), Attachment(stand.point(.13, 0., OWN_POLE), 0., 3*math.pi), 2, p, around, old))]
         # The lines of the street at the door come first.
         options = [o for o in options if o[1]] or options
         if not options:
             refused.append(f'lot {house.place.key}: no line within {LONGEST:g} m that clears the houses and the road')
             continue
-        _, _, i, pole = min(options, key=lambda o: o[0])
-        at = house.attachments[i].point
+        _, _, (kind, i), at, pole = min(options, key=lambda o: o[0])
         lines = [_hanging(min(pole.power, key=lambda q: math.dist(q, at)), at)]
         if pole.phone:
             low = at[0], at[1], at[2]-.22
             lines.append(_hanging(min(pole.phone, key=lambda q: math.dist(q, low)), low))
-        result[house.place.key] = {'pole': list(pole.point), 'attachment': i, 'lines': lines, 'run': _run(house, at)}
+        # From its own pole the line goes on below the ground.
+        result[house.place.key] = {'pole': list(pole.point), kind: i, 'lines': lines, **(
+            {'run': _run(house, at)} if kind == 'attachment' else
+            {'run': [], 'own': {'a': list(house.stands[i].a), 'b': list(house.stands[i].b), 'high': OWN_POLE,
+                                 'of': 'concrete' if house.year < CONCRETE_UNTIL else 'steel'}})}
     return result, refused
 
 
-def _option(house, i, pole, around, old):
-    spot = house.attachments[i]
+def _option(house, name, spot, level, pole, around, old):
+    """``level``: only houses with as many storeys are in the way."""
     start = min(pole.power, key=lambda q: math.dist(q, spot.point))
     a, b = spot.point[:2], start[:2]
     length = math.dist(a, b)
@@ -113,7 +140,7 @@ def _option(house, i, pole, around, old):
         return None
     if _distance(a, b, house.storeys[-1]) < .04:
         return None
-    if any(len(h.storeys) >= len(house.storeys) and _distance(a, b, h.storeys[-1]) < CLEAR for h in around):
+    if any(len(h.storeys) >= level and _distance(a, b, h.storeys[-1]) < CLEAR for h in around):
         return None
     foreign, own = 0, house.place.points
     line = _hanging(start, spot.point)
@@ -125,9 +152,9 @@ def _option(house, i, pole, around, old):
         elif z < OVER_ROAD:
             return None
     cost = length+4.*foreign*length/len(line)
-    if old and old['attachment'] == i and math.dist(old['pole'][:2], pole.point[:2]) < 2.5:
+    if old and old.get(name[0]) == name[1] and math.dist(old['pole'][:2], pole.point[:2]) < 2.5:
         cost -= STAY
-    return cost, house.place.street in pole.streets, i, pole
+    return cost, house.place.street in pole.streets, name, spot.point, pole
 
 
 def _hanging(a, b, count=16):

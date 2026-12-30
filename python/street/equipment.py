@@ -129,6 +129,26 @@ def _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken):
             return
 
 
+def own_pole(parts, a, b, high, of):
+    """The small pole on the lot of a house, between ``a`` and ``b`` along its front: the line ends
+    ``high`` on it, and the box of the meter turns to the house. Steel has the cable inside."""
+    w, m = Wall(tuple(a), tuple(b)), math.dist(a, b)/2
+    top = high+.2
+
+    def up(*heights, u=0.):
+        return [w.point(m+u, 0., z) for z in heights]
+    if of == 'concrete':
+        parts.tube(('concrete', '#a7a49b', .6), up(-.1, top), [.085, .06], 14)
+        parts.tube(('plastic', '#b9b4a8'), up(1.85, high-.2, u=.095), .02, 8)
+        for z in (.5, 1.2, 2.6, 3.6, 4.6):
+            parts.tube(('metal', '#8f9291', .5), up(z-.012, z+.012), .09-.0045*z, 14)
+    else:
+        parts.tube(('metal', '#8d8f8c', .2), up(-.1, top), .057, 14)
+        parts.tube(('metal', '#6f716f', .2), up(top, top+.03), [.062, .05], 14)
+        parts.tube(('concrete', '#a7a49b', .3), up(-.05, .05), [.16, .14], 14)
+    parts.box(('plastic', '#cfcabd'), w, (0., 2*m), (-.2, -.05), (1.5, 1.9))
+
+
 def _gas_meter(parts, w, u, r):
     """The meter hangs between two pipes that come out of the ground and lead into the wall."""
     pipe, body = ('plastic', r.choice(('#c9b98a', '#b9b4a4', '#d3ccb8'))), ('plastic', '#c6c4bb')

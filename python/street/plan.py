@@ -11,7 +11,7 @@ from .additions import additions
 from .belongings import belongings
 from .blocks import area, length
 from .district import gas_of, on_street, renewed, storeys_of, year_of
-from .drops import attachments
+from .drops import attachments, stands
 from .house import Site, build_house, garage_in
 from .parts import Parts, Wall
 from .foot import Foot, within
@@ -49,6 +49,7 @@ class House:
     uses: list
     attachments: list     # where a service drop may arrive
     meter: tuple          # end of the pipe from the electricity meter, or None
+    stands: list          # where a pole of the house could stand
 
 
 @dataclass
@@ -131,7 +132,8 @@ def house_on(place, district, plan=None, builder=None):
     garden(parts, props, place, ground, entrance, style, year, district, uses, foot, site.sun)
     props += things
     return House(place, year, results[-1][0].roof_type, storeys, {**building['plan'], 'street': street}, parts, props, uses,
-                 attachments(storeys[-1], TOPS[len(storeys)-1]-.5, high), meter)
+                 attachments(storeys[-1], TOPS[len(storeys)-1]-.5, high), meter,
+                 stands(front, uses, storeys, [p[1:3] for p in props if p[4] > 1.2]))
 
 
 def _roofs(style, front, r):

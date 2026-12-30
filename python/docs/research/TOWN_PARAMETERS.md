@@ -272,8 +272,12 @@ only looked at for comparison; none is stored or used as a texture.
 
 ## Open
 
-- Seventeen of 204 houses in the downtown test town and two of 139 in the suburb get no service line, mostly single storeys
-  between higher neighbours. Real ones have a small pole or a bracket of their own, which is not modelled.
+- Thirteen of 204 houses in the downtown test town and two of 139 in the suburb have a small pole of their own for the
+  service line; four downtown get no line even so, as the walls of neighbours leave no gap. The length of 6.9 m is from
+  [TEPCO](https://www.tepco.co.jp/service/custom/koujiten/naisen/images/01-j.pdf) (read in a search result only), 5 m over
+  roads and the way on below the ground from [Panasonic](https://www2.panasonic.biz/jp/densetsu/haikan/sukkiripole/technique/framework.html);
+  the thickness and the change from concrete to steel in 1990 are assumed. Newer houses also choose such a pole for its
+  looks, which is not modelled.
 - Shares of builders, colours and shapes for the Tokyo area.
 - Apartment buildings: 44.9 % of all dwellings and 71.6 % in Tokyo are flats (measured, 2023,
   [Statistics Bureau](https://www.stat.go.jp/info/today/pdf/202.pdf)). They are not modelled yet.
