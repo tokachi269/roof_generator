@@ -3,8 +3,7 @@
 import math
 
 from .fences import GROUND
-from .foot import within
-from .parts import Wall
+from .parts import Wall, within
 from .planting import WIDE, WILD, grown, on_soil
 
 GRASSES = 'weed', 'weed', 'weed', 'weed', 'weed', 'weed', 'dandelion', 'plantain'

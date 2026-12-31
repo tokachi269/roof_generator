@@ -8,10 +8,9 @@ from . import chance
 from .belongings import planter
 from .car import MODELS, car
 from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, planks
-from .foot import within
 from .garbage import BAYS, kind_of, station
 from .openland import wasteland
-from .parts import Wall, mitred
+from .parts import Wall, mitred, within
 from .planting import PASSAGE, WILD, Beds, front_bed, garden_beds, grown, hedge, in_joint, ivy, on_soil, pots, taste_of
 
 # What neighbours put between their gardens.
@@ -145,14 +144,15 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         elif place.front in tight:
             _strip(parts, props, front, a, b, lush, r)
         else:
+            first, last = a+sum(t[1] for (_, v), t in ways.items() if abs(v-a) < .3), b-sum(t[0] for (u, _), t in ways.items() if abs(u-b) < .3)
             if opened:
-                _open_front(parts, props, front, a, b, deep, r)
+                if last-first > .3:
+                    _open_front(parts, props, front, first, last, deep, r)
                 front_bed(beds, taste, front, a, b, deep, lush+.35, r)
             elif hedged:
                 blocks(parts, block, joined[place.front], a, b, -.075, 1)
                 hedge(props, taste.hedge, front, a, b, GROUND, r)
             else:
-                first, last = a+sum(t[1] for (_, v), t in ways.items() if abs(v-a) < .3), b-sum(t[0] for (u, _), t in ways.items() if abs(u-b) < .3)
                 if collected and collected[:2] == (place.front, a) and collected[2] in BAYS:
                     wide, back = BAYS[collected[2]]
                     last -= wide
@@ -286,7 +286,8 @@ def _shed(parts, ring, walls, built, place, entrance, r):
             back = w.n[0]*-1, w.n[1]*-1
             near_road = any(_reach(ring, p, walls[k].n) < 5.6 and k == place.front for p in spots for k in place.roads)
             if near_road or math.dist(spots[4], door) < 2.6 or not all(within(ring, p) and not any(within(b, p) for b in built) for p in spots) \
-                    or any(_reach(b, p, back) < .5 for b in built for p in spots[2::3]):
+                    or any(_reach(b, p, back) < .5 for b in built for p in spots[2::3]) \
+                    or not parts.clear(w.before(u-.03, u+wide+.03, -.27-deep), GROUND, GROUND+high+.05):
                 continue
             color = 'metal', r.choice(('#b9b3a2', '#8a8576', '#6f665a', '#9aa39c'))
             parts.box(color, w, (u, u+wide), (-.22-deep, -.22), (GROUND+.1, GROUND+high))
@@ -469,14 +470,14 @@ def _park(parts, front, a, b, deep, r):
     """A car that fits the place, mostly backed in."""
     if b-a < 2.4 or r.random() > .62:
         return
-    size = max(m[0] for m in MODELS.values() if m[0] < deep+.1) if deep > 3.4 else 0
+    turn, backed = math.atan2(front.n[1], front.n[0]), r.random() < .75
+    u, off = ((a+b)/2+r.uniform(-.15, .15), r.uniform(.2, .45)) if backed else ((a+b)/2, .35)
+    # It leaves the way to the door and what hangs on the wall behind it.
+    size = max((m[0] for m in MODELS.values() if m[0]+off < deep-.05 and parts.clear(front.before(u-.9, u+.9, -m[0]-off), .2, 1.5)), default=0)
     if not size:
         return
-    turn = math.atan2(front.n[1], front.n[0])
-    if r.random() < .75:
-        x, y, _ = front.point((a+b)/2+r.uniform(-.15, .15), -r.uniform(.2, .45), 0)
-    else:
-        x, y, _ = front.point((a+b)/2, -.35-size, 0)
+    x, y, _ = front.point(u, -off if backed else -off-size, 0)
+    if not backed:
         turn += math.pi
     car(parts, x, y, turn+r.uniform(-.02, .02), GROUND+.01, r, size)
 
@@ -484,6 +485,10 @@ def _park(parts, front, a, b, deep, r):
 def _carport(parts, front, a, b, deep, style):
     metal = 'metal', style.sash, style.worn
     width = min(b-a, 2.9)
+    # Its roof ends before what hangs on the house.
+    deep = next((d for d in (deep-.2*k for k in range(6)) if parts.clear(front.before(a+.04, a+width+.14, .3-d), 2.25, 2.85)), 0.)
+    if deep < 4.:
+        return
     for n in (-.7, -deep+.9):
         parts.box(metal, front, (a+.1, a+.2), (n-.06, n+.06), (GROUND, 2.35))
         arc = [(a+.12+width*t, 2.3+.42*math.sin(1.9*t+.05)) for t in (k/8 for k in range(9))]

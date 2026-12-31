@@ -321,7 +321,8 @@ def planks(parts, w, worn):
     for k in range(count+1):
         u = .06+(w.length-.12)*k/count
         parts.box(material, w, (u-.055, u+.055), (-.14, -.03), (-.05, 1.62))
-        if k % 2 and count > 2:
+        if k % 2 and count > 2 and parts.clear(w.before(u-.03, u+.03, -.62), GROUND, 1.05):
+            parts.fill(w.before(u-.03, u+.03, -.62), 0., 1.05)
             parts.prism(material, [w.point(u-.03, n, z) for n, z in ((-.14, 1.05), (-.14, .85), (-.52, GROUND), (-.62, GROUND))], (.06*w.u[0], .06*w.u[1], 0.))
     for k in range(5):
         parts.box(material, w, (.02, w.length-.02), (-.105, -.06), (-.05+.315*k, .26+.315*k))

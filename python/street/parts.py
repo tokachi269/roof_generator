@@ -76,6 +76,14 @@ def meet(p, q):
     return True
 
 
+def within(ring, p):
+    odd = False
+    for a, b in zip(ring, ring[1:]+ring[:1]):
+        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0]+(p[1]-a[1])*(b[0]-a[0])/(b[1]-a[1]):
+            odd = not odd
+    return odd
+
+
 def carries(w, v, u):
     """The wall w has the point u of the wall v below or on it."""
     x, y, _ = v.point(u, 0, 0)
@@ -89,6 +97,10 @@ def along_wall(w, v, u):
     return (x-w.a[0])*w.u[0]+(y-w.a[1])*w.u[1]
 
 
+# How far a roof reaches above and below the plane of its covering.
+COVER, DECK = .08, .2
+
+
 class Parts:
     def __init__(self):
         self.faces = {}
@@ -97,6 +109,49 @@ class Parts:
         self.water = {}
         # Where the pattern of a material begins: per material (first face, how many, Wall).
         self.laid = {}
+        # What later things must not reach into: upright solids (outline, box around it) and the
+        # slopes of roofs (outline, a point, rise along x and y, box around it).
+        self.filled, self.slopes = [], []
+
+    def fill(self, ring, low, high):
+        """A convex outline on the ground is taken between two heights."""
+        self.filled.append((ring, _around([(*p, z) for p in ring for z in (low, high)])))
+
+    def slope(self, ring):
+        """The covering of a roof is taken; one point of it and what it rises along x and y."""
+        n = [0., 0., 0.]
+        for p, q in zip(ring, [*ring[1:], ring[0]]):
+            n = [a+b for a, b in zip(n, _cross(p, q))]
+        if abs(n[2]) > 1e-9:
+            self.slopes.append(([p[:2] for p in ring], ring[0], (-n[0]/n[2], -n[1]/n[2]),
+                                _around([(*p[:2], p[2]+z) for p in ring for z in (-DECK, COVER)])))
+
+    def roofs_at(self, p):
+        """How high the roofs lie over a point."""
+        return [o[2]+(p[0]-o[0])*x+(p[1]-o[1])*y for ring, o, (x, y), _ in self.slopes if within(ring, p)]
+
+    def clear(self, ring, low, high):
+        """Whether nothing is there yet: ``ring`` are the four corners of an outline on the ground."""
+        box = _around([(*p, z) for p in ring for z in (low+.01, high-.01)])
+
+        def near(other):
+            return all(box[k] < other[k+3] and other[k] < box[k+3] for k in (0, 1, 2))
+        if any(near(o) and meet(ring, outline) for outline, o in self.filled):
+            return False
+        roofs = [(outline, o, x, y) for outline, o, (x, y), around in self.slopes if near(around)]
+        if not roofs:
+            return True
+        a, b, c, d = ring
+        rows, columns = (max(1, math.ceil(math.dist(p, q)/.3)) for p, q in ((a, b), (b, c)))
+        for i in range(rows):
+            for j in range(columns):
+                s, t = (i+.5)/rows, (j+.5)/columns
+                p = tuple((a[k]+(b[k]-a[k])*s)*(1-t)+(d[k]+(c[k]-d[k])*s)*t for k in (0, 1))
+                for outline, o, x, y in roofs:
+                    z = o[2]+(p[0]-o[0])*x+(p[1]-o[1])*y
+                    if low < z+COVER and z-DECK < high and within(outline, p):
+                        return False
+        return True
 
     def face(self, material, *points):
         vertices, faces = self.faces.setdefault(material, ([], []))
@@ -215,6 +270,11 @@ class Parts:
 
     def polygon(self, material, outline, z):
         self.face(material, *((x, y, z) for x, y in outline))
+
+
+def _around(points):
+    """The box around points: the lowest and the highest of each coordinate."""
+    return *map(min, zip(*points)), *map(max, zip(*points))
 
 
 def _cross(a, b):

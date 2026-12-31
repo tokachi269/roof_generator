@@ -6,11 +6,10 @@ import math
 from roof_generator.core.footprint import area
 
 from . import chance
-from .balcony import balcony as draw_balcony, depth_of, loggia
+from .balcony import balcony as draw_balcony, loggia
 from .equipment import drains, equipment
 from .fittings import fittings
-from .foot import within
-from .parts import Parts, Wall, alike, along_wall, carries, covers, meet, shared
+from .parts import Parts, Wall, alike, along_wall, carries, covers, shared, within
 from .rooms import plan_rooms, program_of
 from .roofing import porch_roof
 from .skin import cracks, laps, strip, strips
@@ -79,6 +78,11 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     its balconies (wall, start, end, floor), and the stretches (wall, start, end) of the highest
     storey with a window or a balcony."""
     parts = Parts()
+    for spec in roofs:
+        covering = spec.group_names.index('covering')
+        for face, group in zip(spec.faces, spec.face_groups):
+            if group == covering:
+                parts.slope([tuple(a+b for a, b in zip(spec.vertices[i], spec.location)) for i in face])
     ground = garage.ground if garage else storeys[0]
     # Upper walls stand on these; a garage only takes away what is below them.
     carry = [_walls(o) for o in storeys]
@@ -91,11 +95,11 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
         r = chance(seed, 'windows' if k == 0 else f'{name} windows')
         if k == 0:
             walls = _walls(ground)
-            openings, entrance = _ground_openings(rooms, walls, style, site, r)
+            openings, entrance = _ground_openings(parts, rooms, walls, style, site, r)
         else:
             walls = carry[k]
             lower_roof = {i: _roof_at(w, roofs, tops[k]-.8)+.12 for i, w in enumerate(walls) if not shared(w, carry[k-1])}
-            openings, balcony = _upper_openings(rooms, walls, style, site, r, lower_roof, tops[k-1]+STOREY)
+            openings, balcony = _upper_openings(parts, rooms, walls, style, site, r, lower_roof, tops[k-1]+STOREY)
             back = balcony and style.year >= 1978 and chance(seed, f'{name} loggia').random() < LOGGIA and _loggia(walls, openings, balcony, outline)
             if back:
                 walls = back[0]
@@ -145,7 +149,11 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
                         if style.canopy and o.kind == 'slide' and o.width > 1. and not any(w is back for back, *_ in loggias) and not any(
                                 covers(b[0], w) and b[1] < o.u < b[2] and b[3] in tops[max(storey-1, 0):storey+1] for b in balconies):
                             a, b = o.stretch(o.case)
-                            canopy(parts, w, a-.12, b+.12, o.z+o.height+.08, .3 if storey else .38, style)
+                            z, out = o.z+o.height+.08, .3 if storey else .38
+                            # Beside another one it is as wide as the window.
+                            more = next((q for q in (.12, .02) if parts.clear(w.before(a-q, b+q, out), z-.05, z+.05)), None)
+                            if more:
+                                canopy(parts, w, a-more, b+more, z, out, style)
                         elif not storey and 1978 <= style.year < 2011 and style.roof[0] in ('tile', 'slate') and o.kind in ('bay', 'slide') and o.width > 1.5 \
                                 and skin.random() < SMALL_ROOF and not any(covers(b[0], w) for b in balconies) \
                                 and o.u-o.width/2 > .3 and o.u+o.width/2 < w.length-.3 and site.own(w.point(o.u, 0, 0)[:2], w.n) > 1.2:
@@ -183,7 +191,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
         draw_balcony(parts, *balcony, style, second if style.second_place in ('ground', 'balcony') else wall, site, chance(seed, f'balcony {balcony[3]:.0f}'), entrance)
     if style.roofs == ('flat',):
         _parapet(parts, storeys, tops, style, wall)
-    _porch(parts, entrance, style, [b for b in balconies if b[3] == tops[0]], recess, site,
+    _porch(parts, entrance, style, recess, site,
            not recess and garage and not shared(entrance[0], carry[0]), chance(seed, 'porch'))
     voids = [(recess[2], 0)] if recess else []
     taken = _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, voids+[(edge, k) for _, edge, _, k in loggias], garage)
@@ -198,6 +206,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
 def canopy(parts, w, u0, u1, z, out, style):
     """Small sheet-metal roof on the wall, sloping away from it."""
     sheet, fall, thick = ('tin', style.canopy, style.grime), .3*out, .035
+    parts.fill(w.before(u0, u1, out), z-.1, z+fall+thick)
     rear, edge = z+fall, z
     top = [(u0, 0, rear+thick), (u0, out, edge+thick), (u1, out, edge+thick), (u1, 0, rear+thick)]
     low = [(u, n, h-thick) for u, n, h in top]
@@ -382,8 +391,8 @@ def _corner(parts, walls, i, color, bottom, top, thick=.012):
 
 class _Row:
     """Windows on the walls of a storey without overlaps."""
-    def __init__(self, walls, style, site, base, sills=None):
-        self.walls, self.style, self.site, self.base = walls, style, site, base
+    def __init__(self, parts, walls, style, site, base, sills=None):
+        self.parts, self.walls, self.style, self.site, self.base = parts, walls, style, site, base
         # Windows above a lower roof start above it.
         self.sills = sills or {}
         self.head = base+style.head+.04
@@ -402,8 +411,9 @@ class _Row:
                     + min(self.clear(i, (a+b)/2), 4.)*.5+min(b-a, 3.)*.3)
         return sorted(room.walls, key=value, reverse=True)
 
-    def add(self, part, size, kind, where=.5, z=None, margin=.2, **more):
-        """The largest of the sizes that still has room; None without one."""
+    def add(self, part, size, kind, where=.5, z=None, margin=.2, ahead=0., **more):
+        """The largest of the sizes that still has room, and as much of the lot ``ahead`` of it;
+        None without one."""
         i, a, b = part
         w = self.walls[i]
         a, b = max(a, .28), min(b, w.length-.28)
@@ -413,11 +423,12 @@ class _Row:
             u = a+(margin+width)/2+(b-a-margin-width)*where
             for shift in (0., .3, -.3, .6, -.6, .9, -.9):
                 v = u+shift
-                if not a+width/2 <= v <= b-width/2:
+                if not a+width/2 <= v <= b-width/2 or ahead and any(self.site.own(w.point(v+s, 0, 0)[:2], w.n) < ahead for s in (-.6, 0., .6)):
                     continue
-                if all(abs(v-o) > (width+k)/2+.18 for o, k in self.used.get(i, ())):
+                base = self.head-height if z is None else z
+                if all(abs(v-o) > (width+k)/2+.18 for o, k in self.used.get(i, ())) \
+                        and self.parts.clear(w.before(v-width/2-.03, v+width/2+.03, .12), base-.03, base+height):
                     self.used.setdefault(i, []).append((v, width))
-                    base = self.head-height if z is None else z
                     self.found.append(Window(w, v, base, width, height, kind, **more))
                     return self.found[-1]
         return None
@@ -441,12 +452,14 @@ class _Row:
         return self.add(part, (width, height), kind, r.choice((.3, .5, .7)), **more)
 
 
-def _ground_openings(rooms, walls, style, site, r):
-    row = _Row(walls, style, site, FLOOR)
+def _ground_openings(parts, rooms, walls, style, site, r):
+    row = _Row(parts, walls, style, site, FLOOR)
     entrance = None
     room = next(x for x in rooms if x.kind == 'entrance')
-    for part in sorted(room.walls, key=lambda p: -(walls[p[0]].n[0]*site.road[0]+walls[p[0]].n[1]*site.road[1])*4-(p[2]-p[1])):
-        w = row.add(part, ((1.24, 2.3), (.94, 2.3)) if style.door else ((1.69, 2.1), (1.24, 2.1)), 'door', r.choice((.35, .5, .65)), z=BASE, margin=.1)
+    by_road = sorted(room.walls, key=lambda p: -(walls[p[0]].n[0]*site.road[0]+walls[p[0]].n[1]*site.road[1])*4-(p[2]-p[1]))
+    # Nobody steps out against a fence, unless the lot leaves no other way.
+    for part, ahead in [(p, n) for n in (.9, 0.) for p in by_road]:
+        w = row.add(part, ((1.24, 2.3), (.94, 2.3)) if style.door else ((1.69, 2.1), (1.24, 2.1)), 'door', r.choice((.35, .5, .65)), z=BASE, margin=.1, ahead=ahead)
         if w:
             entrance = w.wall, w.u
             if style.small[0][2] == 'casement':
@@ -456,40 +469,40 @@ def _ground_openings(rooms, walls, style, site, r):
         raise ValueError('the entrance has no outer wall')
     grille = {'grille': style.grille} if style.grille else {}
     for room in rooms:
-        parts = row.rank(room)
-        if room.kind in ('living', 'tatami') and parts:
-            open_side = [p for p in parts if row.clear(p[0], (p[1]+p[2])/2) > 1.1] or parts
+        stretches = row.rank(room)
+        if room.kind in ('living', 'tatami') and stretches:
+            open_side = [p for p in stretches if row.clear(p[0], (p[1]+p[2])/2) > 1.1] or stretches
             row.add(open_side[0], TERRACE, 'slide', .5, shutter=style.shutter)
-            for part in [p for p in parts if p is not open_side[0]][:2]:
+            for part in [p for p in stretches if p is not open_side[0]][:2]:
                 if row.clear(part[0], (part[1]+part[2])/2) > 1.3:
                     row.add(part, WAIST, 'slide', r.choice((.35, .5, .65)), shutter=style.shutter if r.random() < .6 else '',
                             **(grille if r.random() < .3 else {}))
                 else:
                     row.small(part, r, **grille)
-        elif room.kind == 'bedroom' and parts:
-            row.add(parts[0], WAIST, 'slide', r.choice((.35, .5, .65)), shutter=style.shutter, **(grille if r.random() < .4 else {}))
-        elif room.kind == 'bath' and parts:
-            row.add(parts[-1], (.74, .77), 'slide', .5, glass='frosted', **grille)
-        elif room.kind == 'wash' and parts:
-            row.add(parts[-1], (.64, .77), 'slide', .5, glass='frosted', **grille)
-        elif room.kind == 'toilet' and parts:
-            row.add(parts[-1], ((.405, .77) if style.small[0][2] == 'casement' else (.64, .5)),
+        elif room.kind == 'bedroom' and stretches:
+            row.add(stretches[0], WAIST, 'slide', r.choice((.35, .5, .65)), shutter=style.shutter, **(grille if r.random() < .4 else {}))
+        elif room.kind == 'bath' and stretches:
+            row.add(stretches[-1], (.74, .77), 'slide', .5, glass='frosted', **grille)
+        elif room.kind == 'wash' and stretches:
+            row.add(stretches[-1], (.64, .77), 'slide', .5, glass='frosted', **grille)
+        elif room.kind == 'toilet' and stretches:
+            row.add(stretches[-1], ((.405, .77) if style.small[0][2] == 'casement' else (.64, .5)),
                     style.small[0][2], .5, glass='frosted', **grille)
-        elif room.kind == 'stairs' and parts and style.small[0][2] == 'casement':
-            row.add(parts[-1], (.365, .97), 'casement', .5)
+        elif room.kind == 'stairs' and stretches and style.small[0][2] == 'casement':
+            row.add(stretches[-1], (.365, .97), 'casement', .5)
     row.face_the_road(rooms, r)
     return row.found, entrance
 
 
-def _upper_openings(rooms, walls, style, site, r, lower_roof, floor):
-    row = _Row(walls, style, site, floor, lower_roof)
+def _upper_openings(parts, rooms, walls, style, site, r, lower_roof, floor):
+    row = _Row(parts, walls, style, site, floor, lower_roof)
     balcony = None
     rooms = sorted(rooms, key=lambda x: (x.kind not in ('bedroom', 'living'), -area(x.outline)))
     for room in rooms:
-        parts = row.rank(room)
-        if room.kind in ('bedroom', 'living') and parts:
+        stretches = row.rank(room)
+        if room.kind in ('bedroom', 'living') and stretches:
             first = True
-            for part in parts[:2]:
+            for part in stretches[:2]:
                 i, a, b = part
                 if balcony and balcony[0] is walls[i] and first and a < balcony[2]+1.5 and b > balcony[1]-1.5:
                     # A second garden door lengthens the balcony.
@@ -499,7 +512,7 @@ def _upper_openings(rooms, walls, style, site, r, lower_roof, floor):
                         continue
                 sunny = walls[i].n[0]*site.sun[0]+walls[i].n[1]*site.sun[1] > .6
                 room_out = row.clear(i, (a+b)/2)
-                if first and balcony is None and i not in lower_roof and room_out > 1.75 and (sunny or room_out > 3) and b-a > 2.1 \
+                if first and balcony is None and i not in lower_roof and room_out > 1.75 and (sunny or room_out > 3) and b-a > 2.1 and parts.clear(walls[i].before(a, b, .7), floor-.5, floor+1.) \
                         and site.own(walls[i].point((a+b)/2, 0, 0)[:2], walls[i].n) > .7:
                     w = row.add(part, TERRACE[1:], 'slide', .5, shutter=style.shutter)
                     if w:
@@ -512,43 +525,63 @@ def _upper_openings(rooms, walls, style, site, r, lower_roof, floor):
                 elif r.random() < .85:
                     row.small(part, r)
                 first = False
-        elif room.kind == 'toilet' and parts:
-            row.add(parts[-1], (.405, .77) if style.small[0][2] == 'casement' else (.64, .5), style.small[0][2], .5, glass='frosted')
-        elif room.kind == 'stairs' and parts:
-            row.small(parts[-1], r)
+        elif room.kind == 'toilet' and stretches:
+            row.add(stretches[-1], (.405, .77) if style.small[0][2] == 'casement' else (.64, .5), style.small[0][2], .5, glass='frosted')
+        elif room.kind == 'stairs' and stretches:
+            row.small(stretches[-1], r)
     row.face_the_road(rooms, r)
-    return row.found, balcony
+    return row.found, balcony and _beside_windows(balcony, row.found)
 
 
-def _porch(parts, entrance, style, balconies, recess, site, indoors, r):
+def _beside_windows(balcony, openings):
+    """No balcony ends before the middle of a window: it takes the window in or stops beside it."""
+    w, *ends = balcony
+    doors = [o for o in openings if o.wall is w and o.height > 1.7 and ends[0]-.1 < o.u < ends[1]+.1]
+    for k, turn in ((0, -1), (1, 1)):
+        for o in sorted((o for o in openings if o.wall is w), key=lambda o: turn*o.u):
+            near, far = (o.u-turn*(o.width/2+.2), o.u+turn*(o.width/2+.2))
+            if (near-ends[k])*turn < 0 < (far-ends[k])*turn:
+                keeps = all((near-d.u)*turn > d.width/2+.1 for d in doors) and abs(near-ends[1-k]) > 1.8
+                ends[k] = near if keeps and abs(near-ends[k]) < abs(far-ends[k]) else min(max(far, 0.), w.length)
+    return w, *ends
+
+
+def _porch(parts, entrance, style, recess, site, indoors, r):
     wall, u = entrance
     tiles = 'tiles', '#a39a8c' if style.year >= 2001 else '#8f857a'
     room = site.own(wall.point(u, 0, 0)[:2], wall.n)-.05
     # Beside the car a small step has to do.
     deep = .35 if indoors else min(1.15, room-.3)
     # A side wall of the house or the garage may stand beside a door that is set back.
-    a, b = (max(u-1., 0.), min(u+1., wall.length)) if recess or room < 1.45 else (u-1., u+1.)
+    # Close to the road they are no wider than the path, which leads between the posts of the gate.
+    a, b = (u+turn*next((s for s in (1., .8) if room > 1.9 and site.own(wall.point(u+turn*s, 0, 0)[:2], wall.n) > deep+.4), .62) for turn in (-1, 1))
+    if recess or room < 1.45:
+        a, b = max(a, 0.), min(b, wall.length)
     parts.box(tiles, wall, (a, b), (0, deep), (0, BASE-.04))
     parts.box(tiles, wall, (a, b), (deep, deep+.3), (0, .2))
     # The wall that carries a roof stands before a door that is set back.
     front, middle, half = (recess[2], recess[2].length/2, recess[2].length/2+.12) if recess else (wall, u, 1.15)
-    over = [w.before(a, b, depth_of(w, a, b, site)) for w, a, b, _ in balconies]
     ahead = site.own(front.point(middle, 0, 0)[:2], front.n)-.05
-    # Nothing reaches up into a balcony; that keeps the rain off as well.
-    if not indoors and not any(meet(front.before(middle-half-.1, middle+half+.1, 1.45), b) for b in over) and style.roofs != ('flat',) and style.year < 2011 and ahead > .7 and r.random() < (.7 if not recess else .5):
+    # Below a balcony or the roof of a lower storey nothing more is needed to keep the rain off.
+    out = min(1.35 if not recess else .9, ahead)
+    if not indoors and parts.clear(front.before(middle-half-.1, middle+half+.1, max(out, .1)+.1), 2.66, 2.92+.36*max(out, .1)) and style.roofs != ('flat',) and style.year < 2011 and ahead > .7 and r.random() < (.7 if not recess else .5):
         # Roofed like the house, on two posts where it reaches out far.
-        gabled, out = half < 1.6 and r.random() < .45, min(1.35 if not recess else .9, ahead)
+        gabled = half < 1.6 and r.random() < .45 and parts.clear(front.before(middle-.4, middle+.4, out), 2.66, 2.92+.42*half)
         porch_roof(parts, front, middle-half, middle+half, 2.82, out, style, gabled)
         if out > 1.2:
             for v in (middle-half+.14, middle+half-.26):
                 parts.box((*style.walls, style.grime) if gabled else ('paint', style.trim, style.grime), front, (v, v+.12), (out-.335, out-.215), (BASE-.1, 2.72))
-    elif not (recess or indoors or any(meet(wall.before(u-.9, u+.9, .92), b) for b in over)):
+    elif not (recess or indoors or not parts.clear(wall.before(u-.9, u+.9, .9), 2.72, 3.1)):
         out = min(.9, room)
         if style.canopy:
             canopy(parts, wall, u-.9, u+.9, 2.8, out, style)
         else:
             parts.box(('paint', style.trim, style.grime), wall, (u-.85, u+.85), (0, out), (2.86, 2.98))
             parts.box(('metal', style.sash, style.worn), wall, (u-.87, u+.87), (0, out+.02), (2.98, 3.))
+            parts.fill(wall.before(u-.87, u+.87, out), 2.86, 3.)
+    # The steps, and the way through the door.
+    parts.fill(wall.before(a, b, max(deep+.3, .1)), 0., BASE)
+    parts.fill(wall.before(u-.6, u+.6, 1.2), 0., 2.3)
     z = 2.35
     v = min(u+.78, wall.length-.1)
     parts.box(('metal', '#2f2d2c'), wall, (v, v+.09), (0, .1), (z, z+.2))
@@ -608,7 +641,8 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, v
             ends.sort(key=lambda e: -math.dist(eave.point(e[0], 0, 0)[:2], entrance[0].point(entrance[1], 0, 0)[:2]))
         elif r.random() < .5:
             ends.reverse()
-        for u, turn in ends:
+        # At an end of the gutter, or else as near to one as something leaves it room.
+        for u in (u+turn*.4*k for k in range(int(eave.length/2/.4)+1) for u, turn in ends):
             top = eave.point(u, .06, z-.05)
             wall = max((w for w in walls if w.n[0]*n[0]+w.n[1]*n[1] > .95), key=lambda w: w.length, default=None)
             if wall is None:
@@ -627,13 +661,17 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, v
             if high and any(alike(o.wall, wall) and math.dist(o.wall.point(o.u, 0, 0)[:2], wall.point(along, 0, 0)[:2]) < o.width/2+.12
                             for _, others, _ in floors[:high] for o in others):
                 continue
-            foot = .05
-            for k in range(high):
-                if not shared(wall, _walls(storeys[k])):
-                    foot = tops[k]+.75
+            head = top[2]-.12-.25*math.dist(top[:2], wall.point(along, .06, 0)[:2])
+            # It ends on the roof of a lower storey or goes down to the ground.
+            under = [q+.1 for q in parts.roofs_at(wall.point(along, .06, 0)[:2]) if q < head-.6]
+            if not under and high and not all(any(carries(v, wall, along) for v in _walls(storeys[k])) for k in range(high)):
+                continue
+            foot = max(under, default=.05)
+            if not parts.clear(wall.before(along-.045, along+.045, .1), foot, head):
+                continue
+            parts.fill(wall.before(along-.045, along+.045, .1), foot, head)
             # The box below the gutter that gathers the rain.
             parts.box(material, eave, (u-.07, u+.07), (.0, .12), (z-.17, z-.045))
-            head = top[2]-.12-.25*math.dist(top[:2], wall.point(along, .06, 0)[:2])
             parts.tube(material, [top, (top[0], top[1], top[2]-.08), wall.point(along, .06, head), wall.point(along, .06, foot)], .031, 10)
             feet += [(w, along_wall(w, wall, along), .05) for w in floors[0][0] if foot < 1. and carries(w, wall, along)]
             for k in range(1, int((head-foot)/.95)+1):

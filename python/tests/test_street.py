@@ -13,11 +13,11 @@ from shapely.geometry import Point, Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import additions, belongings, chance, equipment, house as builder, plan, rooms
-from street.balcony import _posts
+from street.balcony import _posts, occupy
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
-from street.parts import Parts, Wall
+from street.parts import Parts, Wall, meet
 from street.plan import NORTH, ground_on, house_on, place_of
 from street.planting import WEEDS, WILD
 from street.district import DISTRICTS, SUMIDA, District, builders, gas_of, read, renewed, storeys_of, year_of, zones
@@ -143,9 +143,11 @@ class Entrances(unittest.TestCase):
             u, n = (math.cos(turn), math.sin(turn)), (math.sin(turn), -math.cos(turn))
             at = [(3.+x*u[0]-y*n[0], 7.+x*u[1]-y*n[1]) for x, y in ((0, 0), (8.1, 0), (2.7, 0), (8.1, 0), (8.1, 6.))]
             wall, over, beside = Wall(at[0], at[1]), Wall(at[2], at[3]), Wall(at[3], at[4])
-            for balcony, expected in (((over, 0., 3., 2.9), 0), ((over, 3.7, 5.4, 2.9), 1), ((beside, .1, 3., 2.9), 1)):
+            for balcony, expected in (((over, 0., 3., .95, 3.3), 0), ((over, 3.7, 5.4, .95, 3.3), 1), ((beside, .1, 3., .95, 3.3), 1)):
+                parts = Parts()
+                occupy(parts, *balcony)
                 with mock.patch.object(builder, 'porch_roof') as roof, mock.patch.object(builder, 'canopy') as canopy:
-                    builder._porch(Parts(), (wall, 4.), style, [balcony], None, site, False, always)
+                    builder._porch(parts, (wall, 4.), style, None, site, False, always)
                 self.assertEqual((roof.call_count, canopy.call_count), (expected, 0), (k, balcony[1:3]))
 
     def test_the_posts_of_a_balcony_leave_the_way_to_the_door(self):
@@ -155,6 +157,75 @@ class Entrances(unittest.TestCase):
         self.assertEqual(first, 1.)
         self.assertLess(second+.06, 4.6-.7)
         self.assertEqual(list(_posts(wall, 4., 5.2, .95, (wall, 4.6))), [])
+
+
+class Room(unittest.TestCase):
+    def test_a_roof_takes_the_place_along_its_slope(self):
+        parts = Parts()
+        parts.slope([(0., 0., 3.), (4., 0., 3.), (4., 2., 4.), (0., 2., 4.)])
+        spot = [(1., 1.8), (1.5, 1.8), (1.5, 1.95), (1., 1.95)]
+        self.assertTrue(parts.clear(spot, 4.1, 5.))
+        self.assertFalse(parts.clear(spot, 3.95, 5.))
+        self.assertTrue(parts.clear(spot, 1., 3.6))
+        self.assertTrue(parts.clear([(x+4., y) for x, y in spot], 3., 5.))
+
+    def test_a_balcony_does_not_end_before_a_window(self):
+        wall = Wall((0., 0.), (9., 0.))
+        door, window = builder.Window(wall, 3., 3.4, 1.69, 2.03, 'slide'), builder.Window(wall, 5.2, 4.3, 1.2, .97, 'slide')
+        for end in (4.7, 5.1, 5.7):
+            _, a, b = builder._beside_windows((wall, 1.5, end), [door, window])
+            self.assertEqual(a, 1.5)
+            self.assertFalse(4.45 < b < 5.95)
+            self.assertGreater(b, 3.845)
+        self.assertEqual(builder._beside_windows((wall, 1.5, 6.4), [door, window]), (wall, 1.5, 6.4))
+
+    def test_nothing_on_a_house_reaches_into_something_else(self):
+        """What is drawn is compared by its size, not by what the house noted about it."""
+        size = {
+            (equipment, '_cooler'): lambda w, u, low, *_: (w.part(u-.4, u+.4, .12), .8, .29, low, low+.66),
+            (equipment, '_heater'): lambda w, u: (w.part(u-.23, u+.23), .46, .2, .22, 1.75),
+            (equipment, '_gas_meter'): lambda w, u, *_: (w.part(u-.18, u+.1), .28, .2, .05, .78),
+            (equipment, '_bottles'): lambda w, u, *_: (w.part(u-.44, u+.44), .88, .45, .02, 1.5),
+            (builder, 'canopy'): lambda w, a, b, z, out, *_: (w.part(a, b), b-a, out, z, z+.1),
+            (builder, 'porch_roof'): lambda w, a, b, z, out, *_: (w.part(a, b), b-a, out, z-.1, z+.1),
+            (builder, 'draw_balcony'): lambda w, a, b, top, *_: (w.part(a, b), b-a, .6, top-.1, top+.02),
+            (builder, '_porch'): lambda entrance, *_: (entrance[0].part(entrance[1]-.62, entrance[1]+.62), 1.24, .5, 0., .36),
+        }
+        drawn, patches = [], []
+        for (module, name), of in size.items():
+            def watched(parts, *rest, name=name, of=of, draw=getattr(module, name), **more):
+                w, long, out, low, high = of(*rest)
+                drawn.append((name, w.before(0., long, out), low, high))
+                return draw(parts, *rest, **more)
+            patches.append(mock.patch.object(module, name, watched))
+        tube = Parts.tube
+
+        def pipe(parts, material, points, radius, *rest):
+            """Every length of a pipe that goes straight up a wall."""
+            for p, q in zip(points, points[1:]):
+                if material[0] == 'plastic' and math.dist(p[:2], q[:2]) < .01 and abs(p[2]-q[2]) > 1.:
+                    ring = [(p[0]+x*radius, p[1]+y*radius) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                    drawn.append(('pipe', ring, min(p[2], q[2]), max(p[2], q[2])))
+            return tube(parts, material, points, radius, *rest)
+        # The garden and the tiles take most of the time and touch nothing on the walls.
+        patches += [mock.patch.object(Parts, 'tube', pipe), mock.patch.object(plan, 'garden'), mock.patch.object(plan, 'roofing')]
+        count = 0
+        for patch in patches:
+            patch.start()
+        try:
+            for place in PLACES:
+                for name in ('inner', 'suburb'):
+                    for k in range(4):
+                        drawn.clear()
+                        house_on(replace(place, key=f'{place.key} {k}'), DISTRICTS[name])
+                        count += len(drawn)
+                        for i, (a, p, low, high) in enumerate(drawn):
+                            for b, q, start, end in drawn[:i]:
+                                self.assertFalse(low < end-.02 and start < high-.02 and meet(p, q), (place.key, name, k, a, b))
+        finally:
+            for patch in patches:
+                patch.stop()
+        self.assertGreater(count, 150)
 
 
 class Houses(unittest.TestCase):

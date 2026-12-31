@@ -13,8 +13,8 @@ from .blocks import area, length
 from .district import gas_of, on_street, renewed, storeys_of, year_of
 from .drops import attachments, stands
 from .house import Site, build_house, garage_in
-from .parts import Parts, Wall
-from .foot import Foot, within
+from .parts import Parts, Wall, within
+from .foot import Foot
 from .roofing import roofing
 from .roadside import GROUND, _reach, cars_on, front_uses, garden, has_parking, open_ground
 from .styles import style_of
@@ -125,7 +125,7 @@ def house_on(place, district, plan=None, builder=None):
     props = []
     uses = front_uses(front, ground, entrance, car)
     lanes = [[front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))] for kind, a, b, deep in uses if kind != 'garden']
-    foot = Foot(*foot, balconies, lambda p: within(ring, p) and not within(ground, p) and not any(within(lane, p) for lane in lanes))
+    foot = Foot(parts, *foot, balconies, lambda p: within(ring, p) and not within(ground, p) and not any(within(lane, p) for lane in lanes))
     additions(parts, foot, GROUND, style, chance(key, 'additions'))
     things = []
     belongings(parts, things, foot, entrance, GROUND, style, district.green, chance(key, 'belongings'), key)

@@ -38,6 +38,7 @@ def porch_roof(parts, w, a, b, z, out, style, gabled):
     """A small roof before a wall, covered like the large one: it leans on the wall, or its
     ridge points to the road above a gable."""
     trim, thick = ('paint', style.trim, style.grime), .11
+    parts.fill(w.before(a, b, out), z-thick-.05, z+(.42*(b-a)/2 if gabled else .36*out)+.1)
     if gabled:
         middle, rise = (a+b)/2, .42*(b-a)/2
         front, high = w.point(middle, out, z+rise), w.point(middle, 0, z+rise)

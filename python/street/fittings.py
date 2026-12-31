@@ -22,16 +22,16 @@ def fittings(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
     dull = r.choice(('#b8b7b2', '#d8d4ca', '#9d9a92')) if style.year < 2001 else r.choice((style.sash, '#dedbd4', style.gutter))
     used = []
 
-    def free(storey, w, u, half):
+    def free(storey, w, u, half, z):
         x, y, _ = w.point(u, 0, 0)
         return shut(floors, storey, w, u, half+.06) and not any(carries(on, w, u) and abs(along_wall(on, w, u)-v) < half+wide+.05 for on, v, wide in taken) \
-            and not any(k == storey and math.dist((x, y), p) < half+wide+.25 for k, p, wide in used)
+            and not any(k == storey and math.dist((x, y), p) < half+wide+.25 for k, p, wide in used) and parts.clear(w.before(u-half, u+half, .15), z-half, z+half)
 
     def place(storey, walls, half, wanted, draw, *more):
         """At the free spot nearest to a share of the outer walls of a room."""
         z = (0. if not storey else tops[storey-1])+.45*(not storey)+2.2
         for w in walls:
-            spots = [w.length*k/16 for k in range(1, 16) if free(storey, w, w.length*k/16, half)]
+            spots = [w.length*k/16 for k in range(1, 16) if free(storey, w, w.length*k/16, half, z)]
             if spots:
                 u = min(spots, key=lambda u: abs(u-wanted*w.length))
                 draw(parts, w, u, z, *more)
@@ -111,7 +111,7 @@ def _dish_somewhere(parts, floors, balconies, site, tops, free, r):
     for w in sorted(floors[storey][0], key=lambda w: -(w.n[0]*look[0]+w.n[1]*look[1])):
         for share in (.12, .88, .5):
             u = share*w.length
-            if w.n[0]*look[0]+w.n[1]*look[1] > .2 and free(storey, w, u, .3):
+            if w.n[0]*look[0]+w.n[1]*look[1] > .2 and free(storey, w, u, .3, tops[storey]-1.):
                 z = tops[storey]-1.
                 dish(parts, w.point(u, .3, z), w.point(u, 0., z-.12), look)
                 return
@@ -141,6 +141,8 @@ def _line(parts, floors, site, tops, r):
     w = max(floors[storey][0], key=lambda w: w.length*(1.2+w.n[0]*site.road[0]+w.n[1]*site.road[1]))
     z = (tops[storey-1]+.12) if storey else 2.75
     count = max(2, round(w.length/r.uniform(.9, 1.5)))
+    if not parts.clear(w.before(.06, w.length-.06, .02), z-.05, z+.02):
+        return
     points = []
     for k in range(count):
         a, b = .06+(w.length-.12)*k/count, .06+(w.length-.12)*(k+1)/count

@@ -13,12 +13,12 @@ def additions(parts, foot, ground, style, r):
     doors = [o for o in foot.openings if o.kind == 'slide' and o.z < .7 and o.width > 1.6]
     for o in doors:
         w, a, b = o.wall, max(o.u-o.width/2-.35, .05), min(o.u+o.width/2+.35, o.wall.length-.05)
-        under = foot.below(w, a, b)
+        under = foot.below(w, a, b) or not parts.clear(w.before(a, b, 1.2), 2.4, 2.86)
         out = next((n for n in (2.7, 2.3, 1.8, 1.35) if foot.free(w, a, b, n)), 0.)
         roofed = out and style.year < 2011 and not under and not style.canopy and r.random() < ROOF
         if roofed:
             out = min(out, 2.3)
-            light_roof(parts, w, a, b, 2.84, out, (out-.12, ground), style, r)
+            light_roof(parts, w, a, b, 2.96 if o.shutter == 'roll' else 2.84, out, (out-.12, ground), style, r)
         if out and style.year >= 1988 and r.random() < DECK and not any(v is w and a < u+half and u-half < b for v, u, half in foot.taken):
             _deck(parts, w, a, b, min(out, 1.8), ground, r)
             foot.keep(w, a, b, min(out, 1.8))
@@ -88,13 +88,13 @@ def _room(parts, foot, ground, style, r):
                 a, b = .06+.3*k, .06+.3*k+long
                 if not foot.bare(w, a, b, 2.7) or foot.below(w, a, b):
                     continue
-                out = next((n for n in (1.82, 1.365, .91) if foot.free(w, a, b, n)), None)
+                out = next((n for n in (1.82, 1.365, .91) if foot.free(w, a, b, n, high=2.7)), None)
                 if out:
                     found.append((long*out+r.uniform(0, .8), w, a, b, out))
     if not found:
         return
     _, w, a, b, out = max(found, key=lambda f: f[0])
-    foot.keep(w, a, b, out)
+    foot.keep(w, a, b, out, high=2.7)
     skin = r.choice((('ribs', r.choice(('#8a8f8b', '#a39a86', '#6f8089', '#7f8f80'))), ('tin', '#9a8f7c'), ('mortar', style.walls[1])))
     skin, high, low = (*skin, max(style.grime, .3)), 2.62, 2.62-.12*out
     front = w.part(a, b, out)

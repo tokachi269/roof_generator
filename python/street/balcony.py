@@ -20,7 +20,7 @@ def _posts(wall, a, b, depth, door):
     """Where the posts below a railing stand: at its ends, but beside whoever goes in at the
     ``door`` (wall, place). Without room there the balcony hangs from the house."""
     w, u = door
-    way = w.before(u-.75, u+.75, 1.8)
+    way = w.before(u-1.02, u+1.02, 1.8)
     for at in (a, b-.06):
         inside = -1 if at > a else 1
         spots = (at+inside*.1*k for k in range(int((b-a)/.2)))
@@ -30,9 +30,18 @@ def _posts(wall, a, b, depth, door):
             yield found
 
 
+def occupy(parts, wall, a, b, depth, top):
+    """The floor of a balcony and what stands around it; whoever has room may stand on it."""
+    parts.fill(wall.before(a, b, depth), top-.34, top+.01)
+    for u, v in ((a, a+.13), (b-.13, b)):
+        parts.fill(wall.before(u, v, depth), top, top+1.2)
+    parts.fill(wall.part(a, b, depth-.14).before(0., b-a, .14), top, top+1.2)
+
+
 def balcony(parts, wall, a, b, top, style, material, site, r, door):
     depth = depth_of(wall, a, b, site)
     floor, rail = top+.02, 1.12
+    occupy(parts, wall, a, b, depth, top)
     if style.balcony == 'panel':
         # Upright boards of dull glass between posts on a low wall.
         metal, low = ('metal', style.sash, style.worn), .3
@@ -72,6 +81,7 @@ def balcony(parts, wall, a, b, top, style, material, site, r, door):
                 parts.box(metal, wall, (u, u+.02), (depth*k/8, depth*k/8+.02), (floor+.1, floor+rail))
         for u in _posts(wall, a, b, depth, door):
             parts.box(metal, wall, (u, u+.06), (depth-.07, depth-.01), (.1, floor))
+            parts.fill(wall.part(u, u+.06, depth-.07).before(0., .06, .06), 0., top)
     roofed = r.random() < (.4 if style.year < 2001 else .15 if style.year < 2015 else 0.)
     if roofed:
         light_roof(parts, wall, a-.2, b+.2, floor+2.42, depth+.25, (depth-.1, floor+1.1), style, r)
@@ -127,6 +137,7 @@ def light_roof(parts, wall, a, b, high, out, posts, style, r):
     ``posts`` stand at a distance from the wall and from a height on."""
     metal, sheet = ('metal', style.sash, style.worn), ('sheet', r.choice(('#6f5b4e', '#8d9a94', '#a59c8b')))
     low = high-.17*out
+    parts.fill(wall.before(a, b, out), low-.08, high+.02)
 
     def at(u, n, lift=0.):
         return wall.point(u, n, high+(low-high)*n/out+lift)

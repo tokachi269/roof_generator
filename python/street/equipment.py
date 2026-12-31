@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What people fix to their house: cooling, gas and water heating, meters, aerial and solar panels."""
+from functools import partial
 import math
 
 from .fittings import dish, shut
@@ -18,17 +19,30 @@ def equipment(parts, floors, rooms, balconies, roofs, style, site, r, tops, entr
     walls = floors[0][0]
     facing = sorted(walls, key=lambda w: -(w.n[0]*site.road[0]+w.n[1]*site.road[1]))
     meter = None
+
+    def rise(w, u):
+        """The end of the pipe, or of the wall below something in its way."""
+        high = tops[0]
+        for k in range(1, len(floors)):
+            if not shut(floors, k, w, u, .03):
+                break
+            high = tops[k]
+        high -= .5
+        return next(z for z in (high-.1*k for k in range(100)) if z < 2.2 or parts.clear(w.before(u-.03, u+.03, .05), 2.04, z))
+    spots = []
     for w in facing[:2]:
-        u = _free(floors, entrance, w, .12, entrance[1]+1.3 if w is entrance[0] else w.length*.2)
-        if u is None:
-            continue
+        u = _free(parts, floors, entrance, w, .12, entrance[1]+1.3 if w is entrance[0] else w.length*.2, (), (1.7, 2.06, .12), partial(rise, w))
+        if u is not None:
+            spots.append((w, u, rise(w, u)))
+    # At the road, but rather where the pipe reaches the top of the wall.
+    for w, u, high in sorted(spots, key=lambda s: -s[2])[:1]:
         parts.box(('plastic', '#d8d4c8'), w, (u-.09, u+.09), (0, .11), (1.72, 2.04))
         parts.box(('glass', 'dark'), w, (u-.055, u+.055), (.11, .114), (1.86, 1.98))
-        high = max(top for (row, _, _), top in zip(floors, tops) if any(carries(v, w, u) for v in row))
         taken.append((w, u, .12))
-        meter = w.point(u, .03, high-.5)
+        meter = w.point(u, .03, high)
+        parts.fill(w.before(u-.09, u+.09, .11), 1.72, 2.04)
+        parts.fill(w.before(u-.03, u+.03, .05), 2.04, high)
         parts.tube(('plastic', '#cfcabd'), [w.point(u, .03, 2.04), meter], .014, 8)
-        break
     sides = sorted(walls, key=lambda w: w.n[0]*site.sun[0]+w.n[1]*site.sun[1])
     _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken)
     _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken)
@@ -54,8 +68,10 @@ def drains(parts, floors, rooms, balconies, style, site, r, tops, entrance, take
                 return None
         g = next(v for v in floors[0][0] if carries(v, w, u))
         x = along_wall(g, w, u)
-        if any(on is g and abs(x-v) < half+radius+.05 for on, v, half in taken) or g is entrance[0] and abs(x-entrance[1]) < 1.2:
+        if any(on is g and abs(x-v) < half+radius+.05 for on, v, half in taken) or g is entrance[0] and abs(x-entrance[1]) < 1.2 \
+                or not parts.clear(w.before(u-radius-.01, u+radius+.01, off+radius), .03, high):
             return None
+        parts.fill(w.before(u-radius-.01, u+radius+.01, off+radius), .03, high)
         taken.append((g, x, radius+.03))
         parts.tube(tone, [w.point(u, off, high), w.point(u, off, .02)], radius, 12)
         for k in range(int((high-.5)/1.2)+1):
@@ -92,39 +108,45 @@ def drains(parts, floors, rooms, balconies, style, site, r, tops, entrance, take
                 break
 
 
-def _free(floors, entrance, w, half, wanted, taken=()):
-    """The place on a wall of the ground floor without windows that is next to the wanted one."""
+def _free(parts, floors, entrance, w, half, wanted, taken, size, value=lambda u: 0.):
+    """The place on a wall of the ground floor without windows that is next to the wanted one,
+    where nothing else fills the ``size`` (from, to, out); the highest ``value`` goes first."""
     spots = [w.length*k/24 for k in range(1, 24)]
     spots = [u for u in spots if half+.1 < u < w.length-half-.1
              and all(abs(u-o.u) > o.reach+half+.06 for o in floors[0][1] if o.wall is w)
-             and all(abs(u-v) > half+wide+.06 for on, v, wide in taken if on is w)]
+             and all(abs(u-v) > half+wide+.06 for on, v, wide in taken if on is w)
+             and parts.clear(w.before(u-half, u+half, size[2]), *size[:2])]
     if w is entrance[0]:
         spots = [u for u in spots if abs(u-entrance[1]) > 1.+half]
-    return min(spots, key=lambda u: abs(u-wanted), default=None)
+    return min(spots, key=lambda u: (-value(u), abs(u-wanted)), default=None)
 
 
 def _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken):
     """A gas heater with its meter or bottles, or the tank of an electric heat pump."""
     if site.gas == 'none':
         for w in sides:
-            u = _free(floors, entrance, w, .75, w.length*r.uniform(.3, .7), taken)
+            u = _free(parts, floors, entrance, w, .75, w.length*r.uniform(.3, .7), taken, (.05, 2.05, .8))
             if u is not None and site.own(w.point(u, 0, 0)[:2], w.n) > .95:
                 _tank(parts, w, u)
+                parts.fill(w.before(u-.75, u-.05, .8), 0., 2.05)
+                parts.fill(w.before(u+.05, u+.86, .45), 0., .7)
                 taken += [(w, u-.4, .36), (w, u+.45, .42)]
                 return
         return
-    u = _free(floors, entrance, sides[0], .25, r.uniform(.3, .7)*sides[0].length, taken)
+    u = _free(parts, floors, entrance, sides[0], .25, r.uniform(.3, .7)*sides[0].length, taken, (.15, 1.75, .22))
     if u is not None:
         _heater(parts, sides[0], u)
+        parts.fill(sides[0].before(u-.23, u+.23, .2), .15, 1.75)
         taken.append((sides[0], u, .25))
     bottles = site.gas == 'bottles'
     half = .42 if bottles else .22
     # Read or changed from outside, so near the road, but hardly ever beside the door.
     for w in (*facing[1:3], facing[0], facing[-1]):
         toward = w.length*(.12 if (w.u[0]*site.road[0]+w.u[1]*site.road[1]) < 0 else .88)
-        u = _free(floors, entrance, w, half, toward, taken)
+        u = _free(parts, floors, entrance, w, half, toward, taken, (.05, 1.5, .45) if bottles else (.05, .8, .22))
         if u is not None and site.own(w.point(u, 0, 0)[:2], w.n) > (.55 if bottles else .35):
             (_bottles if bottles else _gas_meter)(parts, w, u, r)
+            parts.fill(w.before(u-half, u+half, .45 if bottles else .22), .02, 1.5 if bottles else .8)
             taken.append((w, u, half))
             return
 
@@ -203,6 +225,10 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
     def open_wall(storey, w, u, half, below=99.):
         return shut(floors, storey, w, u, half, below)
 
+    def room(w, v, x, low, top):
+        """Nothing is where the unit and its pipe go."""
+        return parts.clear(w.part(v-.41, v+.41, .1).before(0., .82, .33), low+.02, low+.68) and parts.clear(w.before(x-.05, x+.05, .08), low+.45, top+.1)
+
     def spots(storey, w, u):
         """(cost, kind, wall, middle of the unit, pipe on it)"""
         top = tops[storey]-.62
@@ -210,7 +236,8 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
             if storey and floor == tops[storey-1] and covers(w, b):
                 x = along_wall(b, w, u)
                 for v in (a+.6, c-.6):
-                    if a+.15 < x < c-.15 and abs(x-v) < 1.6 and not any(on is b and abs(v-q) < .9 for on, q, _ in taken):
+                    if a+.15 < x < c-.15 and abs(x-v) < 1.6 and not any(on is b and abs(v-q) < .9 for on, q, _ in taken) \
+                            and room(b, v, x, floor+.02, top):
                         yield .5+.5*abs(x-v)+(0 if open_wall(storey, b, v, .4) else .8), 'balcony', b, v, x, floor+.02, top
         if all(open_wall(k, w, u, .07) for k in range(storey)):
             g = wall_at(0, w, u)
@@ -218,10 +245,11 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
             to_road = g.n[0]*site.road[0]+g.n[1]*site.road[1] > .7
             for v in (x-.45, x+.45, x-1.37, x+1.37, x-2.2, x+2.2):
                 if not .46 < v < g.length-.46 or not open_wall(0, g, v, .44, 1.0) or site.own(g.point(v, 0, 0)[:2], g.n) < .5 \
-                        or g is entrance[0] and abs(v-entrance[1]) < 1.5 or any(on is g and abs(v-q) < half+.44 for on, q, half in taken):
+                        or g is entrance[0] and abs(v-entrance[1]) < 1.5 or any(on is g and abs(v-q) < half+.44 for on, q, half in taken) \
+                        or not room(g, v, x, 0., top):
                     continue
                 yield .4*abs(v-x)+(.9 if to_road else 0.), 'ground', g, v, x, 0., top
-        if storey and open_wall(storey, w, u, .46):
+        if storey and open_wall(storey, w, u, .46) and room(w, u-.4, u+.05, tops[storey-1]+.05, top):
             yield 3., 'bracket', w, u-.4, u+.05, tops[storey-1]+.05, top
     for storey, row in enumerate(rooms):
         for kind, outer in row:
@@ -238,6 +266,9 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
                 continue
             _, where, on, v, x, low, top = min(found, key=lambda f: f[0])
             taken += [(on, v, .44), (on, x, .06)]
+            parts.fill(on.part(v-.41, v+.41, .1).before(0., .82, .33), low, low+.68)
+            parts.fill(on.before(x-.05, x+.05, .08), low+.3, top+.1)
+            parts.fill(on.before(min(x, v)-.03, max(x, v)+.03, .3), low+.2, low+.52)
             _cooler(parts, on, v, low, where == 'bracket')
             _pipe(parts, on, v, x, low, top, paint, taped)
 
@@ -302,7 +333,8 @@ def _reception(parts, floors, roofs, style, r, tops):
         return
     for w in sorted(floors[storey][0], key=lambda w: -(w.n[0]*look[0]+w.n[1]*look[1])):
         for u in (.35, w.length-.35, w.length/2):
-            if w.n[0]*look[0]+w.n[1]*look[1] > -.3 and shut(floors, storey, w, u, .25):
+            if w.n[0]*look[0]+w.n[1]*look[1] > -.3 and shut(floors, storey, w, u, .25) \
+                    and parts.clear(w.before(u-.12, u+.12, .15), tops[storey]-1.3, tops[storey]-.6):
                 high = tops[storey]
                 if pick < roof+bracket:
                     for z in (high-1.1, high-.7):
