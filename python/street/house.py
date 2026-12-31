@@ -6,7 +6,7 @@ import math
 from roof_generator.core.footprint import area
 
 from . import chance
-from .balcony import balcony as draw_balcony, loggia
+from .balcony import balcony as draw_balcony, loggia, soffit
 from .equipment import drains, equipment
 from .fences import DEPTH
 from .fittings import fittings
@@ -181,7 +181,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
         parts.wall(front, edge, (tops[0]-.3, tops[0]))
         for u in ((0, .1), (edge.length-.1, edge.length)):
             parts.box(front, edge, u, (-.9, -.004), (tops[0]-.298, tops[0]-.02))
-        parts.polygon(('paint', '#cfcbc1'), spot[::-1], tops[0]-.28)
+        soffit(parts, edge, (.002, edge.length-.002), (-math.dist(spot[1], spot[2])+.002, -.004), tops[0]-.296)
     if garage:
         _garage(parts, garage, second if style.second_place in ('ground', 'entrance') else wall,
                 second if style.second_place == 'ground' else wall, tops[0])

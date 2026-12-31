@@ -9,6 +9,7 @@ from .styles import SILVER
 OUTSIDE = .409
 CLOTHES = '#e6e4dd', '#dcdad2', '#c9cdd2', '#8f9db0', '#3f4a5c', '#2f3136', '#b7a28c', '#a9b5a2', '#c7a3a0', '#6d7f92', '#d9cfb8', '#5b5f62'
 TOWELS = '#e8e6df', '#d8d2c4', '#b9c6cf', '#d7b9b2', '#c3cbb4', '#8ea0ad', '#cbb79b'
+SLOT = 'paint', '#55534e'
 
 
 def depth_of(wall, a, b, site):
@@ -38,6 +39,19 @@ def occupy(parts, wall, a, b, depth, top):
     parts.fill(wall.part(a, b, depth-.14).before(0., b-a, .14), top, top+1.2)
 
 
+def soffit(parts, wall, u, n, z):
+    """The boards of 91 cm under what stands out or goes back, the joints between them, and the slot along
+    the house through which it dries. ``n`` begins at the house."""
+    (a, b), (near, far) = u, n
+    parts.box(('paint', '#cfcbc1'), wall, u, n, (z, z+.016))
+    count = max(1, math.ceil((b-a)/.91-.2))
+    # A joint is too narrow to see into.
+    for k in range(1, count):
+        at = a+(b-a)*k/count
+        parts.box(SLOT, wall, (at-.002, at+.002), n, (z-.001, z))
+    parts.box(SLOT, wall, u, (near, near+(.014 if far > near else -.014)), (z-.001, z))
+
+
 def balcony(parts, wall, a, b, top, style, material, site, r, door):
     depth = depth_of(wall, a, b, site)
     floor, rail = top+.02, 1.12
@@ -47,7 +61,8 @@ def balcony(parts, wall, a, b, top, style, material, site, r, door):
         metal, low = ('metal', style.sash, style.worn), .3
         for u, v, n, m in ((a, a+.1, 0, depth), (b-.1, b, 0, depth), (a, b, depth-.1, depth)):
             parts.box(material, wall, (u, v), (n, m), (floor-.32, floor+low))
-        parts.box(('paint', '#cfcbc1'), wall, (a+.02, b-.02), (0, depth-.02), (floor-.34, floor-.1))
+        parts.box(('paint', '#cfcbc1'), wall, (a+.02, b-.02), (0, depth-.02), (floor-.32, floor-.1))
+        soffit(parts, wall, (a+.02, b-.02), (.002, depth-.02), floor-.337)
         for start, end, line in ((a, b, Wall(wall.point(a, depth-.05, 0)[:2], wall.point(b, depth-.05, 0)[:2])),
                                  (0, depth-.05, Wall(wall.point(a+.05, 0, 0)[:2], wall.point(a+.05, depth-.05, 0)[:2])),
                                  (0, depth-.05, Wall(wall.point(b-.05, 0, 0)[:2], wall.point(b-.05, depth-.05, 0)[:2]))):
@@ -63,7 +78,8 @@ def balcony(parts, wall, a, b, top, style, material, site, r, door):
         parts.box(('metal', style.sash, style.worn), wall, (a-.015, b+.015), (depth-.145, depth+.015), (floor+rail, floor+rail+.035))
         for u in ((a-.015, a+.145), (b-.145, b+.015)):
             parts.box(('metal', style.sash, style.worn), wall, u, (0, depth), (floor+rail, floor+rail+.035))
-        parts.box(('paint', '#cfcbc1'), wall, (a+.02, b-.02), (0, depth-.02), (floor-.34, floor-.1))
+        parts.box(('paint', '#cfcbc1'), wall, (a+.02, b-.02), (0, depth-.02), (floor-.32, floor-.1))
+        soffit(parts, wall, (a+.02, b-.02), (.002, depth-.02), floor-.337)
         parts.tube(('metal', '#b9b8b3'), [wall.point(u, depth-.07, floor+rail+z) for u, z in ((a+.25, .03), (a+.25, .16), (b-.25, .16), (b-.25, .03))], .017, 8)
     else:
         metal = ('tin', style.rail, style.grime) if style.rail else ('metal', style.sash, style.worn)
@@ -125,7 +141,7 @@ def loggia(parts, back, edge, spot, low, floor, top, style, material, r):
         for u in (.0, long/2-.025, long-.05):
             parts.box(metal, edge, (u, u+.05), (-.09, -.04), (wall, floor+rail-.03))
     parts.box(('deck', '#8b8d88', style.grime), edge, (0, long), (-depth, -.12), (floor-.1, floor))
-    parts.polygon(('paint', '#cfcbc1'), spot[::-1], head+.003)
+    soffit(parts, edge, (.002, long-.002), (-depth+.002, -.004), head-.013)
     # What the drain does not swallow runs out through a short pipe.
     u = r.choice((.18, long-.18))
     parts.tube(('plastic', '#b9b8b2'), [edge.point(u, -.1, floor+.05), edge.point(u, .075, floor+.045)], .027, 10)
