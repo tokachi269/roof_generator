@@ -14,6 +14,7 @@ from shapely.geometry import Point, Polygon
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import additions, belongings, chance, equipment, house as builder, plan, rooms
 from street.balcony import _posts, occupy
+from street.fences import DEPTH
 from street.house import build_house
 from street.blocks import Side
 from street.division import Lot
@@ -149,6 +150,16 @@ class Entrances(unittest.TestCase):
                 with mock.patch.object(builder, 'porch_roof') as roof, mock.patch.object(builder, 'canopy') as canopy:
                     builder._porch(parts, (wall, 4.), style, None, site, False, always)
                 self.assertEqual((roof.call_count, canopy.call_count), (expected, 0), (k, balcony[1:3]))
+
+    def test_steps_end_before_what_stands_on_the_boundary(self):
+        style = next(s for s in (style_of(1985, f'{k}', f'{k}', .4, .5, 2025, None) for k in range(40)) if s.roofs != ('flat',))
+        wall = Wall((0., 0.), (8., 0.))
+        for room in (.75, .9, 1.2, 1.4, 1.7, 2.2, 4.):
+            parts, site = Parts(), SimpleNamespace(own=lambda p, d: room)
+            builder._porch(parts, (wall, 4.), style, None, site, False, SimpleNamespace(random=lambda: 1.))
+            reach = max(-y for material, (points, _) in parts.faces.items() if material[0] == 'tiles' for _, y, _ in points)
+            self.assertLessEqual(reach, room-DEPTH+1e-9, room)
+            self.assertGreaterEqual(reach, .3, room)
 
     def test_the_posts_of_a_balcony_leave_the_way_to_the_door(self):
         wall = Wall((0., 0.), (8., 0.))

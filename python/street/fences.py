@@ -9,6 +9,7 @@ import math
 from .parts import Wall
 
 GROUND = .12
+DEPTH = .4      # how far a post at the gate, the deepest thing on a boundary, reaches into the lot
 RENEWED = .25         # of the fronts older than 2001
 
 
@@ -238,10 +239,10 @@ def gate(parts, w, a, b, front, worn, r, room):
     else:
         both = worn > .15 and min(room) > .5 and r.random() < .6
         high = max(1.3, min(1.6, GROUND+front.high+.25))
-        for side, u in ((0, a-.4), (1, b)) if both else ((0, a-.4),) if left else ((1, b),):
-            wide = .4 if kind != 'brick' else .36
-            # The fence ends inside the post.
-            taken[side] = .2
+        wide = .4 if kind != 'brick' else .36
+        for side, u in ((0, a-wide), (1, b)) if both else ((0, a-wide),) if left else ((1, b),):
+            # What comes beside it ends just inside the post.
+            taken[side] = wide-.02
             body = _material(kind, front.tone if front.base == kind else {'brick': BRICK[0], 'stone': '#a29d88', 'rendered': RENDER[0]}.get(kind, front.tone or '#9c988f'), worn)
             parts.box(body, w, (u, u+wide), (-.38, -.02), (-.05, high))
             parts.box(('concrete', '#8f8b82', .4), w, (u-.02, u+wide+.02), (-.4, 0.), (high, high+.05))

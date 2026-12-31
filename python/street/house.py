@@ -8,6 +8,7 @@ from roof_generator.core.footprint import area
 from . import chance
 from .balcony import balcony as draw_balcony, loggia
 from .equipment import drains, equipment
+from .fences import DEPTH
 from .fittings import fittings
 from .parts import Parts, Wall, alike, along_wall, carries, covers, shared, within
 from .rooms import plan_rooms, program_of
@@ -549,16 +550,19 @@ def _beside_windows(balcony, openings):
 def _porch(parts, entrance, style, recess, site, indoors, r):
     wall, u = entrance
     tiles = 'tiles', '#a39a8c' if style.year >= 2001 else '#8f857a'
-    room = site.own(wall.point(u, 0, 0)[:2], wall.n)-.05
+    # Steps end before what stands on the boundary; where that is near, one has to do.
+    room = site.own(wall.point(u, 0, 0)[:2], wall.n)-DEPTH
+    lower = .3 if room > .9 else 0.
     # Beside the car a small step has to do.
-    deep = .35 if indoors else min(1.15, room-.3)
+    deep = .35 if indoors else max(min(1.15, room-lower), .3)
     # A side wall of the house or the garage may stand beside a door that is set back.
     # Close to the road they are no wider than the path, which leads between the posts of the gate.
-    a, b = (u+turn*next((s for s in (1., .8) if room > 1.9 and site.own(wall.point(u+turn*s, 0, 0)[:2], wall.n) > deep+.4), .62) for turn in (-1, 1))
-    if recess or room < 1.45:
+    a, b = (u+turn*next((s for s in (1., .8) if room > 1.5 and site.own(wall.point(u+turn*s, 0, 0)[:2], wall.n) > deep+.4), .62) for turn in (-1, 1))
+    if recess or room < 1.1:
         a, b = max(a, 0.), min(b, wall.length)
     parts.box(tiles, wall, (a, b), (0, deep), (0, BASE-.04))
-    parts.box(tiles, wall, (a, b), (deep, deep+.3), (0, .2))
+    if lower:
+        parts.box(tiles, wall, (a, b), (deep, deep+lower), (0, .2))
     # The wall that carries a roof stands before a door that is set back.
     front, middle, half = (recess[2], recess[2].length/2, recess[2].length/2+.12) if recess else (wall, u, 1.15)
     ahead = site.own(front.point(middle, 0, 0)[:2], front.n)-.05
@@ -572,7 +576,7 @@ def _porch(parts, entrance, style, recess, site, indoors, r):
             for v in (middle-half+.14, middle+half-.26):
                 parts.box((*style.walls, style.grime) if gabled else ('paint', style.trim, style.grime), front, (v, v+.12), (out-.335, out-.215), (BASE-.1, 2.72))
     elif not (recess or indoors or not parts.clear(wall.before(u-.9, u+.9, .9), 2.72, 3.1)):
-        out = min(.9, room)
+        out = min(.9, ahead)
         if style.canopy:
             canopy(parts, wall, u-.9, u+.9, 2.8, out, style)
         else:
@@ -580,7 +584,7 @@ def _porch(parts, entrance, style, recess, site, indoors, r):
             parts.box(('metal', style.sash, style.worn), wall, (u-.87, u+.87), (0, out+.02), (2.98, 3.))
             parts.fill(wall.before(u-.87, u+.87, out), 2.86, 3.)
     # The steps, and the way through the door.
-    parts.fill(wall.before(a, b, max(deep+.3, .1)), 0., BASE)
+    parts.fill(wall.before(a, b, deep+lower), 0., BASE)
     parts.fill(wall.before(u-.6, u+.6, 1.2), 0., 2.3)
     z = 2.35
     v = min(u+.78, wall.length-.1)
