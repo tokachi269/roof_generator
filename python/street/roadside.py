@@ -100,17 +100,17 @@ def _ground(parts, material, place):
 
 def garden(parts, props, place, house, entrance, style, year, district, uses, foot, sun):
     """Ground, fences and plants of one lot, around the house and what was built at its ``foot``."""
-    ring, built, r = place.points, foot.built, chance(place.key, 'garden')
+    ring, built, of = place.points, foot.built, partial(chance, place.key)
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
     # Old gardens have grown, new ones hold a few young plants.
-    lush = district.green+(.3 if year < 1988 else .1 if year < 2001 else -.1)+r.uniform(-.3, .3)
+    lush = district.green+(.3 if year < 1988 else .1 if year < 2001 else -.1)+of('lush').uniform(-.3, .3)
     # Who does not want to weed spreads gravel over all of it, others only where they walk.
     bare = year >= 2001 and lush < .3
-    taste = taste_of(year, chance(place.key, 'taste'))
+    taste = taste_of(year, of('taste'))
     _ground(parts, ('soil', 'gravel' if bare else 'earth'), place)
     # Nobody goes into some of the gaps between two houses any more.
-    wild = not bare and chance(place.key, 'gaps').random() < .15+.7*style.worn
+    wild = not bare and of('gaps').random() < .15+.7*style.worn
     if not bare and not wild:
         _passages(parts, walls, place.roads, house)
 
@@ -118,9 +118,9 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         """Room between the road and the house."""
         return min(_reach(house, w.point(w.length*k/8, 0, 0)[:2], (-w.n[0], -w.n[1])) for k in range(1, 8))
     tight = {i for i in place.roads if spare(walls[i]) < 1.}
-    opened = year >= 2001 and r.random() < district.open
-    closed, block = front_of(year, style, chance(place.key, 'front')), ('block', style.block, style.worn)
-    hedged = year < 2001 and lush > .55 and r.random() < .45
+    opened = year >= 2001 and of('opened').random() < district.open
+    closed, block = front_of(year, style, of('front')), ('block', style.block, style.worn)
+    hedged = year < 2001 and lush > .55 and of('hedged').random() < .45
     # What closes the lot is joined at the corners where both boundaries have something.
     walled = [i in place.roads and i not in tight or i in place.fenced for i in range(len(ring))]
     sides = [[on and (i != place.front or not opened and uses[end][0] == 'garden') for i, on in enumerate(walled)] for end in (0, -1)]
@@ -136,21 +136,25 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         rows += [(place.front, a, b, not opened and not hedged and deep > 1.3) for kind, a, b, deep in uses if kind == 'garden']
     rows = [row for row in rows if row[2]-row[1] > 2.4]
     collected = None
-    if rows and chance(place.key, 'garbage').random() < STATION:
+    if rows and of('garbage').random() < STATION:
         i, a, b, bay = rows[0]
-        collected = i, a, kind_of(year, bay, chance(place.key, 'station'))
+        collected = i, a, kind_of(year, bay, of('station'))
         if collected[2] not in BAYS:
-            station(parts, walls[i], b-1.8, collected[2], chance(place.key, 'bags'), place.outside.get(i, 0.))
+            station(parts, walls[i], b-1.8, collected[2], of('bags'), place.outside.get(i, 0.))
     beds = Beds(props, free, GROUND)
     ways = {}        # the ends of each path along the road, and what its post fills beside it
     for kind, a, b, _ in uses:
         if kind == 'path' and place.front not in tight:
             room = [next((v-u for k, u, v, _ in uses if k == 'garden' and abs((v, u)[side]-(a, b)[side]) < .3), 0.) for side in (0, 1)]
-            ways[a, b] = gate(parts, front, a, b, replace(closed, gate='') if opened else closed, style.worn, chance(place.key, 'gate'), room)
-    for kind, a, b, deep in uses:
+            ways[a, b] = gate(parts, front, a, b, replace(closed, gate='') if opened else closed, style.worn, of('gate'), room)
+    for n, (kind, a, b, deep) in enumerate(uses):
+        # The second garden stays as it is when the first one gets another shrub.
+        nth = sum(use[0] == kind for use in uses[:n])
+        r = of(f'{kind} {nth}')
         if kind == 'parking':
             _parking(parts, props, front, a, b, deep, style, r)
-            _car_gate(parts, front, a, b, closed.metal, year, chance(place.key, f'car gate {a:.0f}'))
+            _park(parts, front, a, b, deep, of(f'car {nth}'))
+            _car_gate(parts, front, a, b, closed.metal, year, of(f'car gate {nth}'))
         elif kind == 'path':
             if deep > 1.2:
                 parts.box(('tiles', '#9c9485') if style.year >= 2001 else ('concrete', '#9d9b93', style.worn), front, (a+.05, b-.05),
@@ -173,7 +177,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
                     wide, back = BAYS[collected[2]]
                     last -= wide
                     built.append([front.point(u, n, 0)[:2] for u, n in ((last, 0), (last, -back-.1), (last+wide, -back-.1), (last+wide, 0))])
-                    station(parts, front, last, collected[2], chance(place.key, 'bags'))
+                    station(parts, front, last, collected[2], of('bags'))
                 fence(parts, joined[place.front], first, last, closed, style.worn, -.075)
                 if not closed.top and b-a > 1.6 and year < 2001 and r.random() < .3*lush:
                     ivy(props, front, a, b, closed.high, 0., r)
@@ -182,6 +186,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
             elif not opened:
                 front_bed(beds, taste, front, a, b, deep, lush, r)
     for i in place.roads:
+        r = of(f'side {i}')
         if i == place.front:
             continue
         if i in tight:
@@ -196,21 +201,22 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         w = joined[i]
         if style.fence != 'high':
             fence(parts, w, 0, w.length, NEIGHBOUR if year < 2001 else replace(NEIGHBOUR, metal='#a19a90'), style.worn, -.075)
-        elif chance(place.key, f'planks {i}').random() < .3:
+        elif of(f'planks {i}').random() < .3:
             planks(parts, w, style.worn)
         else:
             blocks(parts, block, w, 0, w.length, -.075, 6, 'rings')
+    r = of('shed')
     if r.random() < .4:
         _shed(parts, ring, walls, (house, *built), place, entrance, r)
     garden_beds(beds, taste, place.key, walls, place.roads, partial(_depth, house, ring), partial(_light, sun, house, ring), .1+.9*max(lush, 0.),
                 1. if year < 1988 else .85 if year < 2001 else .7, 1. if year < 1988 else .85 if year < 2001 else .65)
     # Weeds come up where there is earth: in the joint between lot and road, along the boundaries.
     for i in place.roads:
-        in_joint(props, walls[i].point(0, .012, 0), walls[i].point(walls[i].length, .012, 0), 0., 1.5+8*style.worn, r)
+        in_joint(props, walls[i].point(0, .012, 0), walls[i].point(walls[i].length, .012, 0), 0., 1.5+8*style.worn, of(f'joint {i}'))
     if not bare:
-        on_soil(props, [walls[i] for i in range(len(walls)) if i not in place.roads], lambda p: foot.inside(p), GROUND, .3+2.2*style.worn, r)
+        on_soil(props, [walls[i] for i in range(len(walls)) if i not in place.roads], lambda p: foot.inside(p), GROUND, .3+2.2*style.worn, of('soil'))
     if wild:
-        _gaps(props, walls, place.roads, house, foot, r)
+        _gaps(props, walls, place.roads, house, foot, of('wild'))
     props[:] = [p for p in props if not any(within(b, p[1:3]) for b in built)]
 
 
@@ -432,7 +438,6 @@ def _parking(parts, props, front, a, b, deep, style, r):
             lines = lines[:1]+lines[2:3]
     for p, q in lines:
         in_joint(props, front.point(*p, 0), front.point(*q, 0), GROUND-.02, 1.5+8*style.worn, r)
-    _park(parts, front, a, b, deep, r)
     # Drain lids and a water meter in the slab.
     parts.tube(('metal', '#6d6e6c'), [front.point(a+.35, -.5, top+.02), front.point(a+.35, -.5, top+.026)], .09, 16)
     parts.box(('plastic', '#51687a'), front, (b-.7, b-.46), (-.9, -.74), (top+.02, top+.026))

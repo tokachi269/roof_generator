@@ -391,6 +391,12 @@ class Houses(unittest.TestCase):
                     self.assertTrue(ring.contains(Point(x, y)) and not body.contains(Point(x, y)), (house.place.key, kind))
         self.assertGreater(count, 10*len(self.houses))
 
+    def test_other_plants_change_nothing_else_on_the_lot(self):
+        with mock.patch.object(roadside, 'front_bed', lambda *_: None):
+            for place, house in list(zip(self.places, self.houses))[:12]:
+                bare = house_on(place, DISTRICT)
+                self.assertTrue(bare.parts.faces == house.parts.faces, place.key)
+
     def test_weeds_come_up_in_joints_and_not_through_slabs(self):
         count = 0
         for house in self.houses:
