@@ -79,9 +79,8 @@ class Graph:
         self._soil = amount if self._soil is None else self.math('MAXIMUM', self._soil, amount)
 
     def finish(self, color, rough=.6, normal=None, **more):
-        """No surface shines evenly: hands, rain and age leave it duller here than there."""
+        """A clean surface shines alike all over, but for its grain; duller is only where dirt lies on it."""
         p = self.surface()[2]
-        rough = self.math('MULTIPLY', rough, self.ramp(self.noise(p, 2.3, 6., .65), .3, .7, .82, 1.2))
         rough = self.math('MULTIPLY', rough, self.ramp(self.noise(p, 85., 3., .6), .3, .7, .9, 1.1))
         if self._soil is not None:
             rough = self.math('ADD', rough, self.math('MULTIPLY', self._soil, self.math('SUBTRACT', .95, rough)))
