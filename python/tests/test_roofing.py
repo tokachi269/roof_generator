@@ -5,11 +5,12 @@ import math
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street.drops import attachments
 from street.parts import Parts, Wall
-from street.roofing import JAPANESE, SPANISH, Slope, _seams, _slabs, _tiles
+from street.roofing import JAPANESE, SPANISH, Slope, _cover, _seams, _slabs, _tiles
 
 SLOPES = {
     'rectangle': [(0, 0, 3), (8, 0, 3), (8, 4, 5), (0, 4, 5)],
@@ -30,6 +31,16 @@ class Courses(unittest.TestCase):
             draw(parts, slope, *more, ('skin', ''))
             points, faces = parts.faces['skin', '']
             yield name, slope, points, [[points[i] for i in f] for f in faces]
+
+    def test_what_ends_a_slope_is_named_apart_from_its_courses(self):
+        """From afar one face takes the place of the courses; ridge and verge stay as they are."""
+        style = SimpleNamespace(roof=('tile', '#56595c'), grime=.2, trim='#ffffff', year=1985, walls=('mortar', '#ffffff'))
+        parts = Parts()
+        slopes = [Slope([(0, 0, 3), (8, 0, 3), (8, 3, 4.5), (0, 3, 4.5)]), Slope([(0, 3, 4.5), (8, 3, 4.5), (8, 6, 3), (0, 6, 3)])]
+        _cover(parts, slopes, style)
+        courses, edges = (max(z for *_, z in parts.faces[('kawara', '#56595c', .2, *more)][0]) for more in ((), ('edge',)))
+        self.assertLess(courses, 4.6)
+        self.assertGreater(edges, 4.65)
 
     def test_courses_cover_the_slope_and_stay_on_it(self):
         def dot(a, b):

@@ -409,7 +409,8 @@ def _slabs(g, _, color, grime=0.):
     return g.finish(overgrown(g, tone, grime, .4), .8, relief(g, (g.noise(p, 220., 3., .7), 1.2), (g.noise(p, 8., 3.), 2.)))
 
 
-def _kawara(g, _, color, grime=0.):
+def _kawara(g, _, color, grime=0., of=''):
+    """Clay tiles, in courses or at the ``edge`` of a slope."""
     _u, _v, p = g.surface()
     tone = g.mix(g.noise(p, 3.4, 2.), *_tones(color, .8, 1.2))
     tone = g.mix(g.math('MULTIPLY', g.noise(p, 1.5, 5.), .35), tone, linear('#6e6a5d'))

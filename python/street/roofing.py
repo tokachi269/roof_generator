@@ -175,7 +175,8 @@ def _edges(parts, slopes, style, paint):
             if math.dist(p, q) > .05:
                 found.setdefault(frozenset((_key(p), _key(q))), []).append((p, q, slope))
     kind = style.roof[0]
-    clay, metal = ('kawara', style.roof[1], style.grime), paint['ridge']
+    # From afar one face stands for all courses of a slope, but not for what lies on its edges.
+    clay, metal = ('kawara', style.roof[1], style.grime, 'edge'), paint['ridge']
     for sides in found.values():
         a, b, slope = sides[0]
         level = abs(a[2]-b[2]) < .02
