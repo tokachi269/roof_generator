@@ -100,6 +100,14 @@ class Frontage(unittest.TestCase):
             if kind == 'parking':
                 self.assertTrue(Polygon(ring).buffer(.01).covers(Polygon([(a, 0), (b, 0), (b, deep), (a, deep)])))
 
+    def test_the_ground_has_an_edge_along_the_road(self):
+        parts, place = Parts(), place_of(self.lot(self.points))
+        roadside._ground(parts, ('soil', 'earth'), place)
+        ground, rim = parts.faces['soil', 'earth'][0], next(v for m, (v, _) in parts.faces.items() if m[0] == 'concrete')
+        self.assertEqual({p[:2] for p in ground}, {tuple(map(float, p)) for p in self.points})
+        self.assertAlmostEqual(max(p[0] for p in rim)-min(p[0] for p in rim), 10.8, places=2)
+        self.assertEqual((min(p[2] for p in rim), max(p[2] for p in rim)), (-.1, .12))
+
     def test_a_road_that_turns_stays_two_edges(self):
         self.assertEqual(place_of(self.lot([(0, 0), (5.5, 0), (10.8, .5), (10.8, 15), (0, 15)])).sides, [[0], [1], [2], [3], [4]])
         place = place_of(self.lot(self.points))
