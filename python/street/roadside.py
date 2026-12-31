@@ -36,11 +36,17 @@ def _reach(outline, p, d):
     return best
 
 
-def front_uses(front, house, entrance, car):
-    """Split the frontage into path, garden and, with a ``car``, parking: (kind, start, end, depth)."""
+def _open_depth(front, lot, house, step=.25):
+    """How deep the lot is open behind each stretch of the front: to the house or the next boundary."""
     inward = -front.n[0], -front.n[1]
-    step, n = .25, int(front.length/.25)
-    depth = [_reach(house, front.point((k+.5)*step, 0, 0)[:2], inward) for k in range(n)]
+    starts = (front.point((k+.5)*step, -.02, 0)[:2] for k in range(int(front.length/step)))
+    return [.02+min(_reach(house, p, inward), _reach(lot, p, inward)) for p in starts]
+
+
+def front_uses(front, lot, house, entrance, car):
+    """Split the frontage into path, garden and, with a ``car``, parking: (kind, start, end, depth)."""
+    step, depth = .25, _open_depth(front, lot, house)
+    n = len(depth)
     door = entrance[0].point(entrance[1], 0, 0)
     path = (door[0]-front.a[0])*front.u[0]+(door[1]-front.a[1])*front.u[1]
     if entrance[0].n[0]*front.n[0]+entrance[0].n[1]*front.n[1] < .5:
@@ -75,10 +81,9 @@ def front_uses(front, house, entrance, car):
     return result
 
 
-def has_parking(front, house):
+def has_parking(front, lot, house):
     """Whether the house leaves room for a car at the road."""
-    inward, step = (-front.n[0], -front.n[1]), .25
-    free = [_reach(house, front.point((k+.5)*step, 0, 0)[:2], inward) > 4.6 for k in range(int(front.length/step))]
+    free = [d > 4.6 for d in _open_depth(front, lot, house)]
     return any(all(free[i:i+10]) for i in range(len(free)-9))
 
 

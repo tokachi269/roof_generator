@@ -669,7 +669,10 @@ def _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, v
             if high and any(alike(o.wall, wall) and math.dist(o.wall.point(o.u, 0, 0)[:2], wall.point(along, 0, 0)[:2]) < o.width/2+.12
                             for _, others, _ in floors[:high] for o in others):
                 continue
-            head = top[2]-.12-.25*math.dist(top[:2], wall.point(along, .06, 0)[:2])
+            across = math.dist(top[:2], wall.point(along, .06, 0)[:2])
+            if across > 1.2:
+                continue
+            head = top[2]-.12-.25*across
             # It ends on the roof of a lower storey or goes down to the ground.
             under = [q+.1 for q in parts.roofs_at(wall.point(along, .06, 0)[:2]) if q < head-.6]
             if not under and high and not all(any(carries(v, wall, along) for v in _walls(storeys[k])) for k in range(high)):

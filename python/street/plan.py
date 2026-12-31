@@ -159,7 +159,7 @@ def house_on(place, district, plan=None, builder=None):
         return _reach(ring, p, d)+max(beyond, default=.8)
     site = Site(clear, partial(_reach, ring), (-NORTH[0], -NORTH[1]), front.n, gas_of(key, year, district, street))
     garage = None
-    if car and year >= 1988 and len(storeys) > 1 and not has_parking(front, storeys[0]):
+    if car and year >= 1988 and len(storeys) > 1 and not has_parking(front, ring, storeys[0]):
         r = chance(key, 'garage')
         garage = garage_in(storeys[0], site, r) if r.random() < .75 else None
     ground = garage.ground if garage else storeys[0]
@@ -167,7 +167,7 @@ def house_on(place, district, plan=None, builder=None):
     parts, entrance, meter, foot, balconies, high = build_house(storeys, TOPS, style, site, key, specs, garage)
     roofing(parts, specs, style, key)
     props = []
-    uses = front_uses(front, ground, entrance, car)
+    uses = front_uses(front, ring, ground, entrance, car)
     lanes = [[front.point(u, -n, 0)[:2] for u, n in ((a, 0), (b, 0), (b, deep), (a, deep))] for kind, a, b, deep in uses if kind != 'garden']
     foot = Foot(parts, *foot, balconies, lambda p: within(ring, p) and not within(ground, p) and not any(within(lane, p) for lane in lanes))
     additions(parts, foot, GROUND, style, chance(key, 'additions'))

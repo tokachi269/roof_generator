@@ -75,7 +75,7 @@ class Frontage(unittest.TestCase):
         for k in range(8):
             place = replace(place_of(self.lot(self.points)), key=f'bend {k}')
             seen = []
-            with mock.patch.object(plan, 'front_uses', side_effect=lambda front, house, entrance, car: seen.append((front, entrance)) or roadside.front_uses(front, house, entrance, car)):
+            with mock.patch.object(plan, 'front_uses', side_effect=lambda front, *more: seen.append((front, more[2])) or roadside.front_uses(front, *more)):
                 house = house_on(place, replace(DISTRICT, cars=0.))
             front, (wall, u) = seen[0]
             door = wall.point(u, 0, 0)
@@ -89,6 +89,16 @@ class Frontage(unittest.TestCase):
         house = SimpleNamespace(place=place_of(lot), uses=[('garden', 0., 4., 5.), ('parking', 4., 7., 5.), ('path', 8., 9.3, 5.)])
         found = [(name[1], round(a, 2), round(b, 2), kind) for name, a, b, kind in plan.openings(house, lot)]
         self.assertEqual(found, [(4, 4., 5.5, 'car'), (7, 0., 1.5, 'car'), (7, 2.5, 3.8, 'people')])
+
+    def test_no_car_stands_on_the_land_of_the_neighbour(self):
+        """Behind half of this front the lot ends after three metres."""
+        ring = [(0., 0.), (9., 0.), (9., 3.), (5., 3.), (5., 16.), (0., 16.)]
+        house, front = [(.5, 7.), (4.5, 7.), (4.5, 15.), (.5, 15.)], Wall(ring[0], ring[1])
+        uses = roadside.front_uses(front, ring, house, (Wall(house[0], house[1]), 3.), True)
+        self.assertTrue(any(kind == 'parking' for kind, *_ in uses))
+        for kind, a, b, deep in uses:
+            if kind == 'parking':
+                self.assertTrue(Polygon(ring).buffer(.01).covers(Polygon([(a, 0), (b, 0), (b, deep), (a, deep)])))
 
     def test_a_road_that_turns_stays_two_edges(self):
         self.assertEqual(place_of(self.lot([(0, 0), (5.5, 0), (10.8, .5), (10.8, 15), (0, 15)])).sides, [[0], [1], [2], [3], [4]])
