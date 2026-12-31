@@ -38,6 +38,13 @@ class Plants(unittest.TestCase):
         leaves = plant('camellia 0').leaves[0]
         self.assertAlmostEqual(cover(outline(leaves, .1))/cover(outline(leaves)), 1., delta=.1)
 
+    def test_shoots_come_at_the_outside_that_gets_light(self):
+        leaves = plant('red hedge 0').leaves[0]
+        red = leaves.color[:, 0] > 1.25*leaves.color[:, 1]
+        top = leaves.at[:, 2] > 1.3
+        self.assertGreater(red[top].mean(), 3*red[~top].mean())
+        self.assertLess(red.mean(), .3)
+
     def test_a_plant_is_the_same_each_time(self):
         from street import plants
         first = plant('maple 1').leaves[0].at.copy()

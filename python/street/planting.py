@@ -7,11 +7,12 @@ from . import chance
 
 # The plants that ``plants.py`` draws: how many shapes of each kind, and how wide it is in metres.
 SHAPES = 3
-WIDE = {'azalea': .9, 'boxwood': .58, 'enkianthus': .81, 'hydrangea': 1.17, 'nandina': .59, 'fatsia': 1.04, 'aucuba': .84, 'rose': .69,
+WIDE = {'azalea': .9, 'boxwood': .58, 'enkianthus': .88, 'hydrangea': 1.02, 'nandina': .59, 'fatsia': .91, 'aucuba': .84, 'rose': .69,
         'lavender': .42, 'fern': .57, 'camellia': 1.41, 'osmanthus': 1.54, 'photinia': 1.05, 'olive': 1.44, 'maple': 2.21, 'citrus': 1.77,
         'persimmon': 2.89, 'plum': 2.43, 'pine': 1.96, 'podocarp': 1.37, 'ash': 1.78, 'holly': 1.5, 'oak': 3.93, 'bamboo': 1.09, 'palm': 1.54,
-        'cypress': .78, 'golden cypress': .87, 'juniper': .58, 'hedge': .63, 'red hedge': .63, 'camellia hedge': .63, 'cypress hedge': .63,
-        'lilyturf': .34, 'agave': .8, 'yucca': .9, 'ivy': 1.05, 'weed': .17, 'dandelion': .17, 'plantain': .22, 'horseweed': .21, 'goldenrod': .48,
+        'cypress': .78, 'golden cypress': .87, 'juniper': .58, 'hedge': .63, 'red hedge': .63, 'photinia hedge': .63, 'privet hedge': .63, 'podocarp hedge': .63, 'coral hedge': .63, 'camellia hedge': .63, 'cypress hedge': .63,
+        'abelia': 1., 'silver privet': .9, 'spiraea': 1.1, 'rosemary': .64, 'loropetalum': 1., 'dogwood': 2., 'crape myrtle': 2.17, 'loquat': 2.36,
+        'lilyturf': .34, 'agave': .8, 'yucca': .9, 'ivy': 1.05, 'weed': .17, 'dandelion': .17, 'plantain': .22, 'horseweed': .21, 'goldenrod': .45,
         'miscanthus': 1.17, 'bindweed': .91, 'potted pansy': .26, 'potted geranium': .31, 'potted shrub': .38, 'potted olive': .63,
         'potted aloe': .23, 'potted grass': .32, 'empty pot': .16}
 PASSAGE = 1.4         # beside a house: too narrow and too much used to plant
@@ -19,15 +20,15 @@ PIECE = .36           # of a hedge
 LEAN = .045           # nothing grows quite upright, and no pot stands quite level
 
 # What nurseries sold: trees, shrubs, what covers the ground, hedges.
-OLD = (('pine', 'podocarp', 'camellia', 'osmanthus', 'maple', 'plum', 'persimmon', 'citrus', 'camellia', 'osmanthus', 'palm', 'oak'),
-       ('azalea', 'azalea', 'nandina', 'aucuba', 'fatsia', 'hydrangea', 'enkianthus', 'camellia'), ('lilyturf', 'fern', 'lilyturf', 'agave'),
-       ('hedge', 'camellia hedge', 'cypress hedge'))
-MIDDLE = (('cypress', 'golden cypress', 'golden cypress', 'olive', 'holly', 'camellia', 'osmanthus', 'maple', 'juniper', 'citrus'),
-          ('azalea', 'boxwood', 'rose', 'hydrangea', 'enkianthus', 'photinia', 'nandina'), ('lilyturf', 'lavender', 'fern', 'yucca'),
-          ('red hedge', 'red hedge', 'cypress hedge', 'hedge'))
-NEW = (('ash', 'ash', 'holly', 'olive', 'olive', 'maple', 'juniper'),
-       ('boxwood', 'nandina', 'enkianthus', 'photinia', 'hydrangea', 'azalea'), ('lilyturf', 'lilyturf', 'lavender', 'fern', 'agave', 'yucca'),
-       ('red hedge', 'hedge'))
+OLD = (('pine', 'podocarp', 'camellia', 'osmanthus', 'maple', 'plum', 'persimmon', 'citrus', 'camellia', 'osmanthus', 'palm', 'oak', 'crape myrtle', 'loquat'),
+       ('azalea', 'azalea', 'nandina', 'aucuba', 'fatsia', 'hydrangea', 'enkianthus', 'camellia', 'spiraea'), ('lilyturf', 'fern', 'lilyturf', 'agave'),
+       ('hedge', 'camellia hedge', 'cypress hedge', 'podocarp hedge', 'podocarp hedge', 'coral hedge'))
+MIDDLE = (('cypress', 'golden cypress', 'golden cypress', 'olive', 'holly', 'camellia', 'osmanthus', 'maple', 'juniper', 'citrus', 'dogwood', 'dogwood', 'crape myrtle'),
+          ('azalea', 'boxwood', 'rose', 'hydrangea', 'enkianthus', 'photinia', 'nandina', 'abelia', 'silver privet', 'spiraea'), ('lilyturf', 'lavender', 'fern', 'yucca'),
+          ('red hedge', 'photinia hedge', 'photinia hedge', 'cypress hedge', 'hedge', 'privet hedge'))
+NEW = (('ash', 'ash', 'holly', 'olive', 'olive', 'maple', 'juniper', 'dogwood'),
+       ('boxwood', 'nandina', 'enkianthus', 'silver privet', 'hydrangea', 'azalea', 'abelia', 'loropetalum', 'rosemary'), ('lilyturf', 'lilyturf', 'lavender', 'fern', 'agave', 'yucca'),
+       ('photinia hedge', 'hedge', 'privet hedge'))
 POTTED = ('potted pansy', 'potted pansy', 'potted geranium', 'potted shrub', 'potted shrub', 'potted olive', 'potted aloe', 'potted grass', 'empty pot')
 SHADE = 'aucuba', 'fern', 'fatsia', 'nandina', 'lilyturf', 'fern'
 WEEDS = 'weed', 'weed', 'weed', 'weed', 'dandelion', 'dandelion', 'plantain'

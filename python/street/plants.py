@@ -62,15 +62,21 @@ class _Growth:
         flat = np.sqrt(1-up*up)
         return np.stack((flat*np.cos(turn), flat*np.sin(turn), up), 1)
 
-    def leaves(self, blade, at, along, out, long, wide, colors, shade=1., cluster=CLUSTER):
-        """``colors`` are (colour, share); every leaf takes one and differs a little from it."""
+    def leaves(self, blade, at, along, out, long, wide, colors, shade=1., cluster=CLUSTER, young=.5):
+        """``colors`` are (colour, share) or (colour, share, 'young'); every leaf takes one and differs a little
+        from it. ``young`` tells how far a leaf is from the old wood, from 0 to 1: shoots come at the tips of
+        twigs that get light, several beside each other."""
         n = len(at)
+        p = self.of(0, 6.3, 3)
+        beside = np.sin(6.1*at[:, 0]+2.3*at[:, 2]+p[0])+np.sin(6.7*at[:, 1]-3.1*at[:, 2]+p[1])+np.sin(7.9*at[:, 2]+2.*at[:, 0]+p[2])
+        young = np.clip(np.asarray(young)*(1+.55*beside), 0, 3)*np.ones(n)
         along = along/np.maximum(np.linalg.norm(along, axis=1), 1e-9)[:, None]
         across = np.cross(along, out+.6*self.around(n))
         across /= np.maximum(np.linalg.norm(across, axis=1), 1e-9)[:, None]
         size = cluster*long*self.of(.72, 1.25, n)[:, None]
-        pick = np.searchsorted(np.cumsum([s for _, s in colors])/sum(s for _, s in colors), self.of(0, 1, n))
-        tone = np.stack([_rgb(c) for c, _ in colors])[np.minimum(pick, len(colors)-1)]
+        share = np.cumsum([s*(2*young if more else np.ones(n)) for _, s, *more in colors], axis=0)
+        pick = (share < self.of(0, 1, n)*share[-1]).sum(0)
+        tone = np.stack([_rgb(c) for c, *_ in colors])[np.minimum(pick, len(colors)-1)]
         tone = tone*(np.asarray(shade).reshape(-1, 1)*self.of(.86, 1.14, n)[:, None])
         self.parts.setdefault(blade, []).append((at, along*size/2, across*size*wide/2, out, np.clip(tone, 0, 1)))
 
@@ -82,7 +88,8 @@ class _Growth:
         at = np.asarray(middle)+n*np.asarray(radii)*(deep*bump)[:, None]
         along = self.around(count)+(.7+smooth)*n+(0, 0, -droop)
         # Little light reaches the inside and the lower side.
-        self.leaves(blade, at, along, n+(0, 0, .35), long, wide, colors, .52+.33*(deep-shell)/(1-shell)+.17*n[:, 2])
+        near = (deep-shell)/(1-shell)
+        self.leaves(blade, at, along, n+(0, 0, .35), long, wide, colors, .52+.33*near+.17*n[:, 2], young=2.2*near**3*np.clip(.45+.7*n[:, 2], 0, 1))
         return at
 
     def done(self):
@@ -166,7 +173,7 @@ def _pads(g, trunk, high, crown, pads, count, blade, long, slim, colors, bark='#
         up = g.around(count//pads)
         up[:, 2] = np.abs(up[:, 2])
         at = np.array((tip[0], tip[1], tip[2]))+up*(wide, wide, wide*.42)*g.of(.6, 1., count//pads, 1)**.5
-        g.leaves(blade, at, up*(.6, .6, .5)+(0, 0, .75)+.45*g.around(len(up)), up+(0, 0, .5), long, slim, colors, .6+.45*up[:, 2])
+        g.leaves(blade, at, up*(.6, .6, .5)+(0, 0, .75)+.45*g.around(len(up)), up+(0, 0, .5), long, slim, colors, .6+.45*up[:, 2], young=up[:, 2]**2)
 
 
 def _column(g, wide, high, count, blade, long, slim, colors, pointed=1.6):
@@ -177,7 +184,7 @@ def _column(g, wide, high, count, blade, long, slim, colors, pointed=1.6):
     n = np.stack((np.cos(turn), np.sin(turn), np.full(count, .35)), 1)
     at = np.stack((half*n[:, 0], half*n[:, 1], high*(.03+.97*t)), 1)
     inside = half/np.maximum(wide/2*(1-t**pointed), 1e-6)
-    g.leaves(blade, at, n*(.55, .55, 0)+(0, 0, .8)+.5*g.around(count), n, long, slim, colors, .5+.45*inside+.1*t)
+    g.leaves(blade, at, n*(.55, .55, 0)+(0, 0, .8)+.5*g.around(count), n, long, slim, colors, .5+.45*inside+.1*t, young=inside**3*(.4+.8*t))
     g.stem('#6f6254', [(0, 0, 0), (0, 0, high*.6)], [.045*high/2, .012], 7)
 
 
@@ -192,7 +199,7 @@ def _canes(g, canes, high, spread, per, blade, long, slim, colors, stem='#7a6a50
         turn = g.of(0, 2*math.pi, per)
         off = np.stack((np.cos(turn), np.sin(turn), np.zeros(per)), 1)
         at = np.stack((out*t**1.5*math.cos(a), out*t**1.5*math.sin(a), tall*(t-.08*t*t)), 1)+off*long*.6*(1+(1-t)[:, None])
-        g.leaves(blade, at, off+(0, 0, .25-droop), off*.6+(0, 0, .8), long, slim, colors, .62+.4*t, 1.)
+        g.leaves(blade, at, off+(0, 0, .25-droop), off*.6+(0, 0, .8), long, slim, colors, .62+.4*t, 1., 1.6*t**4)
         tip = np.array(line[-1])
         if heads and g.of(0, 1) < heads[3]:
             g.clump(tip+(0, 0, .02), (heads[2],)*2+(heads[2]*.7,), heads[1], 'petal', heads[2]*.42, .95, [(bloom, 1.)], .9, shell=.8)
@@ -213,7 +220,7 @@ def _tuft(g, count, high, spread, wide, colors, stiff=.5, blade='strap', foot=.0
         along, size = q-p, np.linalg.norm(q-p, axis=1)
         across = np.cross(along, out)
         across /= np.maximum(np.linalg.norm(across, axis=1), 1e-9)[:, None]
-        tone = np.stack([_rgb(c) for c, _ in colors])[np.arange(count) % len(colors)]*(shade*(.8+.35*(np.arange(count)*.618 % 1)))[:, None]
+        tone = np.stack([_rgb(c) for c, *_ in colors])[np.arange(count) % len(colors)]*(shade*(.8+.35*(np.arange(count)*.618 % 1)))[:, None]
         # Both parts of a leaf share its colour and stand in the same order.
         g.parts.setdefault(blade if p is knee else 'strap', []).append((((p+q)/2), along/2*1.04, across*w*wide/2, out*.4+(0, 0, 1.), np.clip(tone, 0, 1)))
 
@@ -280,7 +287,7 @@ def _rosette(g, wide, high, count, colors, slim=.17, rise=1.25, blade='strap'):
     size = np.minimum(wide/2/np.maximum(np.cos(up), .3), high*1.1)*g.of(.82, 1.06, count)
     out = np.stack((np.cos(turn)*.3, np.sin(turn)*.3, np.ones(count)), 1)
     at = along*(size*.52)[:, None]+(0, 0, .03)
-    tone = np.stack([_rgb(c) for c, _ in colors])[k % len(colors)]*(.72+.35*k/count)[:, None]
+    tone = np.stack([_rgb(c) for c, *_ in colors])[k % len(colors)]*(.72+.35*k/count)[:, None]
     across = np.cross(along, (0, 0, 1.))
     across /= np.linalg.norm(across, axis=1)[:, None]
     g.parts.setdefault(blade, []).append((at, along*(size/2)[:, None], across*(size*slim/2)[:, None], out, np.clip(tone, 0, 1)))
@@ -290,23 +297,31 @@ def _rosette(g, wide, high, count, colors, slim=.17, rise=1.25, blade='strap'):
 # Leaves of gardens here are rather pale and dull: dust, strong light and evergreens in their
 # second year. Only camellias, citrus and yews are dark.
 
-AZALEA = [('#7f8a5c', 5), ('#8f9668', 3), ('#6f7a4e', 2), ('#a08a62', .4)]
-BOX = [('#8a9660', 4), ('#7a8652', 3), ('#a2ab70', 1.5)]
-CAMELLIA = [('#4f5f42', 5), ('#5f6f4c', 3), ('#748058', 1)]
-PHOTINIA = [('#a8604e', 4), ('#b87a5c', 2), ('#7f8a56', 4), ('#66744a', 2)]
-OSMANTHUS = [('#6d7a50', 5), ('#7f8a5c', 3), ('#93995f', 1)]
+AZALEA = [('#7f8a5c', 4), ('#6f7a4e', 3), ('#8f9668', 3, 'young'), ('#a08a62', .4)]
+BOX = [('#8a9660', 3), ('#7a8652', 4), ('#a2ab70', 2.5, 'young')]
+CAMELLIA = [('#4f5f42', 5), ('#5f6f4c', 3), ('#748058', 1.5, 'young')]
+# Only its shoots are red, for some weeks; then they turn to a dark green over brown.
+PHOTINIA = [('#66744a', 5), ('#5a6a45', 4), ('#7d8156', 2), ('#a5614c', 6, 'young'), ('#a8785a', 3, 'young')]
+CLIPPED = [('#66744a', 5), ('#5a6a45', 4), ('#7d8156', 2), ('#8f9660', 2, 'young'), ('#9c6a52', .7, 'young')]
+OSMANTHUS = [('#6d7a50', 5), ('#5f6d48', 3), ('#93995f', 2, 'young')]
+PRIVET = [('#93a468', 4), ('#839658', 3), ('#abb67c', 3, 'young')]
+SILVER = [('#a3ac8a', 3), ('#bcc0a2', 3), ('#8c9874', 2), ('#cfcfb8', 1.5, 'young')]
+PURPLE = [('#6b5450', 4), ('#5d5048', 3), ('#707054', 3), ('#7f5558', 1.5, 'young')]
+YEW = [('#5c6c46', 5), ('#6a7a4e', 3), ('#93a068', 3, 'young')]
+CORAL = [('#6a7a50', 5), ('#7a885c', 3), ('#939c68', 2, 'young')]
+ABELIA = [('#7f8c58', 5), ('#6f7c4c', 3), ('#a07a58', 1.5, 'young')]
 MAPLE = [('#93a064', 5), ('#a3ac70', 3), ('#b0a066', 1)]
 OLIVE = [('#8b9678', 5), ('#a0a88e', 3), ('#76826a', 2)]
 PINE = [('#6f7f58', 5), ('#7f8c62', 3), ('#5f6e4c', 2), ('#a08a5c', .5)]
-NANDINA = [('#84905c', 5), ('#96a068', 2), ('#a8674e', 1.4), ('#b8885c', .8)]
-LARGE = [('#6f8052', 4), ('#7f8f5c', 3), ('#93a068', 1)]
+NANDINA = [('#84905c', 5), ('#96a068', 2), ('#a8674e', 1.4, 'young'), ('#b8885c', .8, 'young')]
+LARGE = [('#6f8052', 4), ('#7f8f5c', 3), ('#93a068', 1.5, 'young')]
 HYDRANGEA = [('#8a9c68', 5), ('#9aa874', 3), ('#a89a66', .6)]
 BAMBOO = [('#9aa66e', 5), ('#aab27c', 3), ('#b8ae78', 1.2)]
 CYPRESS = [('#6f7d5c', 5), ('#7d8a68', 3), ('#8a8560', .8)]
-GOLDEN = [('#a8a25c', 5), ('#b8b070', 3), ('#8a8a54', 2)]
-ASH = [('#93a66c', 5), ('#a3b47c', 3), ('#7f9258', 2)]
-OAK = [('#6f7f52', 5), ('#7f8d5c', 3), ('#5f6f46', 2)]
-CITRUS = [('#566a40', 5), ('#66784a', 3), ('#7c8a54', 1)]
+GOLDEN = [('#8a8a54', 4), ('#a8a25c', 4), ('#b8b070', 5, 'young')]
+ASH = [('#93a66c', 4), ('#7f9258', 4), ('#a3b47c', 3, 'young')]
+OAK = [('#6f7f52', 5), ('#5f6f46', 3), ('#7f8d5c', 3, 'young')]
+CITRUS = [('#566a40', 5), ('#66784a', 3), ('#7c8a54', 1.5, 'young')]
 IVY = [('#66784e', 5), ('#7a8a5c', 3), ('#54653f', 2), ('#a3a67c', .7)]
 GRASS = [('#8d9862', 1), ('#a0a670', 1), ('#7a8652', 1), ('#b0a878', 1)]
 LILYTURF = [('#5f7048', 1), ('#6f7f54', 1), ('#54633f', 1)]
@@ -338,13 +353,23 @@ KINDS = {
     'nandina': lambda g: _canes(g, 13, 1.35, .75, 85, 'narrow', .062, .33, NANDINA, bare=.42, droop=.2, fruit=('#a8402f', 9, .0045)),
     'fatsia': lambda g: _canes(g, 7, 1.25, 1.15, 15, 'lobed', .19, .95, LARGE, bare=.4, droop=.3),
     'aucuba': lambda g: _canes(g, 15, 1.2, 1., 34, 'oval', .1, .4, [('#7a8c56', 5), ('#a8ae70', 1.5), ('#647648', 2)], bare=.25, droop=.35),
+    'abelia': lambda g: (_dome(g, .95, .85, 3600, 'oval', .034, .5, ABELIA, lumps=6, smooth=.1),
+                         _canes(g, 12, 1.05, 1.05, 60, 'oval', .032, .5, ABELIA, bare=.4, droop=.1, heads=(('#d8d2cc',), 26, .035, .7), stem='#8a6450')),
+    'silver privet': lambda g: _dome(g, .85, 1.05, 3600, 'oval', .032, .5, SILVER, lumps=5, smooth=.25),
+    'spiraea': lambda g: _canes(g, 64, 1.1, 1.5, 100, 'narrow', .058, .24, [('#93a066', 5), ('#84925a', 3), ('#aab47a', 1.5, 'young')], bare=.05, droop=.5),
+    'rosemary': lambda g: _dome(g, .6, .66, 4600, 'narrow', .036, .14, [('#7c8a74', 4), ('#8c9984', 3), ('#a0ab96', 1.5, 'young')], lumps=6, smooth=.0),
+    'loropetalum': lambda g: _dome(g, .95, 1.25, 4000, 'oval', .036, .55, PURPLE, lumps=6, smooth=.2),
     'rose': lambda g: _canes(g, 9, 1.05, .8, 70, 'oval', .045, .6, [('#7a8a5c', 5), ('#93a06c', 2), ('#94604c', 1)], bare=.2, droop=.1, heads=(('#c9808c', '#d9b0a8'), 34, .04, .7)),
     'lavender': lambda g: (_tuft(g, 220, .42, .55, .006, HERB, .75), _tuft(g, 46, .55, .55, .011, [('#8f86a8', 1), ('#a098b4', 1)], .85)),
     'fern': lambda g: _tuft(g, 60, .45, .8, .05, [('#8a9c5c', 1), ('#7a8c52', 1), ('#9aa86c', 1)], .2, 'narrow'),
     # Upright shrubs and small trees.
     'camellia': lambda g: _tree(g, .045, 2.3, 1.35, .35, 5600, 'oval', .07, .5, CAMELLIA, branches=16, fruit=('#b04a55', 14, .028)),
     'osmanthus': lambda g: _dome(g, 1.5, 2.2, 8200, 'oval', .07, .38, OSMANTHUS, lumps=6, smooth=.55),
-    'photinia': lambda g: _tree(g, .03, 2., 1.05, .2, 5200, 'oval', .06, .42, PHOTINIA, stems=3, branches=15),
+    'photinia': lambda g: _tree(g, .03, 2., 1.05, .2, 5200, 'oval', .06, .42, PHOTINIA if g.of(0, 1) < .5 else CLIPPED, stems=3, branches=15),
+    'dogwood': lambda g: _tree(g, .045, 3.1, 1.9, 1.1, 3900, 'oval', .1, .6, [('#8f9c64', 5), ('#7f8d58', 3), ('#a3a870', 1.5, 'young')], branches=15, layered=True, bark='#857c70',
+                               fruit=('#a8402f', 22, .008)),
+    'crape myrtle': lambda g: _tree(g, .06, 3.2, 2.1, 1.2, 5200, 'oval', .05, .55, [('#8a9a5e', 5), ('#7c8c54', 3), ('#c98aa0', 3.2, 'young')], stems=2, branches=18, bark='#b3a28c'),
+    'loquat': lambda g: _tree(g, .07, 3.3, 2.3, .9, 2300, 'narrow', .19, .3, [('#66784c', 5), ('#768656', 3), ('#a0a47c', 2, 'young')], branches=13, bark='#857a6a', fruit=('#d0923c', 34, .019)),
     'olive': lambda g: _tree(g, .03, 2.4, 1.35, .7, 6800, 'narrow', .05, .26, OLIVE, branches=14, bark='#8f8a7c'),
     'maple': lambda g: _tree(g, .05, 2.9, 2.4, .9, 7600, 'lobed', .055, .95, MAPLE, stems=2, branches=14, layered=True, bark='#8a8170'),
     'citrus': lambda g: _tree(g, .05, 2.4, 1.7, .6, 4600, 'oval', .075, .45, CITRUS, branches=12, fruit=('#cf8a34', 26, .034)),
@@ -364,6 +389,10 @@ KINDS = {
     # Hedges, for a stretch of .36 m along x.
     'hedge': lambda g: _hedge(g, 'oval', .034, .5, BOX, 5200),
     'red hedge': lambda g: _hedge(g, 'oval', .06, .42, PHOTINIA, 2300),
+    'photinia hedge': lambda g: _hedge(g, 'oval', .06, .42, CLIPPED, 2300),
+    'privet hedge': lambda g: _hedge(g, 'oval', .032, .5, PRIVET, 4600),
+    'podocarp hedge': lambda g: _hedge(g, 'narrow', .075, .12, YEW, 5200),
+    'coral hedge': lambda g: _hedge(g, 'oval', .12, .46, CORAL, 900),
     'camellia hedge': lambda g: _hedge(g, 'oval', .058, .48, [('#5f7048', 5), ('#6f7f54', 3), ('#84905e', 1)], 2400),
     'cypress hedge': lambda g: _hedge(g, 'narrow', .05, .32, CYPRESS, 3800),
     # Low things between and before the others.
@@ -397,7 +426,8 @@ def _hedge(g, blade, long, slim, colors, count):
     y = np.where(top, g.of(-.24, .24, count), np.where(side > .4, .25, -.25)*(1-.1*t)*g.of(.72, 1.03, count))
     z = np.where(top, 1.45*g.of(.95, 1.02, count), .06+1.37*t)
     n = np.stack((np.zeros(count), np.where(top, 0., np.sign(y)), np.where(top, 1., .25)), 1)
-    g.leaves(blade, np.stack((x, y, z), 1), n*.8+(0, 0, .3)+.8*g.around(count), n, long, slim, colors, np.where(top, 1.02, .66+.28*t))
+    g.leaves(blade, np.stack((x, y, z), 1), n*.8+(0, 0, .3)+.8*g.around(count), n, long, slim, colors, np.where(top, 1.02, .66+.28*t),
+             young=np.where(top, 1., .75*t**3)*np.where(np.abs(y) > .2, 1., .8))
     for k in range(2):
         a = g.of(-.12, .12)
         g.stem('#6a5c4c', [(a, 0, 0), (a+.05, .02, .8)], [.014, .008], 5)
