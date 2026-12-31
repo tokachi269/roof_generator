@@ -12,7 +12,7 @@ from unittest import mock
 from shapely.geometry import Point, Polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from street import additions, belongings, chance, equipment, house as builder, plan, rooms
+from street import additions, belongings, chance, equipment, house as builder, plan, roadside, rooms
 from street.balcony import _posts, occupy
 from street.fences import DEPTH
 from street.house import build_house
@@ -60,6 +60,41 @@ PLACES = [
     lot('corner', [(1.2, 0), (11, .4), (11, 13.5), (0, 13), (0, 1.2)], {0: 6., 3: 4., 4: 6.}),
     lot('bent', [(0, 0), (4, .2), (9, 1.1), (8, 14.6), (-1, 13.8)], {0: 4., 1: 4.}),
 ]
+
+
+class Frontage(unittest.TestCase):
+    """A road that hardly bends is one front, wherever it was divided."""
+    points = [(0, 0), (5.5, 0), (10.8, .09), (10.8, 15), (0, 15)]
+
+    def lot(self, points):
+        names = ('road', 4, 'left'), ('road', 7, 'left')
+        ring = [Side(p, names[i] if i < 2 else ('cut', i), (0., math.dist(p, q)), 4. if i < 2 else 0.) for i, (p, q) in enumerate(zip(points, points[1:]+points[:1]))]
+        return Lot('bend', tuple(ring))
+
+    def test_the_way_to_the_door_leads_to_the_door(self):
+        for k in range(8):
+            place = replace(place_of(self.lot(self.points)), key=f'bend {k}')
+            seen = []
+            with mock.patch.object(plan, 'front_uses', side_effect=lambda front, house, entrance, car: seen.append((front, entrance)) or roadside.front_uses(front, house, entrance, car)):
+                house = house_on(place, replace(DISTRICT, cars=0.))
+            front, (wall, u) = seen[0]
+            door = wall.point(u, 0, 0)
+            self.assertGreater(front.length, 10.7)
+            a, b = next((a, b) for kind, a, b, _ in house.uses if kind == 'path')
+            if wall.n[0]*front.n[0]+wall.n[1]*front.n[1] > .9:
+                self.assertLess(abs(door[0]-(a+b)/2), .35)
+
+    def test_what_crosses_the_gutter_is_told_per_road(self):
+        lot = self.lot(self.points)
+        house = SimpleNamespace(place=place_of(lot), uses=[('garden', 0., 4., 5.), ('parking', 4., 7., 5.), ('path', 8., 9.3, 5.)])
+        found = [(name[1], round(a, 2), round(b, 2), kind) for name, a, b, kind in plan.openings(house, lot)]
+        self.assertEqual(found, [(4, 4., 5.5, 'car'), (7, 0., 1.5, 'car'), (7, 2.5, 3.8, 'people')])
+
+    def test_a_road_that_turns_stays_two_edges(self):
+        self.assertEqual(place_of(self.lot([(0, 0), (5.5, 0), (10.8, .5), (10.8, 15), (0, 15)])).sides, [[0], [1], [2], [3], [4]])
+        place = place_of(self.lot(self.points))
+        self.assertEqual((place.sides, place.front, len(place.outline)), ([[0, 1], [2], [3], [4]], 0, 5))
+        self.assertEqual(plan.front_side(self.lot(self.points)).name, ('road', 4, 'left'))
 
 
 class Rooms(unittest.TestCase):

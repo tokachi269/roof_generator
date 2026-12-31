@@ -498,6 +498,9 @@ def _ground_openings(parts, rooms, walls, style, site, r):
 def _upper_openings(parts, rooms, walls, style, site, r, lower_roof, floor):
     row = _Row(parts, walls, style, site, floor, lower_roof)
     balcony = None
+
+    def hangs_free(wall, a, b):
+        return parts.clear(wall.before(a, b, .7), floor-.5, floor+1.)
     rooms = sorted(rooms, key=lambda x: (x.kind not in ('bedroom', 'living'), -area(x.outline)))
     for room in rooms:
         stretches = row.rank(room)
@@ -507,13 +510,14 @@ def _upper_openings(parts, rooms, walls, style, site, r, lower_roof, floor):
                 i, a, b = part
                 if balcony and balcony[0] is walls[i] and first and a < balcony[2]+1.5 and b > balcony[1]-1.5:
                     # A second garden door lengthens the balcony.
-                    if row.add(part, TERRACE[1:], 'slide', .5, shutter=style.shutter):
-                        balcony = walls[i], max(min(a, balcony[1]), 0.), min(max(b, balcony[2]), walls[i].length)
+                    longer = max(min(a, balcony[1]), 0.), min(max(b, balcony[2]), walls[i].length)
+                    if hangs_free(walls[i], *longer) and row.add(part, TERRACE[1:], 'slide', .5, shutter=style.shutter):
+                        balcony = walls[i], *longer
                         first = False
                         continue
                 sunny = walls[i].n[0]*site.sun[0]+walls[i].n[1]*site.sun[1] > .6
                 room_out = row.clear(i, (a+b)/2)
-                if first and balcony is None and i not in lower_roof and room_out > 1.75 and (sunny or room_out > 3) and b-a > 2.1 and parts.clear(walls[i].before(a, b, .7), floor-.5, floor+1.) \
+                if first and balcony is None and i not in lower_roof and room_out > 1.75 and (sunny or room_out > 3) and b-a > 2.1 and hangs_free(walls[i], a, b) \
                         and site.own(walls[i].point((a+b)/2, 0, 0)[:2], walls[i].n) > .7:
                     w = row.add(part, TERRACE[1:], 'slide', .5, shutter=style.shutter)
                     if w:

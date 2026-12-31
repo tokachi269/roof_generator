@@ -21,12 +21,14 @@ from .styles import style_of
 
 TOPS = 3.3, 6.15, 9.
 NORTH = .17, .985
+BEND = .1       # a road that leaves a straight line by less is straight for who lives there
 
 
 @dataclass
 class Place:
-    """One lot: its outline, the road width at each edge on a road, the edge the house
-    faces, and the edges along which this lot and not the neighbour puts the fence."""
+    """One lot: its corners, the road width at each edge on a road, the edge the house
+    faces, and the edges along which this lot and not the neighbour puts the fence. What stands
+    along a road that bends a little stands in one line, only the ground follows the ``outline``."""
     key: str
     points: list
     roads: dict
@@ -34,7 +36,9 @@ class Place:
     fenced: list
     street: int           # road of the front edge
     size: float           # square metres
-    outside: dict = field(default_factory=dict)     # height of the pavement at each edge on one
+    outside: dict         # height of the pavement at each edge on one
+    outline: list
+    sides: list           # per edge which sides of the lot it takes together
 
 
 @dataclass
@@ -62,15 +66,55 @@ class Ground:
     uses: list
 
 
+def edges(ring):
+    """The sides of a lot by the straight edges they make: sides at a road that bends by less than
+    ``BEND`` are one, wherever the road was divided."""
+    n = len(ring)
+    # A run of sides at roads begins behind a neighbour, or where the outline turns most.
+    start = next((i for i in range(n) if ring[i].road and not ring[i-1].road), None)
+    if start is None:
+        start = max(range(n), key=lambda i: math.dist(ring[i-1].a, ring[i].a)+length(ring, i)-math.dist(ring[i-1].a, ring[(i+1) % n].a))
+    runs = []
+    for i in ((start+k) % n for k in range(n)):
+        if runs and ring[i].road and ring[runs[-1][-1]].road:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    found = []
+    while runs:
+        run = runs.pop()
+        a, b = ring[run[0]].a, ring[(run[-1]+1) % n].a
+        size = math.dist(a, b)
+        off, at = max(((abs((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]))/size if size > BEND else math.dist(a, p), k)
+                       for k, p in ((k, ring[i].a) for k, i in enumerate(run) if k)), default=(0., 0))
+        if off > BEND:
+            runs += run[:at], run[at:]
+        else:
+            found.append(run)
+    return sorted(found)
+
+
+def _main(ring, run):
+    """What an edge lies on is what most of it lies on."""
+    return ring[max(run, key=lambda i: (ring[i].name[0] != 'corner', length(ring, i)))]
+
+
+def front_side(lot):
+    """The side of the lot that its front lies on."""
+    place = place_of(lot)
+    return _main(lot.ring, place.sides[place.front])
+
+
 def place_of(lot):
     """The lot of a division as a house sees it."""
-    ring = lot.ring
-    roads = {i: s.road for i, s in enumerate(ring) if s.road}
+    ring, sides = lot.ring, edges(lot.ring)
+    main = [_main(ring, run) for run in sides]
+    roads = {k: s.road for k, s in enumerate(main) if s.road}
     # Of two roads the wider frontage usually gets the door and the car.
-    front = max(roads, key=lambda i: (ring[i].name[0] != 'corner', length(ring, i)))
-    fenced = [i for i, s in enumerate(ring) if s.name[0] == 'cut' and s.s[0] < s.s[1]]
-    return Place(lot.key, [s.a for s in ring], roads, front, fenced, ring[front].name[1], area(ring),
-                 {i: s.ground for i, s in enumerate(ring) if s.ground})
+    front = max(roads, key=lambda k: (main[k].name[0] != 'corner', sum(length(ring, i) for i in sides[k])))
+    fenced = [k for k, s in enumerate(main) if s.name[0] == 'cut' and s.s[0] < s.s[1]]
+    return Place(lot.key, [ring[run[0]].a for run in sides], roads, front, fenced, main[front].name[1], area(ring),
+                 {k: s.ground for k, s in enumerate(main) if s.ground}, [s.a for s in ring], sides)
 
 
 def ground_on(place, district):
@@ -160,10 +204,12 @@ def _roofs(style, front, r):
 
 def openings(house, lot):
     """Where cars and people cross the gutter: the road, the stretch along it and which of them."""
-    side = lot.ring[house.place.front]
-    size, result = length(lot.ring, house.place.front), []
-    for kind, a, b, _ in house.uses:
-        if kind != 'garden':
-            ends = sorted(side.s[0]+u/size*(side.s[1]-side.s[0]) for u in (a, b))
-            result.append((side.name, *ends, 'car' if kind == 'parking' else 'people'))
+    result, start = [], 0.
+    for i in house.place.sides[house.place.front]:
+        side, size = lot.ring[i], length(lot.ring, i)
+        for kind, a, b, _ in house.uses:
+            a, b = max(a-start, 0.), min(b-start, size)
+            if kind != 'garden' and b-a > .05:
+                result.append((side.name, *sorted(side.s[0]+u/size*(side.s[1]-side.s[0]) for u in (a, b)), 'car' if kind == 'parking' else 'people'))
+        start += size
     return result

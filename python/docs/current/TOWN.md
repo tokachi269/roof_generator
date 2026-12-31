@@ -48,6 +48,7 @@
 | 道路 → 敷地 | 区間のID、両端のnode、幅、左右の縁の線と、縁の外が歩道か(`pavement`、無ければ歩道なし)、角の線 | `tools/wire_roads`が書く`roads.json` |
 | 街の型 | `district.zones()`が読むJSON。街全体の型と、範囲ごとの型を`areas`に`outline`つきで持つ | `--district`のファイル、Webからの依頼 |
 | 家 → 道路 | 区間のID、左右、中心線に沿った始まりと終わり | 1行に1か所のテキスト |
+| 敷地 → 家 | 角の点、辺ごとの道の幅、正面の辺。折れが0.1 m以内の道沿いの辺は、区間が分かれていても1辺にまとめる。地面だけは元の外形に従う | `street/plan.py`の`place_of(lot)`。正面が載る元の辺は`front_side(lot)` |
 | 敷地 → 電線 | 道ごとの柱の位置、道が柱のどちら側か、通る区間のID | `poles.json` |
 | 電線 → 引込線、描画 | 電線の種類と中心線、部品の形と置き場所 | `tools/wire_roads`が書く`wires.json` |
 | 家 → 引込線 | 取付点、向きの中心、受けられる角度、メーターの管の上端。小柱を立てられる場所 | `street/drops.py`の`Attachment`、`House.stands` |

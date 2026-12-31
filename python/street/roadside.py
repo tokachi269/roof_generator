@@ -92,7 +92,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     # Who does not want to weed spreads gravel over all of it, others only where they walk.
     bare = year >= 2001 and lush < .3
     taste = taste_of(year, chance(place.key, 'taste'))
-    parts.polygon(('soil', 'gravel' if bare else 'earth'), ring, GROUND)
+    parts.polygon(('soil', 'gravel' if bare else 'earth'), place.outline, GROUND)
     # Nobody goes into some of the gaps between two houses any more.
     wild = not bare and chance(place.key, 'gaps').random() < .15+.7*style.worn
     if not bare and not wild:
@@ -314,7 +314,7 @@ def open_ground(parts, props, place, kind, district):
     if kind == 'parking':
         stalls = _stalls(ring, walls, place)
         paved = r.random() < .6
-        parts.polygon(('asphalt', '') if paved else ('soil', 'gravel'), ring, GROUND)
+        parts.polygon(('asphalt', '') if paved else ('soil', 'gravel'), place.outline, GROUND)
         for w, u, n in stalls:
             for x in (u, u+STALL[0]):
                 if paved:
@@ -340,7 +340,7 @@ def open_ground(parts, props, place, kind, district):
         if stalls and stalls[0][0] is front:
             return [('parking', .3, front.length-.3, STALL[1])]
         return [('parking', *_entry(front, stalls), STALL[1])]
-    parts.polygon(('soil', 'earth'), ring, GROUND)
+    parts.polygon(('soil', 'earth'), place.outline, GROUND)
     wasteland(parts, props, ring, walls, place, district, r)
     for w in (walls[i] for i in place.roads):
         posts = max(1, round(w.length/2.2))
