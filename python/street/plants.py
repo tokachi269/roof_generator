@@ -205,7 +205,7 @@ def _canes(g, canes, high, spread, per, blade, long, slim, colors, stem='#7a6a50
             g.clump(tip+(0, 0, .02), (heads[2],)*2+(heads[2]*.7,), heads[1], 'petal', heads[2]*.42, .95, [(bloom, 1.)], .9, shell=.8)
         if fruit and g.of(0, 1) < .5:
             for _ in range(fruit[1]):
-                g.plant.fruits.append((fruit[0], *(float(x) for x in tip+(g.of(-.05, .05), g.of(-.05, .05), g.of(-.02, .1))), fruit[2]))
+                g.plant.fruits.append((fruit[0], *(float(x) for x in tip+(g.of(-.05, .05), g.of(-.05, .05), g.of(-fruit[3], .1))), fruit[2]))
 
 
 def _tuft(g, count, high, spread, wide, colors, stiff=.5, blade='strap', foot=.05):
@@ -350,7 +350,7 @@ KINDS = {
     'enkianthus': lambda g: _dome(g, .8, .85, 4200, 'oval', .03, .5, [('#94a066', 5), ('#a8ae74', 3), ('#b08a5c', .8)], lumps=5, smooth=.4),
     'hydrangea': lambda g: _canes(g, 15, .95, 1.15, 26, 'oval', .1, .62, HYDRANGEA, bare=.25, droop=.35,
                                   heads=(('#8f9cc0', '#a5a8c4', '#b59cba'), 90, .085, .45)),
-    'nandina': lambda g: _canes(g, 13, 1.35, .75, 85, 'narrow', .062, .33, NANDINA, bare=.42, droop=.2, fruit=('#a8402f', 9, .0045)),
+    'nandina': lambda g: _canes(g, 13, 1.35, .75, 85, 'narrow', .062, .33, NANDINA, bare=.42, droop=.2, fruit=('#a8402f', 9, .0045, .02)),
     'fatsia': lambda g: _canes(g, 7, 1.25, 1.15, 15, 'lobed', .19, .95, LARGE, bare=.4, droop=.3),
     'aucuba': lambda g: _canes(g, 15, 1.2, 1., 34, 'oval', .1, .4, [('#7a8c56', 5), ('#a8ae70', 1.5), ('#647648', 2)], bare=.25, droop=.35),
     'abelia': lambda g: (_dome(g, .95, .85, 3600, 'oval', .034, .5, ABELIA, lumps=6, smooth=.1),
@@ -409,6 +409,11 @@ KINDS = {
     'miscanthus': lambda g: _tuft(g, 190, 1.35, 1.6, .012, GRASS, .3, foot=.12),
     'bindweed': lambda g: _dome(g, .9, .28, 1000, 'oval', .06, .85, WILD, lumps=6, smooth=.0),
     # In pots.
+    # Vegetables.
+    'cabbage': lambda g: (_rosette(g, .5, .26, 15, [('#8fa286', 1), ('#9db08f', 1), ('#829678', 1)], .78, .75, 'oval'), _dome(g, .2, .19, 26, 'oval', .15, .9, [('#a9b894', 1), ('#b6c2a0', 1)])),
+    'leek': lambda g: _tuft(g, 15, .55, .2, .016, [('#7f967c', 1), ('#8fa388', 1), ('#a3ad8c', .5)], .85, foot=.025),
+    'taro': lambda g: _canes(g, 9, .95, .75, 1, 'oval', .36, .72, [('#869a66', 3), ('#94a672', 2), ('#a8a674', .5)], stem='#94a078', bare=.9, droop=.55),
+    'tomato': lambda g: _canes(g, 5, 1.5, .42, 44, 'lobed', .1, .7, [('#84965f', 4), ('#93a26c', 2), ('#a8a070', .7)], stem='#8a9868', bare=.12, droop=.5, fruit=('#a8492f', 5, .024, .8)),
     'potted pansy': _potted('plastic', lambda g: _dome(g, .27, .17, 420, 'oval', .032, .5, HYDRANGEA, flowers=(('#c9a23c', '#8a78a8', '#b8687c')[int(g.of(0, 3))], 42, .042))),
     'potted geranium': _potted('clay', lambda g: _dome(g, .32, .27, 420, 'oval', .05, .85, HYDRANGEA, flowers=('#c0604f', 60, .03))),
     'potted shrub': _potted('white', lambda g: _dome(g, .36, .42, 1300, 'oval', .032, .5, AZALEA, lumps=3, smooth=.3)),

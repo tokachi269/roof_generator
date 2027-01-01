@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Collects faces by material. Lengths in metres, z up."""
+from contextlib import contextmanager
 import math
 
 
@@ -120,6 +121,15 @@ class Parts:
         # What later things must not reach into: upright solids (outline, box around it) and the
         # slopes of roofs (outline, a point, rise along x and y, box around it).
         self.filled, self.slopes = [], []
+
+    @contextmanager
+    def moved(self, by):
+        """What is built meanwhile is moved afterwards, each point as ``by`` says."""
+        before = {k: len(points) for k, (points, _) in self.faces.items()}
+        yield
+        for k, (points, _) in self.faces.items():
+            start = before.get(k, 0)
+            points[start:] = map(by, points[start:])
 
     def fill(self, ring, low, high):
         """A convex outline on the ground is taken between two heights."""

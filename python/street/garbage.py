@@ -40,7 +40,9 @@ def has_room(road, pavement):
 def station(parts, front, u, kind, r, ground=0., outside=True):
     """Build it from ``u`` along the front of a lot. What stands outside stands on the ``ground`` there;
     without room ``outside`` it is put up against the boundary until the next morning."""
-    before = {k: len(points) for k, (points, _) in parts.faces.items()}
+    if ground and kind not in BAYS:
+        with parts.moved(lambda p: (p[0], p[1], p[2]+ground)):
+            return station(parts, front, u, kind, r, 0., outside)
     wide, deep = BAYS.get(kind, (1.7, .5))
     full = r.random() < .55 and (kind in BAYS or outside)
     if kind in BAYS:
@@ -56,9 +58,6 @@ def station(parts, front, u, kind, r, ground=0., outside=True):
         box(parts, front, u-.6, .08, 0., r.choice(CRATES), r.randint(1, 3), r)
     elif kind == 'walls' and not full and r.random() < .6:
         box(parts, front, u+wide-.65, -.5, FLOOR, r.choice(CRATES), r.randint(1, 3), r)
-    if ground and kind not in BAYS:
-        for k, (points, _) in parts.faces.items():
-            points[before.get(k, 0):] = [(x, y, z+ground) for x, y, z in points[before.get(k, 0):]]
 
 
 def _walls(parts, front, u, wide, deep, full, r):
@@ -73,9 +72,9 @@ def _walls(parts, front, u, wide, deep, full, r):
         else:
             blocks(parts, ('block', '#a3a199', .8), w, 0, w.length, -.05, courses)
     _board(parts, front.part(u+.2, u+.9, -deep+.12), .44, r)
-    bags = _bags(parts, front, u+.15, u+wide-.15, -deep+.2, -.15, FLOOR, r) if full else []
+    bags = _bags(parts, front, u+.15, u+wide-.15, -deep+.2, -.34, FLOOR, r) if full else []
     if full:
-        _net(parts, front, (u+.08, u+wide-.08), (-deep+.13, -.03), FLOOR, bags, r)
+        _net(parts, front, (u+.08, u+wide-.08), (-deep+.13, -.02), FLOOR, bags, r)
     else:
         _rolled(parts, front, u+.25, u+wide-.25, -deep+.27, FLOOR, r)
         _broom(parts, front, u+.13, -deep+.16, FLOOR)
@@ -109,13 +108,14 @@ def _hooks(parts, front, u, wide, full, r):
         parts.tube(steel, [front.point(x, .05, 0), front.point(x, .05, 1.15)], .021, 8)
         parts.box(('concrete', '#9d9b93', .7), front, (x-.1, x+.1), (0, .16), (0, .07))
     parts.tube(steel, [front.point(u, .05, 1.13), front.point(u+wide, .05, 1.13)], .017, 8)
-    tone, low = r.choice(NET), []
-    bags = _bags(parts, front, u+.15, u+wide-.15, .15, .27, 0., r, .55) if full else []
-    count = 24
-    for n, z in ((.055, 1.12), (.075, .8), (.09, .5)) if not full else ((.055, 1.12), (.12, .86), (.44, .62), (.6, .32), (.66, .015)):
-        low.append([front.point(u+.04+(wide-.08)*k/count, n+.02*math.sin(2.2*k+9*z), z+(.02*math.sin(1.3*k) if z < 1.1 else 0.)) for k in range(count+1)])
-    parts.surface(('net', tone), [(a[k], b[k], b[k+1], a[k+1]) for a, b in zip(low, low[1:]) for k in range(count)], (front.n[0], front.n[1], .3))
-    parts.tube(('plastic', '#d8d6cc'), low[-1], .006, 5, False)
+    if full:
+        bags = _bags(parts, front, u+.15, u+wide-.15, .2, .36, 0., r, .6)
+        _net(parts, front, (u+.04, u+wide-.04), (.055, .78), 0., bags, r, (.055, 1.12))
+    else:
+        count, rows = 24, [[front.point(u+.04+(wide-.08)*k/24, n+.02*math.sin(2.2*k+9*z), z+(.02*math.sin(1.3*k) if z < 1.1 else 0.)) for k in range(25)]
+                           for n, z in ((.055, 1.12), (.075, .8), (.09, .5))]
+        parts.surface(('net', r.choice(NET)), [(a[k], b[k], b[k+1], a[k+1]) for a, b in zip(rows, rows[1:]) for k in range(count)], (front.n[0], front.n[1], .3))
+        parts.tube(('plastic', '#d8d6cc'), rows[-1], .006, 5, False)
     for k in range(7):
         x = u+.06+(wide-.12)*k/6
         parts.tube(('metal', '#6f7370'), [front.point(x, .05+.028*math.cos(t), 1.13+.028*math.sin(t)) for t in (math.pi*j/4 for j in range(9))], .003, 4, False)
@@ -232,51 +232,104 @@ def _board(parts, w, z, r, size=1.):
         parts.tube(('metal', '#8f918f'), [w.point(x, .008, z+high-.02*size+lean*x), w.point(x, .012, z+high-.02*size+lean*x)], .006, 6)
 
 
+# A bag of 45 litres is 65 cm wide when flat, so a full one measures some 40 cm across. Cities leave
+# most of them clear or white; the coloured ones are those a city sells itself.
+BAGS = ('#dfe1dd', '#d9dcd8', '#e3e3de', '#d3d8d6'), ('#cdb860', '#b9cbd2')
+# Outline from the bottom up, in half widths of the bag: how wide, how high.
+SAT = (.6, 0.), (.95, .09), (1.07, .3), (1.05, .6), (.95, .92), (.78, 1.2), (.54, 1.43), (.3, 1.57), (.12, 1.66), (.07, 1.71), (.1, 1.76)
+KNOT = 1.76
+
+
 def _bags(parts, front, u0, u1, n0, n1, floor, r, most=9.):
-    """Bags where people threw them, some on top of others: (place, height, size)."""
+    """Bags where people threw them, some on top of others: (place, height, half width, how full)."""
     bags = []
     for _ in range(r.randint(4, 9)):
-        size = r.uniform(.15, .23)
+        size, full = r.uniform(.155, .215), r.uniform(.72, 1.08)
         x, n = r.uniform(u0+size*.8, u1-size*.8), r.uniform(min(n0, n1), max(n0, n1))
-        low = max([floor]+[z+.75*s for p, z, s in bags if math.dist(p, (x, n)) < .7*(s+size)])
-        if low < floor+min(.45, most-1.6*size):
-            bags.append(((x, n), low, size))
-            _bag(parts, front.point(x, n, low), size, r)
+        low = max([floor]+[z+1.05*s*f for p, z, s, f in bags if math.dist(p, (x, n)) < .75*(s+size)])
+        if low < floor+min(.45, most-KNOT*size*full):
+            bags.append(((x, n), low, size, full))
+            _bag(parts, front.point(x, n, low), size, full, r)
     return bags
 
 
-def _bag(parts, p, size, r):
-    """A knotted bag, wider where its load has sunk."""
-    tone = r.choice(('#d9dbd6', '#d9dbd6', '#cfd4cf', '#c9b34a', '#b9c7c9'))
-    turn, around = r.uniform(0, 6.3), 14
+def _bag(parts, p, size, full, r):
+    """Thin plastic round what is in it: corners push out, the load has sunk and sits broad on the
+    ground, and above it the slack is gathered into a knot with two short ends."""
+    skin = 'bag', r.choice(BAGS[r.random() < .07])
+    turn, around = r.uniform(0, 6.3), 20
+    # (direction, height, how far round, how much): cartons and bottles, and hollows between them.
+    bumps = [(r.uniform(0, 2*math.pi), r.uniform(.1, 1.25), r.uniform(.32, .62), r.choice((.16, .12, .09, -.1, -.13))*r.uniform(.6, 1.1)) for _ in range(11)]
+    lean, pleats = (r.gauss(0, .1), r.gauss(0, .1)), r.randint(5, 7)
     rings = []
-    for t, wide in ((0., .55), (.12, .92), (.4, 1.), (.7, .8), (.9, .42), (1., .14), (1.12, .1), (1.3, .26)):
+    for wide, high in SAT:
+        gathered = max(0., min((high-.85)/.7, 1.))
         row = []
         for k in range(around):
-            a = turn+2*math.pi*k/around
-            q = size*wide*(1+.09*math.sin(3*a+7*t)+.05*math.sin(7*a-9*t))
-            row.append((p[0]+q*math.cos(a), p[1]+q*math.sin(a), p[2]+1.35*size*t))
+            a = 2*math.pi*k/around
+            q = wide
+            for b, z, far, much in bumps:
+                off = (a-b+math.pi) % (2*math.pi)-math.pi
+                q += much*min(wide, 1.)*math.exp(-((off*wide)**2+(high-z)**2)/far**2)
+            q *= 1+.13*gathered*math.cos(pleats*a+2.*high)+.03*math.cos(3*a+5*high)
+            row.append((p[0]+size*(q*math.cos(a+turn)+lean[0]*high), p[1]+size*(q*math.sin(a+turn)+lean[1]*high), p[2]+size*full*high))
         rings.append(row)
     faces = [(a[k], a[(k+1) % around], b[(k+1) % around], b[k]) for a, b in zip(rings, rings[1:]) for k in range(around)]
-    parts.surface(('bag', tone), [rings[0][::-1], *faces, rings[-1]])
+    parts.surface(skin, [rings[0][::-1], *faces, rings[-1]])
+    top = [sum(q[k] for q in rings[-1])/around for k in range(3)]
+    for a in (turn, turn+math.pi+r.uniform(-.6, .6)):
+        # A short end that falls to the side.
+        out, side, long = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a)), r.uniform(.05, .085)
+        rows = [[(top[0]+out[0]*long*t+side[0]*w*s, top[1]+out[1]*long*t+side[1]*w*s, top[2]-.004+z+.007*(1-abs(s))) for s in (-1, 0, 1)]
+                for t, w, z in ((.05, .012, .003), (.45, .022, .02), (1., .027, r.uniform(-.005, .018)))]
+        parts.slab(skin, rows, (0., 0., -.004))
 
 
-def _net(parts, front, u, n, floor, bags, r):
-    """It follows whatever lies below it, taut from one bag to the next."""
-    across, along = 9, 17
-    xs, ns = [u[0]+(u[1]-u[0])*k/(along-1) for k in range(along)], [n[1]+(n[0]-n[1])*j/(across-1) for j in range(across)]
+def _net(parts, front, u, n, floor, bags, r, hung=None):
+    """It lies on the bags, sags between them and gathers on the ground a hand's breadth beyond them,
+    or hangs from a pipe (distance from the boundary, height) and is pulled over them."""
+    if bags:
+        # Nobody spreads it where nothing lies.
+        u = max(u[0], min(x-s for (x, _), _, s, _ in bags)-.2), min(u[1], max(x+s for (x, _), _, s, _ in bags)+.2)
+        n = n[0] if hung is None and n[0] > min(m-s for (_, m), _, s, _ in bags)-.16 else max(n[0], min(m-s for (_, m), _, s, _ in bags)-.16), \
+            min(n[1], max(m+s for (_, m), _, s, _ in bags)+.16)
+    if hung:
+        n = hung[0], n[1]
+    along, across = max(6, round((u[1]-u[0])/.065)), max(5, round((n[1]-n[0])/.06))
+    phase = [r.uniform(0, 6.3) for _ in range(4)]
 
-    def height(p):
-        return max([floor+.006]+[z+1.45*s*math.sqrt(1-(math.dist(q, p)/(1.2*s))**2) for q, z, s in bags if math.dist(q, p) < 1.2*s])
-    # It is larger than the heap, so that its edge lies on the ground.
-    high = [[height((x, m)) if 0 < j < across-1 and 0 < k < along-1 else floor+.006 for k, x in enumerate(xs)] for j, m in enumerate(ns)]
-    for _ in range(2):
-        high = [[high[j][k] if j in (0, across-1) or k in (0, along-1) else max(high[j][k], *(high[i][m]-1.6*math.dist((xs[k], ns[j]), (xs[m], ns[i])) for i in range(max(0, j-1), min(across, j+2)) for m in range(max(0, k-1), min(along, k+2))))
-                 for k in range(along)] for j in range(across)]
-    rows = [[front.point(x, m, h+.012+r.uniform(0, .012)) for x, h in zip(xs, row)] for m, row in zip(ns, high)]
-    tone = r.choice(NET)
-    parts.surface(('net', tone), [(a[k], a[k+1], b[k+1], b[k]) for a, b in zip(rows, rows[1:]) for k in range(along-1)], (0, 0, 1))
-    edge = [*rows[0], *(row[-1] for row in rows[1:]), *rows[-1][-2::-1], *(row[0] for row in rows[-2::-1])]
+    def below(p):
+        """The height of what lies there."""
+        high = floor
+        for q, z, s, f in bags:
+            t = math.dist(q, p)/(1.27*s)
+            if t < 1:
+                high = max(high, z+s*f*(1.68*(1-t**2.6)**.4+.14*max(0., 1-4*t)))
+        return high+.008
+    spots = []
+    for j in range(across+1):
+        row = []
+        for k in range(along+1):
+            # Its edges do not run straight.
+            x, m = u[0]+(u[1]-u[0])*k/along, n[0]+(n[1]-n[0])*j/across
+            row.append((x+.03*math.sin(9*m+phase[0])*abs(2*k/along-1)**3, m if j == 0 else m+.035*math.sin(7*x+phase[1])*(j/across)**3))
+        spots.append(row)
+    ground = [[below(p) for p in row] for row in spots]
+    high = [[max(h, floor+.008) for h in row] for row in ground]
+    if hung:
+        high = [[max(h, hung[1]*(1-j/across)**2) for h in row] for j, row in enumerate(high)]
+    for _ in range(70):
+        for j in range(1 if hung else 0, across+1):
+            for k in range(along+1):
+                near = [high[i][m] for i, m in ((j-1, k), (j+1, k), (j, k-1), (j, k+1)) if 0 <= i <= across and 0 <= m <= along]
+                edge = j == across or not hung and (j == 0 or k in (0, along))
+                high[j][k] = ground[j][k] if edge else max(ground[j][k], sum(near)/len(near)-.0035)
+    rows = []
+    for j, row in enumerate(high):
+        # Slack lies in folds where the net is low.
+        rows.append([front.point(x, m, h+(.011*(1+math.sin(31*x+5*m+phase[2])*math.sin(23*m+phase[3])) if h < floor+.1 else r.uniform(-.002, .004))) for (x, m), h in zip(spots[j], row)])
+    parts.surface(('net', r.choice(NET)), [(a[k], a[k+1], b[k+1], b[k]) for a, b in zip(rows, rows[1:]) for k in range(along)], (front.n[0]*.3, front.n[1]*.3, 1))
+    edge = rows[-1] if hung else [*rows[0], *(row[-1] for row in rows[1:]), *rows[-1][-2::-1], *(row[0] for row in rows[-2::-1])]
     parts.tube(('plastic', '#d8d6cc'), edge, .006, 5, False)
 
 

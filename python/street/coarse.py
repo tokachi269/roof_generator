@@ -216,6 +216,8 @@ def _rows(at, long, wide, deep, length, width, depth, thin, off):
         unit = step/np.maximum(far, 1e-9)[:, None]
         size = np.maximum(np.abs((unit*wide[:-1]).sum(1)), np.abs((unit*deep[:-1]).sum(1)))
         like = thin[:-1] & thin[1:] & (np.abs((way[:-1]*way[1:]).sum(1)) > .999) & (np.abs(np.diff(width)) < 1e-3) & (np.abs(np.diff(depth)) < 1e-3) & (far > 1e-4)
+        # One that goes on where the other ends is not beside it.
+        like &= np.abs(slid) < .5*length[:-1]
         touch = like & (far-size <= FINE*np.minimum(off, size)) & (far > .9*size) & (np.abs(slid) < off*FINE) & (np.abs(np.diff(length)) < off*FINE)
         like &= touch | (far*2 <= CLOSE*off)
         even = np.sqrt((np.diff(step, axis=0)**2).sum(1)) < .1*far[:-1]

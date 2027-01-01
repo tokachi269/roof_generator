@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Plants keep their look when most of their leaves are left out, and stand as wide as they say."""
 from pathlib import Path
+import random
 import sys
 import unittest
 
@@ -8,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 
+from street.openland import CROPS, PLOT, vegetables
+from street.parts import Parts, Wall
 from street.planting import SHAPES, WIDE
 from street.plants import KINDS, outline, plant
 
@@ -55,6 +58,27 @@ class Plants(unittest.TestCase):
         for name in ('shrub', 'azalea', 'oak x'):
             with self.assertRaises(KeyError):
                 plant(name)
+
+
+class Vegetables(unittest.TestCase):
+    def test_a_plot_is_a_few_short_ridges_with_crops_inside_it(self):
+        fence, kinds = Wall((10., 0.), (0., 0.)), set()
+        for seed in range(30):
+            r = random.Random(seed)
+            wide, deep = (r.uniform(*size) for size in PLOT)
+            parts, props = Parts(), []
+            vegetables(parts, props, fence, 2., wide, deep, r)
+            points = [fence_side(fence, p) for own, _ in parts.faces.values() for p in own]
+            self.assertTrue(all(1.85 < u < 2.15+wide and .1 < n < .5+deep for u, n in points), seed)
+            self.assertTrue(all(2. < u < 2.+wide and .3 < n < .3+deep for u, n in (fence_side(fence, p[1:3]) for p in props)), seed)
+            self.assertLess(max(p[2] for own, _ in parts.faces.values() for p in own), 1.9)
+            kinds |= {name.split()[0] for name, *_ in props}
+        self.assertEqual(kinds, {name for name, *_ in CROPS if name})
+
+
+def fence_side(w, p):
+    """Along a boundary and how far into the lot."""
+    return (p[0]-w.a[0])*w.u[0]+(p[1]-w.a[1])*w.u[1], -(p[0]-w.a[0])*w.n[0]-(p[1]-w.a[1])*w.n[1]
 
 
 if __name__ == '__main__':

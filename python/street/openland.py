@@ -11,29 +11,34 @@ STEEL = '#8a8f8b', '#a39a86', '#7f8f80', '#8c6a55'
 
 
 def wasteland(parts, props, ring, walls, place, district, r):
-    """One of four: cut now and then, left to the weeds, kept down below a black sheet, or a
-    vegetable garden until somebody builds."""
+    """One of four: cut now and then, left to the weeds, kept down below a black sheet, or with
+    a few ridges of vegetables until somebody builds."""
     pick = r.random()
     behind = [w for i, w in enumerate(walls) if i not in place.roads]
-    front = walls[place.front]
     for i in place.roads:
         # A row of kerbstones holds the ground above the road.
         for k in range(max(1, round(walls[i].length/.6))):
             long = walls[i].length/max(1, round(walls[i].length/.6))
             parts.box(('concrete', '#a09d95', .8), walls[i], (long*k+.004, long*(k+1)-.004), (-.12, -.01), (0, GROUND+.03))
-    if pick < .3:
+    if pick < .34:
         _scattered(props, ring, 7., r, GRASSES, .9)
-    elif pick < .6:
+    elif pick < .66:
         _overgrown(props, ring, r)
         if r.random() < .6:
             _shack(parts, ring, behind, r)
-    elif pick < .78:
+    elif pick < .9:
         _sheet(parts, props, ring, walls, [walls[i] for i in place.roads], r)
     else:
-        _vegetables(parts, props, ring, front, r)
-        _shack(parts, ring, behind, r, 1.7, 1.4)
+        wide, deep = (r.uniform(*size) for size in PLOT)
+        found = _room_for(ring, behind, wide, deep, r)
+        _scattered(props, ring, 6., r, GRASSES, .7)
+        if found:
+            w, u = found
+            plot = [w.point(x, -y, 0)[:2] for x, y in ((u-.15, .1), (u-.15, deep+.5), (u+wide+.15, deep+.5), (u+wide+.15, .1))]
+            props[:] = [p for p in props if not within(plot, p[1:3])]
+            vegetables(parts, props, w, u, wide, deep, r)
     on_soil(props, behind, lambda p: within(ring, p), GROUND, 2., r, WILD, .8)
-    if pick < .6 and r.random() < .5:
+    if pick < .66 and r.random() < .5:
         _left(parts, ring, behind, r)
 
 
@@ -43,10 +48,16 @@ def _spots(ring, count, r):
 
 
 def _scattered(props, ring, per, r, kinds, size):
+    """Thick where the first ones took hold, thin where the ground is hard. Each patch has its kind."""
     x, y = [p[0] for p in ring], [p[1] for p in ring]
-    for p in _spots(ring, int((max(x)-min(x))*(max(y)-min(y))*per), r):
-        kind = r.choice(kinds)
-        props.append(grown(kind, p, GROUND, size*r.uniform(.6, 1.7) if kind == 'weed' else size*r.uniform(.35, .75), r))
+    land = (max(x)-min(x))*(max(y)-min(y))
+    patches = [(p, r.uniform(.5, 1.9), r.choice(kinds)) for p in _spots(ring, max(3, int(land/9)), r)]
+    for p in _spots(ring, int(land*per*1.7), r):
+        thick, kind = max(((math.exp(-(math.dist(p, q)/far)**2), k) for q, far, k in patches), default=(0., None))
+        if r.random() > .12+.88*thick:
+            continue
+        kind = kind if r.random() < .6*thick else r.choice(kinds)
+        props.append(grown(kind, p, GROUND, (.7+.5*thick)*size*(r.uniform(.6, 1.7) if kind == 'weed' else r.uniform(.35, .75)), r))
 
 
 def _overgrown(props, ring, r):
@@ -100,37 +111,54 @@ def _length(parts, rows, lane):
     parts.slab(('cloth', '#33352f'), rows, (0., 0., -.003))
 
 
-def _vegetables(parts, props, ring, front, r):
-    """Ridges side by side, some below black film, some with poles; a path of earth between them."""
-    kinds = (('hydrangea', .42, .5), ('fern', .7, .4), ('lilyturf', 1.1, .22), ('aucuba', .45, .45), ('goldenrod', .55, .4), ('', 0., 1.))
-    lines, poles = int((front.length-1.4)/1.15), 0
+# A family tends so much beside its work: along the boundary, and away from it.
+PLOT = (2.3, 4.2), (1.9, 2.9)
+RIDGE = .74
+CROPS = ('cabbage', .4, 1.4), ('leek', .12, 1.1), ('taro', .55, 1.), ('leek', .1, .9), ('cabbage', .32, 1.1), ('tomato', .48, 1.), ('', 1., 1.)
+
+
+def vegetables(parts, props, w, u, wide, deep, r):
+    """A square of tilled earth at a boundary with a few short ridges side by side, each with one crop,
+    some below black film. ``u`` is where it starts along the wall."""
+    near, far = .3, .3+deep
+    edge = r.random()
+    if edge >= .45:
+        # Spades leave no straight edge, and the earth runs out over the ground.
+        mid, rim = (u+wide/2, (near+far)/2), []
+        for a, b in (((u, near), (u+wide, near)), ((u+wide, near), (u+wide, far)), ((u+wide, far), (u, far)), ((u, far), (u, near))):
+            count = round(math.dist(a, b)/.22)
+            rim += [(a[0]+(b[0]-a[0])*k/count+r.uniform(-.05, .04), a[1]+(b[1]-a[1])*k/count+r.uniform(-.05, .04)) for k in range(count)]
+        inner = [(x+(mid[0]-x)*.12, m+(mid[1]-m)*.12) for x, m in rim]
+        low, high = ([w.point(x, -m, z) for x, m in ring] for ring, z in ((rim, GROUND-.004), (inner, GROUND+.014)))
+        parts.surface(('soil', 'tilled'), [*((low[k-1], low[k], high[k], high[k-1]) for k in range(len(rim))), high], (0, 0, 1))
+    else:
+        parts.box(('soil', 'tilled'), w, (u, u+wide), (-far, -near), (GROUND-.05, GROUND+.012))
+        # Boards or blocks keep the earth in.
+        kind, high, thick = (('door', r.choice(('#7f6c55', '#6f5d49', '#8a7862'))), .11, .025) if edge < .25 else (('concrete', '#96948c', .8), .08, .1)
+        for a, b, m, n in ((u-thick, u+wide+thick, near-thick, near), (u-thick, u+wide+thick, far, far+thick), (u-thick, u, near, far), (u+wide, u+wide+thick, near, far)):
+            parts.box(kind, w, (a, b), (-n, -m), (GROUND-.05, GROUND+high+r.uniform(-.01, .01)))
+    lines, staked = int((wide-.1)/RIDGE), False
+    first = u+(wide-RIDGE*lines)/2+RIDGE/2
     for k in range(lines):
-        u, kind = .9+1.15*k, r.choice(kinds if poles < 2 else kinds[:4])
-        poles += kind[0] == 'goldenrod'
-        n, runs = .9, []
-        while n < 25. and all(within(ring, front.point(u+s, -n-.5, 0)[:2]) for s in (-.4, .4)):
-            n += .5
-        if n < 2.5:
-            continue
-        end, film = n-.6, r.random() < .4
-        section = [(-.36, 0.), (-.24, .13), (0., .16), (.24, .13), (.36, 0.)]
-        rows = [[front.point(u+s, -m, GROUND-.005+h*q) for s, h in section] for m, q in ((.9, .0), (1.05, 1.), *((1.05+(end-1.2)*t/4, 1.) for t in range(1, 4)), (end-.15, 1.), (end, 0.))]
-        parts.surface(('plastic', '#2c2d2c', .5) if film else ('soil', 'tilled'), [(a[j], a[j+1], b[j+1], b[j]) for a, b in zip(rows, rows[1:]) for j in range(4)], (0, 0, 1))
-        name, size, step = kind
-        m = 1.2
-        while name and m < end-.2:
-            if r.random() < .93:
-                props.append(grown(name, front.point(u+r.uniform(-.04, .04), -m, 0)[:2], GROUND+.13, size, r))
-            m += step
-        if name == 'goldenrod':
-            # Tomatoes and beans climb poles tied to a bar.
-            m = 1.2
-            while m < end-.1:
-                a, b = front.point(u-.22, -m, GROUND+.05), front.point(u+.03, -m, GROUND+1.75)
-                parts.tube(('plastic', '#4f7a55'), [a, b], .008, 6)
-                parts.tube(('plastic', '#4f7a55'), [front.point(u+.22, -m, GROUND+.05), front.point(u-.03, -m, GROUND+1.75)], .008, 6)
-                m += .8
-            parts.tube(('plastic', '#4f7a55'), [front.point(u, -1.1, GROUND+1.66), front.point(u, -end+.1, GROUND+1.66)], .008, 6)
+        name, step, size = r.choice(CROPS[:5] if staked else CROPS)
+        at, a, b = first+RIDGE*k+r.uniform(-.03, .03), near+.1+r.uniform(0, .06), far-.1-r.uniform(0, .12)
+        film = name and name != 'leek' and r.random() < .35
+        section = (-.27, 0.), (-.18, .1), (0., .13), (.18, .1), (.27, 0.)
+        ends = (a, 0.), (a+.12, 1.), *((a+.12+(b-a-.24)*t/4, r.uniform(.85, 1.1)) for t in range(1, 4)), (b-.12, 1.), (b, 0.)
+        rows = [[w.point(at+s, -m, GROUND+.005+h*q) for s, h in section] for m, q in ends]
+        parts.surface(('plastic', '#2c2d2c', .5) if film else ('soil', 'tilled'), [(p[j], p[j+1], q[j+1], q[j]) for p, q in zip(rows, rows[1:]) for j in range(4)], (0, 0, 1))
+        grow, m = r.uniform(.6, 1.05), a+.18
+        while name and m < b-.12:
+            # Some were eaten, and some came to nothing.
+            if r.random() < .9:
+                props.append(grown(name, w.point(at+r.uniform(-.03, .03), -m, 0)[:2], GROUND+.11, size*grow*r.uniform(.8, 1.1), r))
+            m += step*r.uniform(.92, 1.08)
+        if name == 'tomato':
+            staked, pole = True, ('plastic', '#4f7a55')
+            for m in [a+.15+(b-a-.3)*t/3 for t in range(4)]:
+                for side in (-.2, .2):
+                    parts.tube(pole, [w.point(at+side, -m, GROUND), w.point(at-side*.15, -m+r.uniform(-.03, .03), GROUND+r.uniform(1.5, 1.62))], .007, 6)
+            parts.tube(pole, [w.point(at, -a-.02, GROUND+1.43), w.point(at, -b+.02, GROUND+1.45)], .007, 6)
 
 
 def _room_for(ring, walls, wide, deep, r, taken=()):

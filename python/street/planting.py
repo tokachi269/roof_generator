@@ -13,7 +13,7 @@ WIDE = {'azalea': .9, 'boxwood': .58, 'enkianthus': .88, 'hydrangea': 1.02, 'nan
         'cypress': .78, 'golden cypress': .87, 'juniper': .58, 'hedge': .63, 'red hedge': .63, 'photinia hedge': .63, 'privet hedge': .63, 'podocarp hedge': .63, 'coral hedge': .63, 'camellia hedge': .63, 'cypress hedge': .63,
         'abelia': 1., 'silver privet': .9, 'spiraea': 1.1, 'rosemary': .64, 'loropetalum': 1., 'dogwood': 2., 'crape myrtle': 2.17, 'loquat': 2.36,
         'lilyturf': .34, 'agave': .8, 'yucca': .9, 'ivy': 1.05, 'weed': .17, 'dandelion': .17, 'plantain': .22, 'horseweed': .21, 'goldenrod': .45,
-        'miscanthus': 1.17, 'bindweed': .91, 'potted pansy': .26, 'potted geranium': .31, 'potted shrub': .38, 'potted olive': .63,
+        'miscanthus': 1.17, 'bindweed': .91, 'cabbage': .25, 'leek': .15, 'taro': .76, 'tomato': .37, 'potted pansy': .26, 'potted geranium': .31, 'potted shrub': .38, 'potted olive': .63,
         'potted aloe': .23, 'potted grass': .32, 'empty pot': .16}
 PASSAGE = 1.4         # beside a house: too narrow and too much used to plant
 PIECE = .36           # of a hedge

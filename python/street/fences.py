@@ -12,6 +12,31 @@ GROUND = .12
 POLE = .36      # what a post with letters needs beside a gate
 DEPTH = .4      # how far a post at the gate, the deepest thing on a boundary, reaches into the lot
 RENEWED = .25         # of the fronts older than 2001
+# What the ground and the years do to a boundary, for a new one and for the oldest: how far a corner
+# leans and a post between two corners does besides, in degrees, and how far panels sit too high or
+# low and the free end of a gate has sunk, in metres.
+CORNER, POST, STEP, SAG = (.06, .5), (.04, .35), (.0006, .005), (.0005, .011)
+
+
+def _by_age(span, worn):
+    return span[0]+(span[1]-span[0])*min(worn, 1.)
+
+
+def lean(worn, r, span=CORNER):
+    """A direction in which something leans, as metres per metre of height."""
+    far, a = math.tan(math.radians(_by_age(span, worn)))*min(abs(r.gauss(0., .6)), 1.), r.uniform(0., 2*math.pi)
+    return far*math.cos(a), far*math.sin(a)
+
+
+def leaning(w, first, last, foot=GROUND, up=0.):
+    """Moves points of what stands along ``w`` and leans at its start and its end, and evenly changing
+    between them, so that what meets at a post or a corner still does."""
+    def by(p):
+        t = min(max(((p[0]-w.a[0])*w.u[0]+(p[1]-w.a[1])*w.u[1])/w.length, 0.), 1.)
+        x, y = (a+(b-a)*t for a, b in zip(first, last))
+        high = max(p[2]-foot, 0.)
+        return p[0]+x*high, p[1]+y*high, p[2]+up
+    return by
 
 
 @dataclass(frozen=True)
@@ -70,7 +95,7 @@ def front_of(year, style, r):
     return Front(base, high, tone, top, metal, tall, gate, post, year < 2001 and r.random() < .3, r.choice(('rings', 'waves', 'waves', 'bars')))
 
 
-def fence(parts, w, a, b, front, worn, n):
+def fence(parts, w, a, b, front, worn, n, r):
     """The wall of a front and what stands on it, along a stretch of a boundary."""
     if b-a < .15:
         return
@@ -83,10 +108,14 @@ def fence(parts, w, a, b, front, worn, n):
         # A post stands at a corner for both sides.
         start, end = (w.cut(u, n)+(0. if m else s*.03) for u, m, s in ((a, w.mitres[0], 1), (b, w.mitres[1], -1)))
         ends = [start+(end-start)*k/posts for k in range(posts+1)]
-        for u in ends:
-            parts.box(metal, w, (u-.022, u+.022), (n-.045, n-.005), (top-.03, top+front.tall+(.02 if front.top != 'iron' else -.12)))
-        for u, v in zip(ends, ends[1:]):
-            infill(parts, front.top, metal, w, u, v, n, top+.05, top+front.tall)
+        tilts = [(0., 0.), *(lean(worn, r, POST) for _ in ends[2:]), (0., 0.)]
+        for u, tilt in zip(ends, tilts):
+            with parts.moved(leaning(w, tilt, tilt, top)):
+                parts.box(metal, w, (u-.022, u+.022), (n-.045, n-.005), (top-.03, top+front.tall+(.02 if front.top != 'iron' else -.12)))
+        for u, v, *two in zip(ends, ends[1:], tilts, tilts[1:]):
+            step = _by_age(STEP, worn)
+            with parts.moved(leaning(w.part(u, v), *two, top, r.uniform(-step, step))):
+                infill(parts, front.top, metal, w, u, v, n, top+.05, top+front.tall)
 
 
 def _material(kind, tone, worn):
@@ -218,12 +247,8 @@ def gate(parts, w, a, b, front, worn, r, room):
     letters = '#8d3a30' if r.random() < .15 else r.choice(('#8c8a85', '#3a3734', '#b5b2aa'))
     if kind == 'pole':
         wide = min(max(room[not left], POLE), .6)
-        u, tone = (a-.5*wide if left else b+.5*wide)-.06, r.choice(('#393432', '#6f5d4e', '#b7b5af'))
         # Beside a gate it stands before a leaf that does not open.
-        n = .15 if front.gate else 0.
-        parts.box(('metal', tone), w, (u, u+.12), (n-.3, n-.18), (GROUND, 1.45))
-        parts.box(('metal', letters), w, (u-.1, u+.22), (n-.32, n-.155), (1.02, 1.2))
-        parts.box(('plastic', '#d5d2ca'), w, (u+.02, u+.1), (n-.18, n-.17), (1.28, 1.4))
+        _pole(parts, w, a-.5*wide if left else b+.5*wide, .15 if front.gate else 0., letters, r)
         taken[not left] = wide
     elif kind == 'sleeve':
         # A free wall beside the path, with a slot for the post.
@@ -233,9 +258,9 @@ def gate(parts, w, a, b, front, worn, r, room):
         parts.box(skin, w, (u, u+wide), (-.42, -.26), (GROUND-.05, 1.5))
         parts.box(('metal', '#77736c'), w, (u-.015, u+wide+.015), (-.435, -.245), (1.5, 1.525))
         c = u+wide*(.68 if left else .32)
-        parts.box(('metal', letters), w, (c-.18, c+.18), (-.26, -.245), (.92, 1.04))
+        _letterbox(parts, w, c, -.26, .92, letters, .36, .12, .02)
         parts.box(('metal', '#2f2d2c'), w, (c-.12, c+.12), (-.26, -.25), (1.24, 1.32))
-        parts.box(('plastic', '#d5d2ca'), w, (c+.22, c+.3), (-.26, -.235), (1.12, 1.26))
+        _bell(parts, w, c+.26, -.26, 1.12)
         far = u+wide*(.25 if left else .75)
         for z in (.75, .95, 1.15) if r.random() < .5 else ():
             # Glass blocks.
@@ -254,12 +279,12 @@ def gate(parts, w, a, b, front, worn, r, room):
             if front.lamp:
                 x, y, _ = w.point(u+wide/2, -.2, 0)
                 parts.tube(('metal', DARK), [(x, y, high+.05), (x, y, high+.12)], .03, 8)
-                rings = [(high+.12+.16*t, .085*math.sin(math.pi*(.12+.8*t))) for t in (k/6 for k in range(7))]
-                parts.tube(('lamp', '#fff1d8'), [(x, y, z) for z, _ in rings], [q for _, q in rings], 12)
+                rings = [(high+.12+.16*t, .085*math.sin(math.pi*(.12+.8*t))) for t in (k/10 for k in range(11))]
+                parts.tube(('lamp', '#fff1d8'), [(x, y, z) for z, _ in rings], [q for _, q in rings], 18)
             if side == (0 if left else 1):
                 parts.box(('stone', '#4c4a48'), w, (u+.08, u+.3), (-.02, -.008), (high-.27, high-.17))
-                parts.box(('plastic', '#c9c4b7'), w, (u+.14, u+.24), (-.02, 0.), (high-.45, high-.33))
-                parts.box(('metal', letters), w, (u+.03, u+.35), (-.02, .01), (high-.75, high-.6))
+                _bell(parts, w, u+.19, -.02, high-.46)
+                _letterbox(parts, w, u+.19, -.02, high-.75, letters, .32, .15, .025)
     if front.gate:
         metal, middle, n = ('metal', front.metal, worn), a+(b-a)*r.choice((.5, .5, .5, .3, .7)), -.19
         arch = r.choice((0., .16, .16, -.12)) if front.gate in ('cast', 'iron') else 0.
@@ -272,15 +297,73 @@ def gate(parts, w, a, b, front, worn, r, room):
         for u, v, s in ((a+.03, middle-.006, 1), (middle+.006, b-.03, -1)):
             # Leaves rise to the middle, or to the posts.
             ends = (max(-arch, 0.), max(arch, 0.))[::s]
-            for x, more in zip(((u, u+.03), (v-.03, v)), ends):
-                parts.box(metal, w, x, (n-.015, n+.015), (GROUND+.07, top+more))
-            infill(parts, front.gate, metal, w, u+.03, v-.03, n, GROUND+.09, top-.01, ends)
+            h, sunk = u if s > 0 else v, _by_age(SAG, worn)*r.random()
+            x0, y0, _ = w.point(h, 0, 0)
+            # The leaf hangs on its post and sinks at its free end.
+            with parts.moved(lambda p: (p[0], p[1], p[2]-sunk*min(math.dist(p[:2], (x0, y0))/max(v-u, .1), 1.))):
+                for x, more in zip(((u, u+.03), (v-.03, v)), ends):
+                    parts.box(metal, w, x, (n-.015, n+.015), (GROUND+.07, top+more))
+                infill(parts, front.gate, metal, w, u+.03, v-.03, n, GROUND+.09, top-.01, ends)
             for z in (GROUND+.2, top-.2):
-                h = u if s > 0 else v
                 parts.box(metal, w, (h-.03, h+.03), (n-.02, n+.02), (z, z+.05))
         parts.box(('metal', '#8f8d86'), w, (middle-.05, middle+.05), (n-.03, n+.035), (top-.32, top-.25))
     taken[not left] -= short
     return taken
+
+
+def _letterbox(parts, w, c, n, z, tone, wide, high, deep):
+    """It stands out ``deep`` before what carries it at ``n``: a flap over the slot, and a lock."""
+    skin = 'metal', tone
+    a, b, front = c-wide/2, c+wide/2, n+deep
+    parts.box(skin, w, (a, b), (n-.002, front), (z, z+high))
+    parts.box(skin, w, (a-.004, b+.004), (front, front+.011), (z+high*.62, z+high+.005))
+    parts.box(('rubber', '#161616'), w, (a+.02, b-.02), (front, front+.003), (z+high*.62-.012, z+high*.62))
+    parts.box(('metal', '#c4c5c2'), w, (c-.008, c+.008), (front, front+.004), (z+high*.2, z+high*.2+.016))
+
+
+def _bell(parts, w, c, n, z):
+    """Intercom with its lens, its button and the slots one speaks into."""
+    parts.box(('plastic', '#d5d2ca', .1), w, (c-.045, c+.045), (n-.002, n+.02), (z, z+.13))
+    parts.box(('glass', 'dark'), w, (c-.022, c+.022), (n+.02, n+.0225), (z+.082, z+.112))
+    parts.box(('plastic', '#8b8d8c'), w, (c-.014, c+.014), (n+.02, n+.023), (z+.045, z+.066))
+    for k in range(3):
+        parts.box(('rubber', '#2a2a2a'), w, (c-.02, c+.02), (n+.02, n+.0208), (z+.012+.008*k, z+.015+.008*k))
+
+
+def _pole(parts, w, c, n, letters, r):
+    """What carries bell, name and letters where there is no wall: sold as one piece, or made from sleepers."""
+    dark, name = ('metal', r.choice(('#393432', '#6f5d4e', '#b7b5af', '#d9d7d0'))), ('metal', r.choice(('#2f2d2c', '#c9c8c3')))
+    kind = r.choice(('post', 'slab', 'frame', 'sleepers'))
+    back, face = n-.3, n-.2
+    if kind == 'post':
+        parts.box(dark, w, (c-.06, c+.06), (back, face), (GROUND-.05, 1.46))
+        parts.box(('lamp', '#fff1d8'), w, (c-.045, c+.045), (face, face+.006), (1.405, 1.435))
+        parts.box(name, w, (c-.05, c+.05), (face, face+.006), (1.33, 1.38))
+        _bell(parts, w, c, face, 1.17)
+        _letterbox(parts, w, c, face, .93, letters, .3, .2, .1)
+    elif kind == 'slab':
+        skin = r.choice((('boards', r.choice(('#8a6a4c', '#6b5340')), .1), ('mortar', r.choice(RENDER), .2), dark))
+        parts.box(skin, w, (c-.16, c+.16), (back+.02, face), (GROUND-.05, 1.36))
+        parts.box(('metal', '#55524e'), w, (c-.165, c+.165), (back+.015, face+.005), (1.36, 1.375))
+        parts.box(name, w, (c-.13, c-.01), (face, face+.008), (1.22, 1.27))
+        _bell(parts, w, c+.085, face, 1.15)
+        _letterbox(parts, w, c, face, .9, letters, .28, .13, .015)
+    elif kind == 'frame':
+        for x in (c-.145, c+.115):
+            parts.box(dark, w, (x, x+.03), (back+.03, back+.06), (GROUND-.05, 1.42))
+        parts.box(('boards', '#8a6a4c', .1), w, (c-.15, c+.15), (back+.06, face-.02), (1.12, 1.4))
+        parts.box(name, w, (c-.13, c-.01), (face-.02, face-.012), (1.28, 1.34))
+        _bell(parts, w, c+.08, face-.02, 1.2)
+        _letterbox(parts, w, c, back+.06, .84, letters, .3, .24, .13)
+    else:
+        # Sleepers, or what is sold as such, each cut to another length.
+        tone, highs = r.choice(('#6b5646', '#7b6855', '#5b4a3e')), (1.42+r.uniform(-.05, .05), 1.12+r.uniform(-.08, .08))
+        for x, high in zip((c-.165, c+.02), highs[::r.choice((1, -1))]):
+            parts.box(('boards', tone, .4), w, (x, x+.145), (back+.02, face), (GROUND-.05, high))
+            if high > 1.3:
+                _bell(parts, w, x+.0725, face, 1.16)
+                parts.box(name, w, (x+.02, x+.125), (face, face+.006), (1.31, 1.35))
+        _letterbox(parts, w, c, face, .8, letters, .3, .17, .11)
 
 
 def blocks(parts, material, w, a, b, n, courses, motif=''):
@@ -328,15 +411,20 @@ def blocks(parts, material, w, a, b, n, courses, motif=''):
             parts.face(material, *(w.point(u, n+m, v) for m, v in ((-.05, -.05), (.05, -.05), (.05, top), (-.05, top))[::inwards]))
 
 
-def planks(parts, w, worn):
+def planks(parts, w, worn, r):
     """Planks of concrete between posts, at times with stays on the side of the lot."""
     material = 'concrete', '#a19d93', worn
     count = max(1, round(w.length/1.82))
-    for k in range(count+1):
-        u = .06+(w.length-.12)*k/count
-        parts.box(material, w, (u-.055, u+.055), (-.14, -.03), (-.05, 1.62))
+    at = [.06+(w.length-.12)*k/count for k in range(count+1)]
+    tilts = [lean(worn, r, POST) for _ in at]
+    for k, (u, tilt) in enumerate(zip(at, tilts)):
+        with parts.moved(leaning(w, tilt, tilt)):
+            parts.box(material, w, (u-.055, u+.055), (-.14, -.03), (-.05, 1.62))
         if k % 2 and count > 2 and parts.clear(w.before(u-.03, u+.03, -.62), GROUND, 1.05):
             parts.fill(w.before(u-.03, u+.03, -.62), 0., 1.05)
             parts.prism(material, [w.point(u-.03, n, z) for n, z in ((-.14, 1.05), (-.14, .85), (-.52, GROUND), (-.62, GROUND))], (.06*w.u[0], .06*w.u[1], 0.))
-    for k in range(5):
-        parts.box(material, w, (.02, w.length-.02), (-.105, -.06), (-.05+.315*k, .26+.315*k))
+    for u, v, *two in zip(at, at[1:], tilts, tilts[1:]):
+        step = _by_age(STEP, worn)
+        with parts.moved(leaning(w.part(u, v), *two, GROUND, r.uniform(-step, 0.))):
+            for k in range(5):
+                parts.box(material, w, (u-.04, v+.04), (-.105, -.06), (-.05+.315*k, .26+.315*k))

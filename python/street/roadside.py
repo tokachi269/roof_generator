@@ -7,9 +7,9 @@ import math
 from . import chance
 from .belongings import planter
 from .car import MODELS, car
-from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, planks
+from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, lean, leaning, planks
 from .garbage import BAYS, has_room, kind_of, station
-from .openland import wasteland
+from .openland import PLOT, vegetables, wasteland
 from .parts import Wall, mitred, within
 from .planting import PASSAGE, WILD, Beds, front_bed, garden_beds, grown, hedge, in_joint, ivy, on_soil, pots, taste_of
 
@@ -19,6 +19,8 @@ NEIGHBOUR = Front('block', .4, '#9c988f', 'mesh', '#5b5048', .6, '', '', False, 
 
 # One lot in fifteen or so has the garbage of its street before it; not all have the room.
 STATION = .12
+# Gardens with earth whose owners grow vegetables, if they have a sunny place.
+TENDED = .16
 # A bay for it and a post of the gate that is a wall of its own.
 BAY = max(wide for wide, _ in BAYS.values())+1.3
 
@@ -131,6 +133,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     walled = [i in place.roads and i not in tight or i in place.fenced for i in range(len(ring))]
     sides = [[on and (i != place.front or not opened and uses[end][0] == 'garden') for i, on in enumerate(walled)] for end in (0, -1)]
     joined = mitred(ring, *sides)
+    leans = _leans(place.key, walls, style.worn)
 
     def free(p, off):
         return all(foot.inside((p[0]+off*x, p[1]+off*y)) and not any(within(b, (p[0]+off*x, p[1]+off*y)) for b in built)
@@ -153,7 +156,8 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     for kind, a, b, _ in uses:
         if kind == 'path' and place.front not in tight:
             room = [next((v-u for k, u, v, _ in uses if k == 'garden' and abs((v, u)[side]-(a, b)[side]) < .3), 0.) for side in (0, 1)]
-            ways[a, b] = gate(parts, front, a, b, replace(closed, gate='') if opened else closed, style.worn, of('gate'), room)
+            with parts.moved(leans[place.front]):
+                ways[a, b] = gate(parts, front, a, b, replace(closed, gate='') if opened else closed, style.worn, of('gate'), room)
     for n, (kind, a, b, deep) in enumerate(uses):
         # The second garden stays as it is when the first one gets another shrub.
         nth = sum(use[0] == kind for use in uses[:n])
@@ -183,10 +187,12 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
                 front_bed(beds, taste, front, a, b, deep, lush+.35, r)
             elif hedged:
                 if last-first > .3:
-                    blocks(parts, block, joined[place.front], first, last, -.075, 1)
+                    with parts.moved(leans[place.front]):
+                        blocks(parts, block, joined[place.front], first, last, -.075, 1)
                     hedge(props, taste.hedge, front, first, last, GROUND, r)
             else:
-                fence(parts, joined[place.front], first, last, closed, style.worn, -.075)
+                with parts.moved(leans[place.front]):
+                    fence(parts, joined[place.front], first, last, closed, style.worn, -.075, of(f'fence {nth}'))
                 if not closed.top and b-a > 1.6 and year < 2001 and r.random() < .3*lush:
                     ivy(props, front, a, b, closed.high, 0., r)
             if hedged:
@@ -203,19 +209,27 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
             blocks(parts, block, joined[i], 0, walls[i].length, -.075, 1)
             hedge(props, taste.hedge, walls[i], 0, walls[i].length, GROUND, r)
         else:
-            fence(parts, joined[i], 0, walls[i].length, closed, style.worn, -.075)
+            with parts.moved(leans[i]):
+                fence(parts, joined[i], 0, walls[i].length, closed, style.worn, -.075, of(f'posts {i}'))
             front_bed(beds, taste, walls[i], .5, walls[i].length-.5, min(spare(walls[i]), 3.), lush-.1, r)
     for i in place.fenced:
         w = joined[i]
-        if style.fence != 'high':
-            fence(parts, w, 0, w.length, NEIGHBOUR if year < 2001 else replace(NEIGHBOUR, metal='#a19a90'), style.worn, -.075)
-        elif of(f'planks {i}').random() < .3:
-            planks(parts, w, style.worn)
-        else:
-            blocks(parts, block, w, 0, w.length, -.075, 6, 'rings')
+        with parts.moved(leans[i]):
+            if style.fence != 'high':
+                fence(parts, w, 0, w.length, NEIGHBOUR if year < 2001 else replace(NEIGHBOUR, metal='#a19a90'), style.worn, -.075, of(f'posts {i}'))
+            elif of(f'planks {i}').random() < .3:
+                planks(parts, w, style.worn, of(f'posts {i}'))
+            else:
+                blocks(parts, block, w, 0, w.length, -.075, 6, 'rings')
     r = of('shed')
     if r.random() < .4:
         _shed(parts, ring, walls, (house, *built), place, entrance, r)
+    plot = None
+    if not bare and of('vegetables').random() < TENDED:
+        plot = _plot(parts, walls, place.roads, free, partial(_light, sun, house, ring), of('plot'))
+    if plot:
+        w, u, wide, deep = plot
+        built.append([w.point(x, -y, 0)[:2] for x, y in ((u-.2, .05), (u-.2, deep+.6), (u+wide+.2, deep+.6), (u+wide+.2, .05))])
     garden_beds(beds, taste, place.key, walls, place.roads, partial(_depth, house, ring), partial(_light, sun, house, ring), .1+.9*max(lush, 0.),
                 1. if year < 1988 else .85 if year < 2001 else .7, 1. if year < 1988 else .85 if year < 2001 else .65)
     # Weeds come up where there is earth: in the joint between lot and road, along the boundaries.
@@ -226,6 +240,30 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     if wild:
         _gaps(props, walls, place.roads, house, foot, of('wild'))
     props[:] = [p for p in props if not any(within(b, p[1:3]) for b in built)]
+    if plot:
+        vegetables(parts, props, *plot, of('crops'))
+
+
+def _leans(key, walls, worn):
+    """How each boundary leans: its corners do so this way or that, together with what meets there."""
+    corners = [lean(worn, chance(key, f'corner {i}')) for i in range(len(walls))]
+    return [leaning(w, a, b) for w, a, b in zip(walls, corners, corners[1:]+corners[:1])]
+
+
+def _plot(parts, walls, roads, free, light, r):
+    """The sunniest place at a boundary for a few ridges of vegetables: (wall, start, width, depth)."""
+    best = None
+    for wide, deep in ((r.uniform(*PLOT[0]), r.uniform(*PLOT[1])), (PLOT[0][0], PLOT[1][0]), (1.6, PLOT[1][0])):
+        for i, w in enumerate(walls):
+            for k in range(int((w.length-wide-.6)/.4)+1 if i not in roads else 0):
+                u = .3+.4*k
+                sun = min(light(w, u), light(w, u+wide))
+                if sun > max(.6, best[0] if best else 0.) and all(free(w.point(u+wide*x, -.3-deep*y, 0)[:2], .15) for x in (0, .5, 1) for y in (0, .5, 1)) \
+                        and parts.clear(w.before(u, u+wide, -.3-deep), GROUND, GROUND+1.6):
+                    best = sun, w, u, wide, deep
+        if best:
+            return best[1:]
+    return None
 
 
 def _depth(house, ring, w, u):
@@ -339,8 +377,10 @@ def open_ground(parts, props, place, kind, district):
     walls = [Wall(a, b) for a, b in zip(ring, ring[1:]+ring[:1])]
     front = walls[place.front]
     joined = mitred(ring, *2*([i in place.fenced for i in range(len(ring))],))
+    leans = _leans(place.key, walls, .6)
     for i in place.fenced:
-        fence(parts, joined[i], 0, walls[i].length, replace(NEIGHBOUR, metal='#8f918d', tall=.8), .6, -.075)
+        with parts.moved(leans[i]):
+            fence(parts, joined[i], 0, walls[i].length, replace(NEIGHBOUR, metal='#8f918d', tall=.8), .6, -.075, chance(place.key, f'posts {i}'))
     if kind == 'parking':
         stalls = _stalls(ring, walls, place)
         paved = r.random() < .6

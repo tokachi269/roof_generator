@@ -42,7 +42,12 @@ def equipment(parts, floors, rooms, balconies, roofs, style, site, r, tops, entr
         meter = w.point(u, .03, high)
         parts.fill(w.before(u-.09, u+.09, .11), 1.72, 2.04)
         parts.fill(w.before(u-.03, u+.03, .05), 2.04, high)
-        parts.tube(('plastic', '#cfcabd'), [w.point(u, .03, 2.04), meter], .014, 8)
+        pipe = 'plastic', '#cfcabd'
+        parts.tube(pipe, [w.point(u, .03, 2.04), meter], .014, 8)
+        for k in range(int((high-2.2)/.9)+1):
+            parts.box(('metal', '#9a9d9b', .3), w, (u-.027, u+.027), (0, .047), (2.14+.9*k, 2.158+.9*k))
+        # The line comes in below a small cover.
+        parts.box(pipe, w, (u-.03, u+.03), (0, .05), (high-.07, high+.02))
     sides = sorted(walls, key=lambda w: w.n[0]*site.sun[0]+w.n[1]*site.sun[1])
     _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken)
     _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken)

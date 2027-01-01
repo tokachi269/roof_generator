@@ -70,6 +70,10 @@ belongs to the area that holds its middle:
 | Wooden houses of three storeys in cities since the amendment of 1987 | specified, same act; shares assumed |
 | `ages`, `RENEWAL`, `lot` and `spread` of `inner` | measured, see below |
 | `FURTHEST` in `division.py`: no lot is wanted further than 1.2 deviations from the usual size | assumed; without it a downtown lot in 200 was four times as large, with an ordinary house and a bare garden |
+| `lot` 125 m² in `suburb` | near the mean of detached houses in [Suginami](https://www.city.suginami.tokyo.jp/documents/6464/030-suginaminomachinougoki0603.pdf), 131.6 m² without lots over 500 m²; the value is assumed |
+| `smallest`: 70 m² in `suburb` | as [Setagaya](https://www.city.setagaya.lg.jp/documents/3852/4-6_.pdf) asks at 60 % coverage (read in a search result only); the others assumed |
+| `PARTED`: land from 1.35 times the usual lot on was sold in two, where both parts are at least as large as `smallest` | assumed |
+| `rear`: half of the owners of larger land sold cheap lots behind others, a tenth in `villas` | fitted to the share of such lots, see below |
 | `cars`: .4 in `inner`, .85 elsewhere | assumed. There are about .25 registered cars per household in Sumida and 1.03 in the country, but that counts flats and leaves out light cars in Sumida |
 | `mains`: a gas main below three of four streets, below all in `inner`; a quarter of the houses since 2001 without gas | assumed; no share per town was found |
 | All other shares and sizes in `DISTRICTS` | assumed from the pictures |
@@ -150,7 +154,10 @@ Weeds come up where there is earth: in the joint between lot and road, between s
 Beside neglected houses nobody walks through the gap to the neighbour any more, and weeds fill it.
 
 Nearer to the house gravel covers the ground, on newer lots without interest in plants all of it.
-Lots larger than usual carry larger houses, with the square root of their size (assumed), so that no garden looks like a vacant lot.
+Lots larger than usual carry larger houses, in proportion to their size up to 1.45 times the usual ones (assumed), so that no garden looks like a vacant lot.
+
+Few grow vegetables: one garden in six with earth, if it has a place in the sun (`openland.py`, share assumed). It is a rectangle of a few
+tatami at a boundary with short ridges 74 cm apart and one crop on each, some below black film, at times with boards or blocks around it.
 
 The middle of a block is seldom a garden: houses stand there with gaps to pass. So a house moves away from its road and to the
 north until only the usual gap is left behind it, at most 6.5 m where the car stands before it and 2.5 m otherwise (`core/lot.py`,
@@ -239,14 +246,19 @@ the parking, and never below a balcony or before a window.
 
 - A lot at the road and one behind it with a strip of 2.5 to 3.1 m, where the land is too narrow for two fronts (`division.py`).
   A strip needs two metres by law (Building Standards Act, article 43); how much less such a lot is worth is assumed.
+- Owners also laid such strips on purpose, to offer cheap lots. In [Machida](https://kanazawa-u.repo.nii.ac.jp/record/1205/files/ED-PR-FUJISAWA-M-73.pdf)
+  5.42 % of 108,149 houses stand behind others, 4.9 to 6.9 % where the land was readjusted and a tenth or more in 24 of its quarters (measured).
+  In the sample town of `wire` 5.2 % of 515 lots do; there were 2.7 % of 443 before.
 - Rented parking only where the cars take at least a third of the land. Otherwise the land is cut now and then, overgrown, covered
-  with black cloth, or a vegetable garden, some with a shack of steel sheets (`openland.py`). Shares assumed.
+  with black cloth, or with a small plot of vegetables, some with a shack of steel sheets (`openland.py`). Shares assumed.
 - One lot in fifteen or so has the garbage of its street at the end of its fence (share assumed; Ikoma asks for a place for about
   [15 households](https://www.city.ikoma.lg.jp/cmsfiles/contents/0000016/16017/settikijyun.pdf)). Six kinds (`garbage.py`): three walls about a
   metre high with a concrete floor, open to the road, as [Kitamoto](https://www.city.kitamoto.lg.jp/material/files/group/47/kaihatsu-youkou08.pdf)
   asks of new estates; a net alone, held down by bricks and bottles, as cities [sell it](https://www.city.hiratsuka.kanagawa.jp/common/200084980.pdf);
   a net on a pipe; a folding cage of net; a galvanised cage with a lid; a cabinet with sliding doors. New estates have the solid
-  ones, old streets mostly nets (shares assumed). On half of them it is collection day; on the others the net is rolled up, the
+  ones, old streets mostly nets (shares assumed). Bags of 45 litres are 65 cm wide when flat, so some 40 cm across when full. They are white
+  or clear; one in fourteen has the colour of a city that sells its own (share assumed). The net lies on them, sags between them and ends on
+  the ground. On half of them it is collection day; on the others the net is rolled up, the
   cage folded flat and the bottle crates stacked.
 - Nothing is put out on a road where cars could not pass beside it. [Ichinomiya](https://www.city.ichinomiya.aichi.jp/_res/projects/default_project/_page_/001/074/536/kijun2026.pdf)
   allows a folding cage at a road up to 70 cm deep, where about five metres are left for cars, and wants it folded at other times;
@@ -269,9 +281,11 @@ only looked at for comparison; none is stored or used as a texture.
 - What closes a lot at the road is put together from a wall, what stands on it, a gate and its post (`fences.py`):
   to 1970 pierced blocks, Oya stone, boards or ribbed steel; to 1987 also bars, forged iron, planks and rendered walls;
   to 2000 split blocks and brick with cast panels or mesh; since then low blocks with mesh, slats or milky panels,
-  slats from the ground up, and a pole or a free wall for bell and letters. A quarter of the older fronts was renewed.
+  slats from the ground up, and a free wall or a pole for bell and letters: a post, a slab, a frame with a board, or sleepers. A quarter of the older fronts was renewed.
   Kinds observed in street pictures, their shares and periods assumed
 - A pole beside a gate stands before a leaf that does not open, so the front stays closed (assumed)
+- Nothing stands quite as it was built. Corners of walls lean by up to half a degree, posts between them by a third more, panels sit up to 5 mm
+  too high or low, and the free end of a gate has sunk by up to 11 mm; new ones hardly (`fences.py`; asked for after comparing with pictures, values assumed).
 - Gates have two leaves, at times of unequal width, forged ones with a curved top; since 2001 often none (shares assumed)
 - 40 % of the parking places of 1981 to 2015 have a gate, folding or lifted; half of the folding ones stand open (assumed)
   with ornamental blocks and stains that run from the top.
