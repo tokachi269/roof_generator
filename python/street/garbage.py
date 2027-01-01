@@ -241,15 +241,25 @@ KNOT = 1.76
 
 
 def _bags(parts, front, u0, u1, n0, n1, floor, r, most=9.):
-    """Bags where people threw them, some on top of others: (place, height, half width, how full)."""
+    """Bags beside each other, and where the floor is taken on top, where two others hold them:
+    (place, height, half width, how full, points of its skin)."""
     bags = []
     for _ in range(r.randint(4, 9)):
         size, full = r.uniform(.155, .215), r.uniform(.72, 1.08)
-        x, n = r.uniform(u0+size*.8, u1-size*.8), r.uniform(min(n0, n1), max(n0, n1))
-        low = max([floor]+[z+1.05*s*f for p, z, s, f in bags if math.dist(p, (x, n)) < .75*(s+size)])
-        if low < floor+min(.45, most-KNOT*size*full):
-            bags.append(((x, n), low, size, full))
-            _bag(parts, front.point(x, n, low), size, full, r)
+        places = []
+        for _ in range(8):
+            p, low, held = (r.uniform(u0+size*.8, u1-size*.8), r.uniform(min(n0, n1), max(n0, n1))), floor, 0
+            for q, z, s, f, _ in bags:
+                near = math.dist(p, q)/(s+size)
+                if near < .75:
+                    # The load is about as high as 1.25 of the half width, and round.
+                    low = max(low, z+.62*(s*f+(s*f+size*full)*math.sqrt(1-near**2)-size*full))
+                    held += 1 if z == floor else -9
+            if low == floor or held > 1 and low < floor+most-KNOT*size*full:
+                places.append((low, p))
+        if places:
+            low, p = min(places)
+            bags.append((p, low, size, full, _bag(parts, front.point(*p, low), size, full, r)))
     return bags
 
 
@@ -283,6 +293,7 @@ def _bag(parts, p, size, full, r):
         rows = [[(top[0]+out[0]*long*t+side[0]*w*s, top[1]+out[1]*long*t+side[1]*w*s, top[2]-.004+z+.007*(1-abs(s))) for s in (-1, 0, 1)]
                 for t, w, z in ((.05, .012, .003), (.45, .022, .02), (1., .027, r.uniform(-.005, .018)))]
         parts.slab(skin, rows, (0., 0., -.004))
+    return [q for row in rings for q in row]
 
 
 def _net(parts, front, u, n, floor, bags, r, hung=None):
@@ -290,9 +301,9 @@ def _net(parts, front, u, n, floor, bags, r, hung=None):
     or hangs from a pipe (distance from the boundary, height) and is pulled over them."""
     if bags:
         # Nobody spreads it where nothing lies.
-        u = max(u[0], min(x-s for (x, _), _, s, _ in bags)-.2), min(u[1], max(x+s for (x, _), _, s, _ in bags)+.2)
-        n = n[0] if hung is None and n[0] > min(m-s for (_, m), _, s, _ in bags)-.16 else max(n[0], min(m-s for (_, m), _, s, _ in bags)-.16), \
-            min(n[1], max(m+s for (_, m), _, s, _ in bags)+.16)
+        u = max(u[0], min(x-s for (x, _), _, s, *_ in bags)-.2), min(u[1], max(x+s for (x, _), _, s, *_ in bags)+.2)
+        n = n[0] if hung is None and n[0] > min(m-s for (_, m), _, s, *_ in bags)-.16 else max(n[0], min(m-s for (_, m), _, s, *_ in bags)-.16), \
+            min(n[1], max(m+s for (_, m), _, s, *_ in bags)+.16)
     if hung:
         n = hung[0], n[1]
     along, across = max(6, round((u[1]-u[0])/.065)), max(5, round((n[1]-n[0])/.06))
@@ -301,7 +312,7 @@ def _net(parts, front, u, n, floor, bags, r, hung=None):
     def below(p):
         """The height of what lies there."""
         high = floor
-        for q, z, s, f in bags:
+        for q, z, s, f, _ in bags:
             t = math.dist(q, p)/(1.27*s)
             if t < 1:
                 high = max(high, z+s*f*(1.68*(1-t**2.6)**.4+.14*max(0., 1-4*t)))
@@ -324,6 +335,21 @@ def _net(parts, front, u, n, floor, bags, r, hung=None):
                 near = [high[i][m] for i, m in ((j-1, k), (j+1, k), (j, k-1), (j, k+1)) if 0 <= i <= across and 0 <= m <= along]
                 edge = j == across or not hung and (j == 0 or k in (0, along))
                 high[j][k] = ground[j][k] if edge else max(ground[j][k], sum(near)/len(near)-.0035)
+    # Corners that push out lift it.
+    skin = []
+    for x, y, z in (q for *_, points in bags for q in points):
+        x, y = x-front.a[0], y-front.a[1]
+        k, j = ((x*front.u[0]+y*front.u[1]-u[0])/(u[1]-u[0])*along, (x*front.n[0]+y*front.n[1]-n[0])/(n[1]-n[0])*across)
+        if 0 <= k < along and 0 <= j < across:
+            k, a, j, b = int(k), k-int(k), int(j), j-int(j)
+            # On the half of the mesh it is under.
+            skin.append((z+.006, [(j, k, 1-max(a, b)), (j, k+1, a-b) if a > b else (j+1, k, b-a), (j+1, k+1, min(a, b))]))
+    for _ in range(8):
+        for z, near in skin:
+            short = z-sum(high[j][k]*w for j, k, w in near)
+            if short > 0:
+                for j, k, w in near:
+                    high[j][k] += short*w/sum(w*w for *_, w in near)
     rows = []
     for j, row in enumerate(high):
         # Slack lies in folds where the net is low.

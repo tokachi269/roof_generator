@@ -279,7 +279,7 @@ def gate(parts, w, a, b, front, worn, r, room):
             if front.lamp:
                 x, y, _ = w.point(u+wide/2, -.2, 0)
                 parts.tube(('metal', DARK), [(x, y, high+.05), (x, y, high+.12)], .03, 8)
-                rings = [(high+.12+.16*t, .085*math.sin(math.pi*(.12+.8*t))) for t in (k/10 for k in range(11))]
+                rings = [(high+.2-.085*math.cos(a), .085*math.sin(a)) for a in (.38+(math.pi-.43)*k/10 for k in range(11))]
                 parts.tube(('lamp', '#fff1d8'), [(x, y, z) for z, _ in rings], [q for _, q in rings], 18)
             if side == (0 if left else 1):
                 parts.box(('stone', '#4c4a48'), w, (u+.08, u+.3), (-.02, -.008), (high-.27, high-.17))

@@ -66,6 +66,33 @@ class Garbage(unittest.TestCase):
             edges = Counter(frozenset(e) for f in faces for e in zip(f, f[1:]+f[:1]))
             self.assertEqual(set(edges.values()), {2}, seed)
 
+    def test_bags_lie_on_the_floor_or_on_two_that_do(self):
+        front, above = Wall((0., 0.), (12., 0.)), 0
+        for seed in range(60):
+            bags = _bags(Parts(), front, 5., 6.45, -.6, -.34, FLOOR, random.Random(seed))
+            for p, low, size, full, _ in bags:
+                if low > FLOOR:
+                    above += 1
+                    below = [z for q, z, s, f, _ in bags if z < low and math.dist(p, q) < .75*(s+size)]
+                    self.assertGreater(len(below), 1, seed)
+                    self.assertEqual(set(below), {FLOOR}, seed)
+        self.assertGreater(above, 20)
+
+    def test_no_bag_comes_through_its_net(self):
+        front = Wall((0., 0.), (12., 0.))
+        for seed in range(8):
+            r, net = random.Random(seed), Parts()
+            bags = _bags(Parts(), front, 5., 6.4, .2, .4, 0., r)
+            _net(net, front, (4.8, 6.6), (.03, .9), 0., bags, r)
+            own, faces = next(v for (kind, *_), v in net.faces.items() if kind == 'net')
+            skin, out = [p for *_, points in bags for p in points], 0
+            for f in faces:
+                a, b, c, d = (own[i] for i in f)
+                for p in skin:
+                    if min(q[0] for q in (a, b, c, d)) < p[0] < max(q[0] for q in (a, b, c, d)) and min(q[1] for q in (a, b, c, d)) < p[1] < max(q[1] for q in (a, b, c, d)):
+                        out += p[2] > max(a[2], b[2], c[2], d[2])+.003
+            self.assertLess(out, .01*len(skin), seed)
+
     def test_a_net_lies_on_its_bags_and_on_the_ground_around_them(self):
         front = Wall((0., 0.), (12., 0.))
         for seed in range(10):
@@ -73,7 +100,7 @@ class Garbage(unittest.TestCase):
             bags = _bags(parts, front, 5., 6.4, .2, .4, 0., r)
             _net(net, front, (4.8, 6.6), (.03, .9), 0., bags, r)
             at = [p for (kind, *_), (points, _) in net.faces.items() if kind == 'net' for p in points]
-            for (x, n), low, size, full in bags:
+            for (x, n), low, size, full, _ in bags:
                 over = [p for p in at if math.dist(p[:2], front.point(x, n, 0)[:2]) < .5*size]
                 self.assertGreater(min(p[2] for p in over), low+1.4*size*full, seed)
             # Around the heap it comes down and lies.

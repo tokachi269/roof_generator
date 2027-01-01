@@ -131,11 +131,11 @@ class Thin(unittest.TestCase):
     def test_panels_one_after_the_other_all_stay(self):
         """Nor do they count as side by side where one stands a little amiss."""
         parts = Parts()
-        for k in range(4):
-            parts.box(METAL, Wall((0., .002*(k % 2)), (8., .002*(k % 2))), (2.*k, 2.*k+1.96), (0., .006), (.5, 1.2))
+        for k in range(5):
+            parts.box(METAL, Wall((0., .002*k), (10., .002*k)), (2.*k, 2.*k+1.96), (0., .006), (.5, 1.2))
         for off in LEVELS:
             own, faces = coarse(parts, off).faces[METAL]
-            self.assertAlmostEqual(sum(np.ptp([own[j][0] for j in f]) for f in faces if np.ptp([own[j][2] for j in f]) > .6), 4*1.96, delta=.3)
+            self.assertAlmostEqual(sum(np.ptp([own[j][0] for j in f]) for f in faces if np.ptp([own[j][2] for j in f]) > .6), 5*1.96, delta=.3)
 
     def test_what_is_small_everywhere_goes(self):
         parts = Parts()
