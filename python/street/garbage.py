@@ -9,35 +9,50 @@ from .fences import GROUND, blocks
 from .parts import Wall
 
 FLOOR = GROUND+.012
+# Five metres for the cars and seventy centimetres for what stands beside them: Ichinomiya allows no cage where less is left.
+PASSED = 5.7
 # Kinds with a bay in the lot, (width, depth), and those that stand at the edge of the road.
-BAYS = {'walls': (1.75, .8), 'crate': (1.75, .85), 'cabinet': (1.9, .9)}
+BAYS = {'walls': (1.75, .8), 'crate': (1.75, .85), 'cabinet': (1.9, .9), 'cage': (1.9, .8)}
 ROADSIDE = 'net', 'net', 'folding', 'hooks'
 CRATES = '#c9a63c', '#3f6f9f', '#4f8a5f'      # for bottles, cans and paper
 NET = '#3d6fa3', '#3d6fa3', '#4f8a5f', '#c9a93c', '#5a5f63'
 
 
-def kind_of(year, bay, r):
-    """New estates get theirs with the houses, old streets go on as they always did. Without room for
-    a ``bay`` in the lot something is left that stands at the edge of the road."""
+def kind_of(year, bay, outside, r):
+    """New estates get theirs with the houses, old streets go on as they always did, unless there is no
+    room ``outside``. Without room for a ``bay`` in the lot something is left at the edge of the road."""
     pick = r.random()
     if not bay:
         return 'folding' if pick < (.7 if year >= 2001 else .3) else 'hooks' if pick > .85 else 'net'
     if year >= 2001:
-        return 'walls' if pick < .3 else 'crate' if pick < .5 else 'cabinet' if pick < .75 else 'folding'
-    return 'walls' if pick < .25 else 'crate' if pick < .33 else r.choice(ROADSIDE)
+        return 'walls' if pick < .3 else 'crate' if pick < .5 else 'cabinet' if pick < .75 else 'cage'
+    if outside:
+        return 'walls' if pick < .25 else 'crate' if pick < .33 else r.choice(ROADSIDE)
+    return 'walls' if pick < .6 else 'crate' if pick < .75 else 'cage'
 
 
-def station(parts, front, u, kind, r, ground=0.):
-    """Build it from ``u`` along the front of a lot. What stands outside stands on the ``ground`` there."""
+def has_room(road, pavement):
+    """Whether what is put out at the edge of a road is in nobody's way: on a pavement, or where cars
+    still pass beside it."""
+    return bool(pavement) or road >= PASSED
+
+
+def station(parts, front, u, kind, r, ground=0., outside=True):
+    """Build it from ``u`` along the front of a lot. What stands outside stands on the ``ground`` there;
+    without room ``outside`` it is put up against the boundary until the next morning."""
     before = {k: len(points) for k, (points, _) in parts.faces.items()}
     wide, deep = BAYS.get(kind, (1.7, .5))
-    full = r.random() < .55
+    full = r.random() < .55 and (kind in BAYS or outside)
     if kind in BAYS:
         parts.box(('concrete', '#a3a199', .7), front, (u, u+wide), (-deep, 0.), (0, FLOOR))
-        {'walls': _walls, 'crate': _crate, 'cabinet': _cabinet}[kind](parts, front, u, wide, deep, full, r)
+        if kind == 'cage':
+            # The same as at the road, behind the boundary. Folded it closes the bay.
+            _folding(parts, front.part(0., front.length, -deep if full else -.14), u+.1, 1.7, full, r, FLOOR)
+        else:
+            {'walls': _walls, 'crate': _crate, 'cabinet': _cabinet}[kind](parts, front, u, wide, deep, full, r)
     else:
         {'net': _net_only, 'folding': _folding, 'hooks': _hooks}[kind](parts, front, u, wide, full, r)
-    if kind not in BAYS and r.random() < .6:
+    if kind not in BAYS and outside and r.random() < .6:
         box(parts, front, u-.6, .08, 0., r.choice(CRATES), r.randint(1, 3), r)
     elif kind == 'walls' and not full and r.random() < .6:
         box(parts, front, u+wide-.65, -.5, FLOOR, r.choice(CRATES), r.randint(1, 3), r)
@@ -108,7 +123,7 @@ def _hooks(parts, front, u, wide, full, r):
     _board(parts, front.part(u+.5, u+1.2, .068), 1.1, r, .8)
 
 
-def _folding(parts, front, u, wide, full, r):
+def _folding(parts, front, u, wide, full, r, floor=0.):
     """A cage of net over a frame of pipes, which somebody folds flat against the fence afterwards."""
     tone = r.choice(('#c9b23c', '#c9b23c', '#4f8a5f', '#3f6f9f', '#3b3d3e'))
     frame, high, deep = ('metal', tone, .4), .78, .56
@@ -116,14 +131,14 @@ def _folding(parts, front, u, wide, full, r):
     if not full:
         rows = [(.035, 0.), (.075, 0.)]
         for n, lean in rows:
-            ring = [front.point(u+x, n+lean*z, z) for x, z in ((0, .02), (wide, .02), (wide, high), (0, high), (0, .02))]
+            ring = [front.point(u+x, n+lean*z, floor+z) for x, z in ((0, .02), (wide, .02), (wide, high), (0, high), (0, .02))]
             for a, b in zip(ring, ring[1:]):
                 parts.tube(frame, [a, b], .011, 7)
-        parts.slab(('net', tone), [[front.point(u+wide*k/6, .055, z) for k in range(7)] for z in (.03, high)], (.003*front.n[0], .003*front.n[1], 0.))
-        _board(parts, front.part(u+.45, u+1.1, .09), .3, r, .8)
+        parts.slab(('net', tone), [[front.point(u+wide*k/6, .055, floor+z) for k in range(7)] for z in (.03, high)], (.003*front.n[0], .003*front.n[1], 0.))
+        _board(parts, front.part(u+.45, u+1.1, .09), floor+.3, r, .8)
         return
     def at(x, n, z):
-        return front.point(u+x, .06+n+skew*x, z)
+        return front.point(u+x, .06+n+skew*x, floor+z)
     for z in (.03, high):
         ring = [at(x, n, z) for x, n in ((0, 0), (wide, 0), (wide, deep), (0, deep), (0, 0))]
         for a, b in zip(ring, ring[1:]):
@@ -135,8 +150,8 @@ def _folding(parts, front, u, wide, full, r):
         parts.surface(('net', tone), [(at(x0, n0, .03), at(x1, n1, .03), at(x1, n1, high), at(x0, n0, high))], None)
     parts.surface(('net', tone), [(at(0, 0, high), at(wide, 0, high), at(wide, deep, high), at(0, deep, high))], (0, 0, 1))
     other = front.part(0., front.length, .06)
-    _bags(parts, other, u+.12, u+wide-.12, .14, deep-.14, .03, r, .55)
-    _board(parts, front.part(u+.5, u+1.1, .06+deep+.015+skew*.8), .35, r, .8)
+    _bags(parts, other, u+.12, u+wide-.12, .14, deep-.14, floor+.03, r, .55)
+    _board(parts, front.part(u+.5, u+1.1, .06+deep+.015+skew*.8), floor+.35, r, .8)
 
 
 def _crate(parts, front, u, wide, deep, full, r):

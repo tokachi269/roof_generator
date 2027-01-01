@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import trifles
 from street.fences import GROUND
-from street.garbage import BAYS, ROADSIDE, kind_of, station
+from street.garbage import BAYS, ROADSIDE, has_room, kind_of, station
 from street.parts import Parts, Wall
 
 
@@ -38,14 +38,41 @@ class Garbage(unittest.TestCase):
                 for p, q in zip(points, high.faces[k][0]):
                     self.assertAlmostEqual(p[2]+.1, q[2])
 
+    def test_a_bay_with_a_cage_is_closed_while_the_cage_is_folded(self):
+        front, seen = Wall((0., 0.), (12., 0.)), set()
+        for seed in range(12):
+            parts = Parts()
+            station(parts, front, 5., 'cage', random.Random(seed))
+            net = [p for (kind, *_), (points, _) in parts.faces.items() if kind == 'net' for p in points]
+            along, inward = [p[0] for p in net], [p[1] for p in net]
+            folded = max(inward)-min(inward) < .1
+            seen.add(folded)
+            self.assertTrue(min(along) < 5.15 and max(along) > 6.75, seed)
+            if folded:
+                self.assertLess(max(inward), .15, seed)
+        self.assertEqual(seen, {True, False})
+
     def test_old_streets_and_new_ones_have_their_own_kinds(self):
-        old, new = ({kind_of(year, True, random.Random(k)) for k in range(300)} for year in (1970, 2015))
+        old, new = ({kind_of(year, True, True, random.Random(k)) for k in range(300)} for year in (1970, 2015))
         self.assertGreaterEqual(len(old), 5)
         self.assertGreaterEqual(len(new), 4)
         self.assertIn('cabinet', new-old)
         self.assertIn('net', old-new)
         for year in (1970, 2015):
-            self.assertFalse(set(BAYS) & {kind_of(year, False, random.Random(k)) for k in range(300)})
+            self.assertFalse(set(BAYS) & {kind_of(year, False, True, random.Random(k)) for k in range(300)})
+
+    def test_nothing_is_in_the_way_on_a_narrow_road(self):
+        """Nobody passes a cage in a lane: it stands in the lot, or is folded flat."""
+        self.assertFalse(has_room(4., 0.))
+        self.assertTrue(has_room(4., .1) and has_room(6., 0.))
+        front = Wall((0., 0.), (12., 0.))
+        for year in (1970, 2015):
+            self.assertLessEqual({kind_of(year, True, False, random.Random(k)) for k in range(300)}, set(BAYS))
+        for kind in sorted(set(ROADSIDE)):
+            for seed in range(12):
+                parts = Parts()
+                station(parts, front, 5., kind, random.Random(seed), 0., False)
+                self.assertLess(max(-p[1] for points, _ in parts.faces.values() for p in points), .2, (kind, seed))
 
 
 class Trifles(unittest.TestCase):

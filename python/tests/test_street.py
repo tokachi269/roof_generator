@@ -84,6 +84,18 @@ class Frontage(unittest.TestCase):
             if wall.n[0]*front.n[0]+wall.n[1]*front.n[1] > .9:
                 self.assertLess(abs(door[0]-(a+b)/2), .35)
 
+    def test_a_hedge_beside_a_post_that_leaves_it_no_room(self):
+        """The post of the gate may fill all of a narrow garden."""
+        ring, house = [(0., 0.), (9., 0.), (9., 15.), (0., 15.)], [(.6, 2.), (8.4, 2.), (8.4, 10.), (.6, 10.)]
+        place = lot('hedge', ring, {0: 6.})
+        uses = [('parking', 0., 5., 1.9), ('path', 5., 6.3, 1.9), ('garden', 6.3, 6.68, 1.9), ('parking', 6.68, 9., 1.9)]
+        foot = SimpleNamespace(built=[], inside=lambda p: True)
+        for year, wide in ((1960, .4), (1995, .36), (1995, .4)):
+            uses[2], uses[3] = ('garden', 6.3, 6.28+wide, 1.9), ('parking', 6.28+wide, 9., 1.9)
+            for k in range(25):
+                style = style_of(year, f'{k}', f'{k}', .5)
+                roadside.garden(Parts(), [], replace(place, key=f'hedge {k}'), house, (Wall(house[0], house[1]), 5.), style, year, replace(DISTRICT, green=1.), uses, foot, SUN)
+
     def test_what_crosses_the_gutter_is_told_per_road(self):
         lot = self.lot(self.points)
         house = SimpleNamespace(place=place_of(lot), uses=[('garden', 0., 4., 5.), ('parking', 4., 7., 5.), ('path', 8., 9.3, 5.)])

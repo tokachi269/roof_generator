@@ -9,6 +9,7 @@ import math
 from .parts import Wall
 
 GROUND = .12
+POLE = .36      # what a post with letters needs beside a gate
 DEPTH = .4      # how far a post at the gate, the deepest thing on a boundary, reaches into the lot
 RENEWED = .25         # of the fronts older than 2001
 
@@ -208,18 +209,22 @@ def infill(parts, kind, metal, w, a, b, n, z, top, arch=(0., 0.)):
 def gate(parts, w, a, b, front, worn, r, room):
     """The gate between ``a`` and ``b`` and the post with bell, name and letters. ``room`` is how much
     of the garden lies before and behind it along the road; returns how much of that the post fills,
-    where the fence stops."""
+    where the fence stops. Where no garden is left the post stands in the way itself."""
     taken = [0., 0.]
     left = room[0] > .5 or room[0] >= room[1]
     kind = front.post if front.post != 'sleeve' or max(room) > 1.3 else 'pole'
+    short = max(0., {'pole': POLE, 'sleeve': 0., 'brick': .36}.get(kind, .4)-room[not left])
+    a, b = (a+short, b) if left else (a, b-short)
     letters = '#8d3a30' if r.random() < .15 else r.choice(('#8c8a85', '#3a3734', '#b5b2aa'))
     if kind == 'pole':
-        u = a-.35 if left else b+.1
-        tone = r.choice(('#393432', '#6f5d4e', '#b7b5af'))
-        parts.box(('metal', tone), w, (u, u+.12), (-.3, -.18), (GROUND, 1.45))
-        parts.box(('metal', letters), w, (u-.12, u+.2), (-.34, -.12), (1.02, 1.2))
-        parts.box(('plastic', '#d5d2ca'), w, (u+.02, u+.1), (-.18, -.17), (1.28, 1.4))
-        taken[0 if left else 1] = .6
+        wide = min(max(room[not left], POLE), .6)
+        u, tone = (a-.5*wide if left else b+.5*wide)-.06, r.choice(('#393432', '#6f5d4e', '#b7b5af'))
+        # Beside a gate it stands before a leaf that does not open.
+        n = .15 if front.gate else 0.
+        parts.box(('metal', tone), w, (u, u+.12), (n-.3, n-.18), (GROUND, 1.45))
+        parts.box(('metal', letters), w, (u-.1, u+.22), (n-.32, n-.155), (1.02, 1.2))
+        parts.box(('plastic', '#d5d2ca'), w, (u+.02, u+.1), (n-.18, n-.17), (1.28, 1.4))
+        taken[not left] = wide
     elif kind == 'sleeve':
         # A free wall beside the path, with a slot for the post.
         wide = r.uniform(.95, 1.25)
@@ -235,7 +240,7 @@ def gate(parts, w, a, b, front, worn, r, room):
         for z in (.75, .95, 1.15) if r.random() < .5 else ():
             # Glass blocks.
             parts.box(('glass', 'frosted'), w, (far-.07, far+.07), (-.43, -.25), (z, z+.14))
-        taken[0 if left else 1] = wide+.03
+        taken[not left] = wide+.03
     else:
         both = worn > .15 and min(room) > .5 and r.random() < .6
         high = max(1.3, min(1.6, GROUND+front.high+.25))
@@ -259,6 +264,11 @@ def gate(parts, w, a, b, front, worn, r, room):
         metal, middle, n = ('metal', front.metal, worn), a+(b-a)*r.choice((.5, .5, .5, .3, .7)), -.19
         arch = r.choice((0., .16, .16, -.12)) if front.gate in ('cast', 'iron') else 0.
         top = max(1.05, min(1.35, GROUND+front.high+front.tall*(.75 if front.top else 0.)))
+        if kind == 'pole':
+            u, v = (a-wide-.02, a+.01) if left else (b-.01, b+wide+.02)
+            for x in ((u, u+.03), (v-.03, v)):
+                parts.box(metal, w, x, (n-.015, n+.015), (GROUND, top))
+            infill(parts, front.gate, metal, w, u+.03, v-.03, n, GROUND+.09, top-.01)
         for u, v, s in ((a+.03, middle-.006, 1), (middle+.006, b-.03, -1)):
             # Leaves rise to the middle, or to the posts.
             ends = (max(-arch, 0.), max(arch, 0.))[::s]
@@ -269,6 +279,7 @@ def gate(parts, w, a, b, front, worn, r, room):
                 h = u if s > 0 else v
                 parts.box(metal, w, (h-.03, h+.03), (n-.02, n+.02), (z, z+.05))
         parts.box(('metal', '#8f8d86'), w, (middle-.05, middle+.05), (n-.03, n+.035), (top-.32, top-.25))
+    taken[not left] -= short
     return taken
 
 

@@ -46,6 +46,27 @@ class Fronts(unittest.TestCase):
                     self.assertTrue(taken[0] > .3 or taken[1] > .3, (key, front))
                     self.assertTrue(all(t <= r for t, r in zip(taken, room)), (key, front, room))
 
+    def test_nobody_slips_through_beside_a_closed_gate(self):
+        w, a, b = Wall((0., 0.), (10., 0.)), 4., 5.3
+        for key, style, front in self.fronts(1955, 2026, 250):
+            for room in ([3., 0.], [0., 3.], [2., 2.], [.4, 0.], [0., 0.]) if front.gate else ():
+                parts = Parts()
+                taken = gate(parts, w, a, b, front, style.worn, chance(key, 'gate'), room)
+                for start, end in ((a-room[0], a-taken[0]), (b+taken[1], b+room[1])):
+                    fence(parts, w, start, end, front, style.worn, -.075)
+                spans = []
+                for corners, faces in parts.faces.values():
+                    for face in faces:
+                        low, high = (f(corners[i][2] for i in face) for f in (min, max))
+                        if low < .95 and high > .4:
+                            spans.append([f(corners[i][0] for i in face) for f in (min, max)])
+                at = a-room[0]
+                for start, end in sorted(spans):
+                    self.assertLess(start-at, .14, (key, front, room, at))
+                    at = max(at, end)
+                self.assertGreater(at, b+room[1]-.14, (key, front, room))
+                self.assertTrue(a-room[0]-.05 < min(s for s, _ in spans) and at < b+room[1]+.05, (key, front, room))
+
 
 if __name__ == '__main__':
     unittest.main()

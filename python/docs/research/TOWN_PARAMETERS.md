@@ -63,6 +63,9 @@ belongs to the area that holds its middle:
 | Rule | Basis |
 | --- | --- |
 | Slant from the north, 5 m and 1.25, only in low-rise residential zones | specified, Building Standards Act, article 56 |
+| Slant from a road: a house that stands back may rise as if the far side of the road were that much further away, measured to its eaves | specified, same article; [Gifu](https://www.pref.gifu.lg.jp/uploaded/attachment/510422.pdf) on what is measured, [Nagoya](https://www.city.nagoya.jp/_res/projects/default_project/_page_/001/018/604/03.pdf) for the width plus twice the distance |
+| 10 % more coverage at a corner | specified, article 53; each city sets the conditions. Two roads that turn by at least 60° and a third of the outline at roads follow [Ichikawa](https://www.city.ichikawa.lg.jp/common/000285208.pdf), whose ten metres for both roads together are left out |
+| No setback beyond a sixth of the depth of the lot | assumed |
 | Houses near the centre may exceed the slant of the road by the rule of the open sky; its test is not modelled, `inner` has a steeper slant instead | specified, same article; the value 2.5 is assumed |
 | Wooden houses of three storeys in cities since the amendment of 1987 | specified, same act; shares assumed |
 | `ages`, `RENEWAL`, `lot` and `spread` of `inner` | measured, see below |
@@ -245,6 +248,10 @@ the parking, and never below a balcony or before a window.
   a net on a pipe; a folding cage of net; a galvanised cage with a lid; a cabinet with sliding doors. New estates have the solid
   ones, old streets mostly nets (shares assumed). On half of them it is collection day; on the others the net is rolled up, the
   cage folded flat and the bottle crates stacked.
+- Nothing is put out on a road where cars could not pass beside it. [Ichinomiya](https://www.city.ichinomiya.aichi.jp/_res/projects/default_project/_page_/001/074/536/kijun2026.pdf)
+  allows a folding cage at a road up to 70 cm deep, where about five metres are left for cars, and wants it folded at other times;
+  [Saitama](https://www.city.saitama.lg.jp/001/006/010/003/p002021_d/fil/itijiriyousarerukatae.docx) wants it put away on private land.
+  In a lane the place is therefore a bay in the lot; where there is none, the cage is folded and the net rolled up against the fence.
 - Small things stand around a house for a reason (`trifles.py`): kerosene cans, a stepladder, brooms and shovels, blocks and roof
   tiles left over, crates, a tub, bottles of water against cats, a scooter with a ball, a milk box, winter tyres, a watering can,
   an old chair, umbrellas, a traffic cone, and foam boxes from the fishmonger as planters.
@@ -264,6 +271,7 @@ only looked at for comparison; none is stored or used as a texture.
   to 2000 split blocks and brick with cast panels or mesh; since then low blocks with mesh, slats or milky panels,
   slats from the ground up, and a pole or a free wall for bell and letters. A quarter of the older fronts was renewed.
   Kinds observed in street pictures, their shares and periods assumed
+- A pole beside a gate stands before a leaf that does not open, so the front stays closed (assumed)
 - Gates have two leaves, at times of unequal width, forged ones with a curved top; since 2001 often none (shares assumed)
 - 40 % of the parking places of 1981 to 2015 have a gate, folding or lifted; half of the folding ones stand open (assumed)
   with ornamental blocks and stains that run from the top.

@@ -8,7 +8,7 @@ from . import chance
 from .belongings import planter
 from .car import MODELS, car
 from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, planks
-from .garbage import BAYS, kind_of, station
+from .garbage import BAYS, has_room, kind_of, station
 from .openland import wasteland
 from .parts import Wall, mitred, within
 from .planting import PASSAGE, WILD, Beds, front_bed, garden_beds, grown, hedge, in_joint, ivy, on_soil, pots, taste_of
@@ -19,6 +19,8 @@ NEIGHBOUR = Front('block', .4, '#9c988f', 'mesh', '#5b5048', .6, '', '', False, 
 
 # One lot in fifteen or so has the garbage of its street before it; not all have the room.
 STATION = .12
+# A bay for it and a post of the gate that is a wall of its own.
+BAY = max(wide for wide, _ in BAYS.values())+1.3
 
 
 def _reach(outline, p, d):
@@ -71,13 +73,17 @@ def front_uses(front, lot, house, entrance, car):
         uses.append(('path', path-.65, path+.65, depth[min(n-1, int(path/step))]))
     uses.sort(key=lambda u: u[1])
     result, at = [], 0.
-    for u in uses:
-        if u[1]-at > .25:
-            result.append(('garden', at, u[1], min(depth[int((at+u[1])/2/step)], 6.)))
-        result.append((u[0], max(u[1], at), u[2], u[3]))
-        at = max(at, u[2])
-    if front.length-at > .25:
-        result.append(('garden', at, front.length, min(depth[min(n-1, int((at+front.length)/2/step))], 6.)))
+    for kind, a, b, deep in (*uses, ('', front.length, front.length, 0.)):
+        if a-at > .25:
+            result.append(('garden', at, a, min(depth[min(n-1, int((at+a)/2/step))], 6.)))
+        elif kind == 'path':
+            # It takes in what is too narrow for a garden.
+            a = at
+        elif result and result[-1][0] == 'path' and a > at:
+            result[-1] = *result[-1][:2], a, result[-1][3]
+        if kind:
+            result.append((kind, max(a, at), b, deep))
+        at = max(at, b)
     return result
 
 
@@ -133,14 +139,15 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     # front, where a bay may take the place of the fence.
     rows = [(i, .3, walls[i].length-.3, False) for i in place.roads if i != place.front and i not in tight]
     if place.front not in tight:
-        rows += [(place.front, a, b, not opened and not hedged and deep > 1.3) for kind, a, b, deep in uses if kind == 'garden']
-    rows = [row for row in rows if row[2]-row[1] > 2.4]
+        rows += [(place.front, a, b, deep > 1.3 and b-a > BAY) for kind, a, b, deep in uses if kind == 'garden']
+    rows = sorted((row for row in rows if row[2]-row[1] > 2.4), key=lambda row: not row[3])
     collected = None
     if rows and of('garbage').random() < STATION:
         i, a, b, bay = rows[0]
-        collected = i, a, kind_of(year, bay, of('station'))
+        outside = has_room(place.roads[i], place.outside.get(i))
+        collected = i, a, kind_of(year, bay, outside, of('station'))
         if collected[2] not in BAYS:
-            station(parts, walls[i], b-1.8, collected[2], of('bags'), place.outside.get(i, 0.))
+            station(parts, walls[i], b-1.8, collected[2], of('bags'), place.outside.get(i, 0.), outside)
     beds = Beds(props, free, GROUND)
     ways = {}        # the ends of each path along the road, and what its post fills beside it
     for kind, a, b, _ in uses:
@@ -165,19 +172,20 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
             _strip(parts, props, front, a, b, lush, r)
         else:
             first, last = a+sum(t[1] for (_, v), t in ways.items() if abs(v-a) < .3), b-sum(t[0] for (u, _), t in ways.items() if abs(u-b) < .3)
+            if collected and collected[:2] == (place.front, a) and collected[2] in BAYS:
+                wide, back = BAYS[collected[2]]
+                last -= wide
+                built.append([front.point(u, n, 0)[:2] for u, n in ((last, 0), (last, -back-.1), (last+wide, -back-.1), (last+wide, 0))])
+                station(parts, front, last, collected[2], of('bags'))
             if opened:
                 if last-first > .3:
                     _open_front(parts, props, front, first, last, deep, r)
                 front_bed(beds, taste, front, a, b, deep, lush+.35, r)
             elif hedged:
-                blocks(parts, block, joined[place.front], a, b, -.075, 1)
-                hedge(props, taste.hedge, front, a, b, GROUND, r)
+                if last-first > .3:
+                    blocks(parts, block, joined[place.front], first, last, -.075, 1)
+                    hedge(props, taste.hedge, front, first, last, GROUND, r)
             else:
-                if collected and collected[:2] == (place.front, a) and collected[2] in BAYS:
-                    wide, back = BAYS[collected[2]]
-                    last -= wide
-                    built.append([front.point(u, n, 0)[:2] for u, n in ((last, 0), (last, -back-.1), (last+wide, -back-.1), (last+wide, 0))])
-                    station(parts, front, last, collected[2], of('bags'))
                 fence(parts, joined[place.front], first, last, closed, style.worn, -.075)
                 if not closed.top and b-a > 1.6 and year < 2001 and r.random() < .3*lush:
                     ivy(props, front, a, b, closed.high, 0., r)
