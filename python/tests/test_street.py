@@ -258,27 +258,33 @@ class Room(unittest.TestCase):
     def test_nothing_on_a_house_reaches_into_something_else(self):
         """What is drawn is compared by its size, not by what the house noted about it."""
         size = {
-            (equipment, '_cooler'): lambda w, u, low, *_: (w.part(u-.4, u+.4, .12), .8, .29, low, low+.66),
-            (equipment, '_heater'): lambda w, u: (w.part(u-.23, u+.23), .46, .2, .22, 1.75),
-            (equipment, '_gas_meter'): lambda w, u, *_: (w.part(u-.18, u+.1), .28, .2, .05, .78),
-            (equipment, '_bottles'): lambda w, u, *_: (w.part(u-.44, u+.44), .88, .45, .02, 1.5),
+            (equipment, 'cooler'): lambda w, u, low, *_: (w.part(u-.4, u+.4, .12), .8, .29, low, low+.66),
+            (equipment, 'heater'): lambda w, u, *_: (w.part(u-.235, u+.235), .47, .235, .2, 1.75),
+            (equipment, 'electric'): lambda w, u, top, *_: (w.part(u-.1, u+.1), .2, .14, top-.42, top),
+            (equipment, 'gas'): lambda w, u, top, *_: (w.part(u-.2, u+.2), .4, .17, .05, top+.17),
+            (equipment, 'bottles'): lambda w, u, *_: (w.part(u-.44, u+.44), .88, .45, .02, 1.68),
+            (equipment, 'tank'): lambda w, u, *_: (w.part(u-.71, u-.09, .1), .62, .64, .17, 1.95),
             (builder, 'canopy'): lambda w, a, b, z, out, *_: (w.part(a, b), b-a, out, z, z+.1),
             (builder, 'porch_roof'): lambda w, a, b, z, out, *_: (w.part(a, b), b-a, out, z-.1, z+.1),
             (builder, 'draw_balcony'): lambda w, a, b, top, *_: (w.part(a, b), b-a, .6, top-.1, top+.02),
             (builder, '_porch'): lambda entrance, *_: (entrance[0].part(entrance[1]-.62, entrance[1]+.62), 1.24, .5, 0., .36),
         }
-        drawn, patches = [], []
+        drawn, patches, within = [], [], []
         for (module, name), of in size.items():
             def watched(parts, *rest, name=name, of=of, draw=getattr(module, name), **more):
                 w, long, out, low, high = of(*rest)
                 drawn.append((name, w.before(0., long, out), low, high))
-                return draw(parts, *rest, **more)
+                within.append(name)
+                try:
+                    return draw(parts, *rest, **more)
+                finally:
+                    within.pop()
             patches.append(mock.patch.object(module, name, watched))
         tube = Parts.tube
 
         def pipe(parts, material, points, radius, *rest):
-            """Every length of a pipe that goes straight up a wall."""
-            for p, q in zip(points, points[1:]):
+            """Every length of a pipe that goes straight up a wall and is no part of something else."""
+            for p, q in zip(points, points[1:]) if not within else ():
                 if material[0] == 'plastic' and math.dist(p[:2], q[:2]) < .01 and abs(p[2]-q[2]) > 1.:
                     ring = [(p[0]+x*radius, p[1]+y*radius) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                     drawn.append(('pipe', ring, min(p[2], q[2]), max(p[2], q[2])))
@@ -310,7 +316,7 @@ class Houses(unittest.TestCase):
         cls.places = PLACES
         found = cls.openings = []
         # Watch the openings where they are drawn.
-        original = builder.window, builder.door, equipment._cooler, equipment._pipe
+        original = builder.window, builder.door, equipment.cooler, equipment._pipe
         cls.units = []
 
         def watch(draw):
@@ -325,7 +331,7 @@ class Houses(unittest.TestCase):
                 cls.units[-1].append((kind, wall, *rest))
                 return draw(parts, wall, *rest)
             return drawn
-        equipment._cooler, equipment._pipe = note(original[2], 'unit'), note(original[3], 'pipe')
+        equipment.cooler, equipment._pipe = note(original[2], 'unit'), note(original[3], 'pipe')
         try:
             cls.houses = []
             for place in cls.places:
@@ -333,7 +339,7 @@ class Houses(unittest.TestCase):
                 cls.units.append([])
                 cls.houses.append(house_on(place, DISTRICT))
         finally:
-            builder.window, builder.door, equipment._cooler, equipment._pipe = original
+            builder.window, builder.door, equipment.cooler, equipment._pipe = original
 
     def test_openings_lie_apart_on_their_wall(self):
         for house, openings in zip(self.houses, self.openings):

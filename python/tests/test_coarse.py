@@ -176,10 +176,10 @@ class Lots(unittest.TestCase):
             self.assertLessEqual((b.max(0)-a.max(0)).max(), .02)
 
     def test_windows_stay_where_they_are(self):
-        """The glass of meters and lamps is smaller than what may go."""
+        """The glass of meters and lamps is smaller than what may go, and water in a pot is no window."""
         for parts, off, far in self.every():
             panes = [[own[j] for j in f] for key, (own, faces) in parts.faces.items() if key[0] == 'glass' for f in faces]
-            a = np.array([p for pane in panes if np.ptp(pane, 0).max() > .3 for p in pane])
+            a = np.array([p for pane in panes if np.ptp(pane, 0)[2] > .3 for p in pane])
             b = points(far, 'glass')
             away = np.sqrt(((a[:, None]-b[None])**2).sum(2)).min(1)
             self.assertLessEqual(away.max(), off)

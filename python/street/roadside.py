@@ -9,6 +9,7 @@ from .belongings import planter
 from .car import MODELS, car
 from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, lean, leaning, planks
 from .garbage import BAYS, has_room, kind_of, station
+from .meters import round_lid, water
 from .openland import PLOT, vegetables, wasteland
 from .parts import Wall, mitred, within
 from .planting import PASSAGE, WILD, Beds, front_bed, garden_beds, grown, hedge, in_joint, ivy, on_soil, pots, taste_of
@@ -151,6 +152,13 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
         collected = i, a, kind_of(year, bay, outside, of('station'))
         if collected[2] not in BAYS:
             station(parts, walls[i], b-1.8, collected[2], of('bags'), i in place.outside, outside)
+    spot = None if place.front in tight else _meter_lid(parts, walls[place.front], uses, free)
+    if spot:
+        kind, around, *spot = spot
+        water(parts, walls[place.front], *spot, of('water meter'))
+        if kind == 'garden':
+            # Nothing is planted over it.
+            built.append(around)
     beds = Beds(props, free, GROUND)
     ways = {}        # the ends of each path along the road, and what its post fills beside it
     for kind, a, b, _ in uses:
@@ -242,6 +250,21 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     props[:] = [p for p in props if not any(within(b, p[1:3]) for b in built)]
     if plot:
         vegetables(parts, props, *plot, of('crops'))
+
+
+def _meter_lid(parts, front, uses, free):
+    """Where the water meter lies near the road, so that somebody can read it: in the slab, the path
+    or the earth, as (use, its outline, along the front, before it, height)."""
+    for wanted, top in ('parking', GROUND+.01), ('path', GROUND+.03), ('garden', GROUND):
+        for kind, a, b, deep in uses:
+            if kind != wanted or b-a < .9:
+                continue
+            for u, n in ((b-.6, -.85),) if kind == 'parking' else ((b-.42, -.95), (b-.42, -.7), (a+.42, -.7)) if kind == 'path' else ((a+.45, -.62), (b-.45, -.62), (a+.45, -.4)):
+                around = [front.point(u+x, n+y, 0)[:2] for x, y in ((-.24, -.15), (.24, -.15), (.24, .15), (-.24, .15))]
+                # The path ends a metre before the house, and steps may reach into it.
+                if parts.clear(around, GROUND, GROUND+.3) and (kind != 'path' or n > 1.2-deep) and (kind != 'garden' or free(front.point(u, n, 0)[:2], .26)):
+                    return kind, around, u, n, top
+    return None
 
 
 def _leans(key, walls, worn):
@@ -486,14 +509,13 @@ def _parking(parts, props, front, a, b, deep, style, r):
             lines = lines[:1]+lines[2:3]
     for p, q in lines:
         in_joint(props, front.point(*p, 0), front.point(*q, 0), GROUND-.02, 1.5+8*style.worn, r)
-    # Drain lids and a water meter in the slab.
-    parts.tube(('metal', '#6d6e6c'), [front.point(a+.35, -.5, top+.02), front.point(a+.35, -.5, top+.026)], .09, 16)
-    parts.box(('plastic', '#51687a'), front, (b-.7, b-.46), (-.9, -.74), (top+.02, top+.026))
-    lid = 'plastic', r.choice(('#9a9a94', '#7f8583'))
+    # Lids of the drains in the slab: the last one before the road is the oldest or of iron.
+    round_lid(parts, *front.point(a+.35, -.5, 0)[:2], top+.02, .1, ('metal', '#6d6e6c', .4))
+    lid = 'plastic', r.choice(('#9a9a94', '#7f8583', '#6a6d6c')), .2
     for k in range(r.randint(1, 3)):
         x, y, _ = front.point(a+.22, -1.3-.95*k, 0)
         if .95*k+1.5 < deep:
-            parts.tube(lid, [(x, y, top+.02), (x, y, top+.025)], r.choice((.09, .12)), 18)
+            round_lid(parts, x, y, top+.02, r.choice((.09, .12)), lid)
     if style.year >= 1996 and r.random() < .4:
         # A slot that takes the rain off the slab.
         parts.box(('metal', '#8b8e8c'), front, (a+.06, b-.06), (-.2, -.09), (top+.015, top+.024))

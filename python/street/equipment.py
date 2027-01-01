@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What people fix to their house: cooling, gas and water heating, meters, aerial and solar panels."""
+"""Where people fix things to their house: cooling, gas and water heating, meters, aerial and solar panels."""
 from functools import partial
 import math
+from random import Random
 
+from .appliances import bottles, cooler, heater, tank
 from .fittings import dish, shut
+from .meters import DEEP, HALF, electric, entrance_cap, gas, round_lid
 from .parts import Wall, along_wall, carries, covers
 
 # Air conditioners per household of two and more, March 2023: 2.89 (Cabinet Office). They
@@ -11,14 +14,14 @@ from .parts import Wall, along_wall, carries, covers
 COOLED = {'living': .95, 'bedroom': .66, 'tatami': .5}
 
 
-def equipment(parts, floors, rooms, balconies, roofs, style, site, r, tops, entrance, taken):
-    """``rooms`` are the kinds of the rooms per storey and their outer walls,
+def equipment(parts, floors, rooms, balconies, roofs, style, site, of, tops, entrance, taken):
+    """``of`` gives the chance for a topic, ``rooms`` are the kinds of the rooms per storey and their outer walls,
     ``taken`` stretches of the walls at the ground: (wall, middle, half).
 
     Returns the upper end of the pipe that rises from the electricity meter."""
     walls = floors[0][0]
     facing = sorted(walls, key=lambda w: -(w.n[0]*site.road[0]+w.n[1]*site.road[1]))
-    meter = None
+    meter, r = None, of('equipment')
 
     def rise(w, u):
         """The end of the pipe, or of the wall below something in its way."""
@@ -31,26 +34,24 @@ def equipment(parts, floors, rooms, balconies, roofs, style, site, r, tops, entr
         return next(z for z in (high-.1*k for k in range(100)) if z < 2.2 or parts.clear(w.before(u-.03, u+.03, .05), 2.04, z))
     spots = []
     for w in facing[:2]:
-        u = _free(parts, floors, entrance, w, .12, entrance[1]+1.3 if w is entrance[0] else w.length*.2, (), (1.7, 2.06, .12), partial(rise, w))
+        u = _free(parts, floors, entrance, w, .12, entrance[1]+1.3 if w is entrance[0] else w.length*.2, (), (1.44, 2.06, .15), partial(rise, w))
         if u is not None:
             spots.append((w, u, rise(w, u)))
     # At the road, but rather where the pipe reaches the top of the wall.
     for w, u, high in sorted(spots, key=lambda s: -s[2])[:1]:
-        parts.box(('plastic', '#d8d4c8'), w, (u-.09, u+.09), (0, .11), (1.72, 2.04))
-        parts.box(('glass', 'dark'), w, (u-.055, u+.055), (.11, .114), (1.86, 1.98))
+        electric(parts, w, u, 2.04, style.year, style.grime, of('electric'))
         taken.append((w, u, .12))
         meter = w.point(u, .03, high)
-        parts.fill(w.before(u-.09, u+.09, .11), 1.72, 2.04)
+        parts.fill(w.before(u-HALF, u+HALF, DEEP), 1.44, 2.04)
         parts.fill(w.before(u-.03, u+.03, .05), 2.04, high)
         pipe = 'plastic', '#cfcabd'
-        parts.tube(pipe, [w.point(u, .03, 2.04), meter], .014, 8)
+        parts.tube(pipe, [w.point(u, .03, 2.03), meter], .014, 10)
         for k in range(int((high-2.2)/.9)+1):
             parts.box(('metal', '#9a9d9b', .3), w, (u-.027, u+.027), (0, .047), (2.14+.9*k, 2.158+.9*k))
-        # The line comes in below a small cover.
-        parts.box(pipe, w, (u-.03, u+.03), (0, .05), (high-.07, high+.02))
+        entrance_cap(parts, pipe, w, u, .03, high)
     sides = sorted(walls, key=lambda w: w.n[0]*site.sun[0]+w.n[1]*site.sun[1])
-    _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken)
-    _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken)
+    _hot_water(parts, floors, entrance, sides, facing, style, site, of, taken)
+    _cooling(parts, floors, rooms, balconies, style, site, of, tops, entrance, taken)
     _reception(parts, floors, roofs, style, r, tops)
     if r.random() < style.solar:
         _solar(parts, roofs, site.sun)
@@ -86,7 +87,7 @@ def drains(parts, floors, rooms, balconies, style, site, r, tops, entrance, take
             if k % 2:
                 parts.tube(tone, [w.point(u, off, z+.3), w.point(u, off, z+.38)], radius+.006, 12)
         c = w.point(u, off+.24, 0)
-        parts.tube(('plastic', '#8f918b', .3), [(*c[:2], .1), (*c[:2], .137)], .11, 16)
+        round_lid(parts, *c[:2], .126, .1, ('plastic', '#8f918b', .3))
         return g
     if r.random() < OUTSIDE[style.year >= 2001]:
         for storey in range(1, len(rooms)):
@@ -126,32 +127,36 @@ def _free(parts, floors, entrance, w, half, wanted, taken, size, value=lambda u:
     return min(spots, key=lambda u: (-value(u), abs(u-wanted)), default=None)
 
 
-def _hot_water(parts, floors, entrance, sides, facing, style, site, r, taken):
+def _hot_water(parts, floors, entrance, sides, facing, style, site, of, taken):
     """A gas heater with its meter or bottles, or the tank of an electric heat pump."""
+    r = of('hot water')
     if site.gas == 'none':
         for w in sides:
             u = _free(parts, floors, entrance, w, .75, w.length*r.uniform(.3, .7), taken, (.05, 2.05, .8))
             if u is not None and site.own(w.point(u, 0, 0)[:2], w.n) > .95:
-                _tank(parts, w, u)
+                tank(parts, w, u, style.year, style.grime, of('tank'))
                 parts.fill(w.before(u-.75, u-.05, .8), 0., 2.05)
                 parts.fill(w.before(u+.05, u+.86, .45), 0., .7)
                 taken += [(w, u-.4, .36), (w, u+.45, .42)]
                 return
         return
-    u = _free(parts, floors, entrance, sides[0], .25, r.uniform(.3, .7)*sides[0].length, taken, (.15, 1.75, .22))
+    u = _free(parts, floors, entrance, sides[0], .25, r.uniform(.3, .7)*sides[0].length, taken, (.02, 1.75, .34))
     if u is not None:
-        _heater(parts, sides[0], u)
-        parts.fill(sides[0].before(u-.23, u+.23, .2), .15, 1.75)
+        heater(parts, sides[0], u, style.year, style.grime, of('heater'))
+        parts.fill(sides[0].before(u-.24, u+.24, .34), .02, 1.75)
         taken.append((sides[0], u, .25))
-    bottles = site.gas == 'bottles'
-    half = .42 if bottles else .22
+    bottled = site.gas == 'bottles'
+    half = .44 if bottled else .22
     # Read or changed from outside, so near the road, but hardly ever beside the door.
     for w in (*facing[1:3], facing[0], facing[-1]):
         toward = w.length*(.12 if (w.u[0]*site.road[0]+w.u[1]*site.road[1]) < 0 else .88)
-        u = _free(parts, floors, entrance, w, half, toward, taken, (.05, 1.5, .45) if bottles else (.05, .8, .22))
-        if u is not None and site.own(w.point(u, 0, 0)[:2], w.n) > (.55 if bottles else .35):
-            (_bottles if bottles else _gas_meter)(parts, w, u, r)
-            parts.fill(w.before(u-half, u+half, .45 if bottles else .22), .02, 1.5 if bottles else .8)
+        u = _free(parts, floors, entrance, w, half, toward, taken, (.05, 1.7, .45) if bottled else (.05, 1.15, .22))
+        if u is not None and site.own(w.point(u, 0, 0)[:2], w.n) > (.55 if bottled else .35):
+            if bottled:
+                bottles(parts, w, u, of('gas'), style.grime)
+            else:
+                gas(parts, w, u, of('gas at').choice((.72, .8, .88, .95)), of('gas'), style.grime)
+            parts.fill(w.before(u-half, u+half, .45 if bottled else .22), .02, 1.7 if bottled else 1.15)
             taken.append((w, u, half))
             return
 
@@ -173,54 +178,14 @@ def own_pole(parts, a, b, high, of):
         parts.tube(('metal', '#8d8f8c', .2), up(-.1, top), .057, 14)
         parts.tube(('metal', '#6f716f', .2), up(top, top+.03), [.062, .05], 14)
         parts.tube(('concrete', '#a7a49b', .3), up(-.05, .05), [.16, .14], 14)
-    parts.box(('plastic', '#cfcabd'), w, (0., 2*m), (-.2, -.05), (1.5, 1.9))
+    electric(parts, Wall(w.b, w.a), m, 1.9, 2010, .2, Random(0), .05)
 
 
-def _gas_meter(parts, w, u, r):
-    """The meter hangs between two pipes that come out of the ground and lead into the wall."""
-    pipe, body = ('plastic', r.choice(('#c9b98a', '#b9b4a4', '#d3ccb8'))), ('plastic', '#c6c4bb')
-    parts.box(body, w, (u-.1, u+.1), (.07, .2), (.42, .64))
-    parts.box(('plastic', '#e4e2da'), w, (u-.06, u+.06), (.2, .205), (.54, .6))
-    parts.box(('plastic', '#8f2f2a'), w, (u-.09, u-.03), (.2, .204), (.45, .47))
-    for v, line in ((-.07, ((.13, .05), (.13, .3), (.13, .34))), (.07, ((.13, .64), (.13, .78), (0., .78)))):
-        if v < 0:
-            parts.tube(pipe, [w.point(u-.17, .13, .02), w.point(u-.17, .13, .76), w.point(u+v, .13, .76), w.point(u+v, .13, .63)], .017, 8)
-            parts.tube(('metal', '#8c7a3c'), [w.point(u-.17, .13, .3), w.point(u-.17, .13, .38)], .026, 8)
-        else:
-            parts.tube(pipe, [w.point(u+v, n, z) for n, z in line], .017, 8)
-
-
-def _bottles(parts, w, u, r):
-    """Two bottles of liquid gas chained to the wall, with the regulator between them."""
-    for v in (-.2, .2):
-        c = u+v, .23
-        steel = 'metal', r.choice(('#8b8e8c', '#7f8381', '#969891'))
-        rings = (.13, .155), (.16, .18), (.98, .18), (1.1, .13), (1.14, .06)
-        parts.tube(steel, [w.point(*c, z) for z, _ in rings], [q for _, q in rings], 16)
-        parts.tube(steel, [w.point(*c, z) for z in (1.14, 1.27)], .085, 12, False)
-        parts.tube(('rubber', '#6b2f28'), [w.point(u+v, .23, 1.2), w.point(u+v*.6, .12, 1.36), w.point(u, .05, 1.42)], .009, 6)
-    parts.box(('metal', '#c4c4bd'), w, (u-.05, u+.05), (0, .09), (1.38, 1.48))
-    parts.tube(('metal', '#8f908c'), [w.point(u-.42, 0, .8), w.point(u-.38, .3, .78), w.point(u, .42, .76), w.point(u+.38, .3, .78), w.point(u+.42, 0, .8)], .005, 4)
-    parts.box(('concrete', '#a3a19a', .4), w, (u-.44, u+.44), (.02, .45), (.02, .13))
-
-
-def _tank(parts, w, u):
-    """Hot water tank of a heat pump, which itself looks like a large outdoor unit."""
-    body = 'plastic', '#d9d5c9'
-    parts.box(('concrete', '#a3a19a', .4), w, (u-.75, u-.05), (.05, .8), (.02, .17))
-    parts.box(body, w, (u-.71, u-.09), (.1, .74), (.27, 2.02))
-    for v in (-.68, -.16):
-        parts.box(('metal', '#8d8c88'), w, (u+v, u+v+.04), (.14, .7), (.17, .27))
-    parts.box(('plastic', '#bdb9ad'), w, (u-.7, u-.1), (.74, .746), (.62, .63))
-    for k in (.0, .06, .12):
-        parts.tube(('plastic', '#cfc9bb'), [w.point(u-.08, .3+k, .4), w.point(u+.0, .3+k, .4), w.point(u+.08, .3+k, .35)], .018, 6)
-    _cooler(parts, w, u+.45, 0.)
-
-
-def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, taken):
+def _cooling(parts, floors, rooms, balconies, style, site, of, tops, entrance, taken):
     """One unit for each cooled room. Its pipe leaves the wall beside the window and runs
     down where no window is in the way; the unit stands on the ground, on the balcony or, without
     either, on a bracket."""
+    r = of('cooling')
     taped = style.year < 1988 and r.random() < .5
     paint = 'plastic', r.choice(('#d9d3c4', '#d9d3c4', '#cfcabd', '#8b7d6d') if style.year < 2011 else ('#d9d3c4', '#dedbd4', '#4b4541'))
 
@@ -257,7 +222,7 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
         if storey and open_wall(storey, w, u, .46) and room(w, u-.4, u+.05, tops[storey-1]+.05, top):
             yield 3., 'bracket', w, u-.4, u+.05, tops[storey-1]+.05, top
     for storey, row in enumerate(rooms):
-        for kind, outer in row:
+        for i, (kind, outer) in enumerate(row):
             if r.random() > COOLED.get(kind, 0.):
                 continue
             found = []
@@ -274,7 +239,7 @@ def _cooling(parts, floors, rooms, balconies, style, site, r, tops, entrance, ta
             parts.fill(on.part(v-.41, v+.41, .1).before(0., .82, .33), low, low+.68)
             parts.fill(on.before(x-.05, x+.05, .08), low+.3, top+.1)
             parts.fill(on.before(min(x, v)-.03, max(x, v)+.03, .3), low+.2, low+.52)
-            _cooler(parts, on, v, low, where == 'bracket')
+            cooler(parts, on, v, low, of(f'cooler {storey}/{i}'), where == 'bracket', 1 if x > v else -1)
             _pipe(parts, on, v, x, low, top, paint, taped)
 
 
@@ -293,28 +258,6 @@ def _pipe(parts, w, v, x, low, top, paint, taped):
     for k in range(1, int((top-low-.5)/2.)+1):
         parts.box(paint, w, (x-.041, x+.041), (0, .064), (top-2.*k, top-2.*k+.07))
     parts.tube(('plastic', '#cbc4b4'), foot, .022, 8)
-
-
-def _cooler(parts, w, u, low, bracket=False):
-    """Outdoor unit on feet that stand at the height ``low``."""
-    body = 'plastic', '#d2cfc6'
-    n = .12
-    if bracket:
-        for k in (-.3, .3):
-            parts.box(('metal', '#9b9c99'), w, (u+k-.02, u+k+.02), (0, n+.33), (low-.04, low))
-            parts.box(('metal', '#9b9c99'), w, (u+k-.02, u+k+.02), (0, .04), (low-.4, low))
-    parts.box(body, w, (u-.4, u+.4), (n, n+.29), (low+.08, low+.66))
-    for k in (-.3, .3):
-        parts.box(('plastic', '#8d8c88'), w, (u+k-.04, u+k+.04), (n-.02, n+.31), (low, low+.08))
-    # Fan opening behind concentric wires.
-    c = u-.1, low+.37
-    parts.tube(('metal', '#1f2021'), [w.point(c[0], n+.291, c[1]), w.point(c[0], n+.293, c[1])], .235, 28)
-    for radius in (.05, .09, .13, .17, .21, .238):
-        ring = [w.point(c[0]+radius*math.cos(t), n+.3, c[1]+radius*math.sin(t)) for t in (math.pi*k/14 for k in range(29))]
-        parts.tube(('plastic', '#c9c6bd'), ring, .003, 4)
-    for t in range(6):
-        e = math.pi*t/6
-        parts.tube(('plastic', '#c9c6bd'), [w.point(c[0]+s*.238*math.cos(e), n+.302, c[1]+s*.238*math.sin(e)) for s in (-1, 1)], .003, 4)
 
 
 # Every aerial of a town looks at the same transmitter.
@@ -441,10 +384,3 @@ def _solar(parts, roofs, sun, wide=1.65, tall=1., margin=.35):
             parts.face(('panel', '#10141c'), *(at(*c, .11) for c in corners))
             for a, b in zip(corners, corners[1:]+corners[:1]):
                 parts.face(('metal', '#2a2b2d'), at(*a, .02), at(*b, .02), at(*b, .112), at(*a, .112))
-
-
-def _heater(parts, w, u):
-    parts.box(('plastic', '#d6d1c4'), w, (u-.23, u+.23), (0, .2), (1.15, 1.75))
-    parts.box(('metal', '#6b6862'), w, (u-.06, u+.06), (.2, .215), (1.6, 1.68))
-    for k in (-.12, -.04, .05, .13):
-        parts.tube(('plastic', '#cfc9bb'), [w.point(u+k, .1, 1.15), w.point(u+k, .1, .3), w.point(u+k, .0, .22)], .014, 6)

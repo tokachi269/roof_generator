@@ -24,7 +24,7 @@ decision or another lot never changes the ones that exist.
 
 `python/street` holds one module per cause: `district.py` (kind of area), `blocks.py` and `division.py` (lots), `plan.py`
 (house, roof), `styles.py` (period), `rooms.py`, `house.py`, `windows.py` and `balcony.py`, `equipment.py`
-(meters, gas, cooling), `additions.py` (what families add later), `belongings.py`
+(where meters, gas and cooling go), `meters.py` and `appliances.py` (what they look like), `additions.py` (what families add later), `belongings.py`
 (bicycles, planters, bins), `foot.py` (free ground along the walls), `roofing.py` (courses, ridges, verges),
 `skin.py` (strips, laps, cracks), `fittings.py` (vents, dish, telephone line), `planting.py`, `fences.py`, `roadside.py`,
 `car.py`, then `poles.py` and `drops.py`. None of them needs Blender. `materials.py` and
@@ -209,6 +209,9 @@ only reflections show. All amounts are assumed; compare them against the sun, wh
 | Air conditioners | One outdoor unit per cooled room: living room 95 %, bedrooms 66 %, tatami rooms 50 % | set so that a town has 2.4 (`inner`) to 3.0 (`suburb`) per house; measured 2.89 per household of two or more, [Cabinet Office, March 2023](https://www.esri.cao.go.jp/jp/stat/shouhi/honbun202303.pdf) |
 | Their pipes | Covered or taped, down the wall where no window is in the way | observed |
 | Gas | Meter with pipes on a main, two bottles elsewhere, a tank and heat pump without gas | observed; shares assumed |
+| Electricity meter | One that is read from afar, 15 cm wide and 21 cm high, in a moulded case with a window; on half of the houses before 1988 on a board with its cables in the open, a quarter of those still with a disc | size of the meter: [Mitsubishi Electric](https://www.mitsubishielectric.co.jp/fa/products/pmng/pmd/pmerit/whm_smart/index.html); case and board observed in pictures, shares assumed |
+| Water meter | A lid of 29 x 18 or 37 x 23 cm near the road, in the slab, the path or the earth, of blue, black, grey or green plastic or iron, and the small round one of the stop cock | sizes of spare lids for 13 and 20 mm as sold for boxes by Maezawa; colours observed, shares assumed |
+| Gas heater | On the wall, 35 or 46 cm wide; its pipes hang in the open or, on half of the houses since 2001, behind a cover. A third of those before 1988 stand on the ground with a chimney | observed; shares assumed |
 | Washing outside | 41 % of the houses on a day | measured, [Panasonic, 2026](https://panasonic.jp/topics/2026/05/000001201.html) |
 | Quilts over the balustrade | 12 % | assumed |
 | Railings before upper windows | 65 % before 1988, 25 % to 1994 | observed; shares assumed |

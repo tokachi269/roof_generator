@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One house: walls, windows, balcony, gutters and equipment around given storeys."""
 from dataclasses import dataclass
+from functools import partial
 import math
 
 from roof_generator.core.footprint import area
@@ -197,7 +198,7 @@ def build_house(storeys, tops, style, site, seed, roofs, garage=None):
     voids = [(recess[2], 0)] if recess else []
     taken = _gutters(parts, roofs, storeys, tops, style, site, seed, floors, entrance, voids+[(edge, k) for _, edge, _, k in loggias], garage)
     drains(parts, floors, inside, balconies, style, site, chance(seed, 'drains'), tops, entrance, taken)
-    meter = equipment(parts, floors, inside, balconies+[(back, 0., back.length, tops[k-1]) for back, _, _, k in loggias], roofs, style, site, chance(seed, 'equipment'), tops, entrance, taken)
+    meter = equipment(parts, floors, inside, balconies+[(back, 0., back.length, tops[k-1]) for back, _, _, k in loggias], roofs, style, site, partial(chance, seed), tops, entrance, taken)
     fittings(parts, floors, inside, balconies, style, site, chance(seed, 'fittings'), tops, entrance, taken)
     high = [(o.wall, *o.stretch(o.case)) for o in floors[-1][1]]+[(w, a, b) for w, a, b, floor in balconies if upper and floor == tops[len(storeys)-2]]
     high += [(edge, 0., edge.length) for _, edge, _, k in loggias if k == len(storeys)-1]

@@ -276,6 +276,40 @@ class Parts:
             side = _unit(_cross(t, up))
             rings.append([tuple(p[k]+radii[i]*(math.cos(a)*side[k]+math.sin(a)*up[k]) for k in range(3))
                           for a in (2*math.pi*j/sides for j in range(sides))])
+        self._joined(material, rings, caps, caps)
+
+    def pipe(self, material, points, radius, sides=8, bend=.05, sleeve=0.):
+        """A pipe that turns in arcs at the points between its ends, in a ``sleeve`` that is so
+        much thicker where it is joined there."""
+        line, turns = [points[0]], []
+        for p, q, r in zip(points, points[1:], points[2:]):
+            a, b = (_unit(tuple(y-x for x, y in zip(q, o))) for o in (p, r))
+            size = min(bend, .45*math.dist(p, q), .45*math.dist(q, r))
+            arc = [tuple(q[k]+size*((1-t)**2*a[k]+t*t*b[k]) for k in range(3)) for t in (0., .25, .5, .75, 1.)]
+            line += arc
+            turns.append([tuple(x+.5*size*y for x, y in zip(arc[0], a)), *arc, tuple(x+.5*size*y for x, y in zip(arc[-1], b))])
+        self.tube(material, [*line, points[-1]], radius, sides)
+        for turn in turns if sleeve else ():
+            self.tube(material, turn, radius+sleeve, sides)
+
+    def case(self, material, wall, u, n, z, corner=.03, edge=.012, hole=None, steps=3):
+        """A moulded case before a wall with round corners and a round edge at its front. A ``hole``
+        ((u0, u1), (z0, z1), corner, depth) is open to the front; what is in it is not drawn."""
+        def ring(at, u, z, corner):
+            middles = (u[1]-corner, z[0]+corner, 0), (u[0]+corner, z[0]+corner, 1), (u[0]+corner, z[1]-corner, 2), (u[1]-corner, z[1]-corner, 3)
+            return [wall.point(x+corner*math.cos(t), at, y-corner*math.sin(t)) for x, y, k in middles for t in (math.pi/2*(k+j/steps) for j in range(steps+1))]
+
+        def smaller(by):
+            return (u[0]+by, u[1]-by), (z[0]+by, z[1]-by), corner-by
+        front = ring(n[1], *smaller(edge))
+        rings = [ring(n[0], u, z, corner), ring(n[1]-edge, u, z, corner), ring(n[1]-.3*edge, *smaller(.3*edge)), front]
+        self._joined(material, rings, True, not hole)
+        if hole:
+            self._joined(material, [front, ring(n[1], *hole[:3]), ring(n[1]-hole[3], *hole[:3])], False, False)
+
+    def _joined(self, material, rings, first_cap, last_cap):
+        """A rod through rings of equally many points, which turn to the left seen from its end."""
+        sides = len(rings[0])
         vertices, faces = self.faces.setdefault(material, ([], []))
         start, first = len(vertices), len(faces)
         vertices.extend(v for ring in rings for v in ring)
@@ -284,8 +318,9 @@ class Parts:
                 k = (j+1) % sides
                 a = start+i*sides
                 faces.append((a+j, a+sides+j, a+sides+k, a+k))
-        if caps:
+        if first_cap:
             faces.append(tuple(range(start, start+sides)))
+        if last_cap:
             faces.append(tuple(reversed(range(start+(len(rings)-1)*sides, start+len(rings)*sides))))
         self.rod(material, first, [range(k, k+sides) for k in range(start, len(vertices), sides)])
 
