@@ -9,6 +9,7 @@ from .belongings import planter
 from .car import MODELS, car
 from .fences import BROWN, DARK, GROUND, Front, blocks, fence, front_of, gate, infill, planks
 from .garbage import BAYS, has_room, kind_of, station
+from .markers import markers
 from .openland import wasteland
 from .parts import Wall, mitred, within
 from .planting import PASSAGE, WILD, Beds, front_bed, garden_beds, grown, hedge, in_joint, ivy, on_soil, pots, taste_of
@@ -226,6 +227,7 @@ def garden(parts, props, place, house, entrance, style, year, district, uses, fo
     if wild:
         _gaps(props, walls, place.roads, house, foot, of('wild'))
     props[:] = [p for p in props if not any(within(b, p[1:3]) for b in built)]
+    markers(parts, place)
 
 
 def _depth(house, ring, w, u):
@@ -368,8 +370,11 @@ def open_ground(parts, props, place, kind, district):
         if not paved:
             on_soil(props, [w for i, w in enumerate(walls) if i not in place.roads], lambda p: within(ring, p), GROUND, 2.5, r, WILD[:5], .6)
         if stalls and stalls[0][0] is front:
-            return [('parking', .3, front.length-.3, STALL[1])]
-        return [('parking', *_entry(front, stalls), STALL[1])]
+            uses = [('parking', .3, front.length-.3, STALL[1])]
+        else:
+            uses = [('parking', *_entry(front, stalls), STALL[1])]
+        markers(parts, place)
+        return uses
     _ground(parts, ('soil', 'earth'), place)
     wasteland(parts, props, ring, walls, place, district, r)
     for w in (walls[i] for i in place.roads):
@@ -380,6 +385,7 @@ def open_ground(parts, props, place, kind, district):
         for z in (.45, .88):
             line = [w.point(u+(v-u)*t, -.18, z-.09*4*t*(1-t)) for u, v in zip(spots, spots[1:]) for t in (0, .25, .5, .75)]
             parts.tube(('plastic', '#c2a02c'), line+[w.point(spots[-1], -.18, z)], .006, 4)
+    markers(parts, place)
     return []
 
 
