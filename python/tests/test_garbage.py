@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from street import trifles
 from street.fences import GROUND
-from street.garbage import BAYS, FLOOR, ROADSIDE, _bag, _bags, _net, has_room, kind_of, station
+from street.garbage import BAYS, FLOOR, GUTTER, KERB, PAVEMENT, ROADSIDE, _bag, _bags, _net, has_room, kind_of, station
 from street.parts import Parts, Wall
 
 
@@ -28,17 +28,28 @@ class Garbage(unittest.TestCase):
                     self.assertLess(p[2], 2.3, (kind, seed))
                     self.assertTrue(4.2 < p[0] < 7.2, (kind, seed, p))
                     inward = p[1]-front.a[1]
-                    self.assertTrue((-.12 < inward < 1.05) if kind in BAYS else (-.85 < inward < .12), (kind, seed, p))
+                    self.assertTrue((-.12 < inward < 1.05) if kind in BAYS else (-.85-KERB < inward < .12), (kind, seed, p))
 
     def test_what_stands_on_a_pavement_is_as_high_as_it(self):
         front = Wall((0., 0.), (12., 0.))
         for kind in sorted(set(ROADSIDE)):
             low, high = Parts(), Parts()
             station(low, front, 5., kind, random.Random(3))
-            station(high, front, 5., kind, random.Random(3), .1)
+            station(high, front, 5., kind, random.Random(3), True)
             for k, (points, _) in low.faces.items():
                 for p, q in zip(points, high.faces[k][0]):
-                    self.assertAlmostEqual(p[2]+.1, q[2])
+                    self.assertAlmostEqual(p[2]-GUTTER+PAVEMENT, q[2])
+
+    def test_without_a_pavement_nothing_stands_in_the_kerb(self):
+        """It lies along the boundary, ten centimetres wide and high."""
+        front = Wall((0., 0.), (12., 0.))
+        for kind in sorted(set(ROADSIDE)):
+            for outside in (True, False):
+                for seed in range(12):
+                    parts = Parts()
+                    station(parts, front, 5., kind, random.Random(seed), False, outside)
+                    near = max(p[1] for points, _ in parts.faces.values() for p in points if p[2] < PAVEMENT)
+                    self.assertLess(near, -.1, (kind, outside, seed))
 
     def test_a_bay_with_a_cage_is_closed_while_the_cage_is_folded(self):
         front, seen = Wall((0., 0.), (12., 0.)), set()
@@ -138,8 +149,8 @@ class Garbage(unittest.TestCase):
         for kind in sorted(set(ROADSIDE)):
             for seed in range(12):
                 parts = Parts()
-                station(parts, front, 5., kind, random.Random(seed), 0., False)
-                self.assertLess(max(-p[1] for points, _ in parts.faces.values() for p in points), .2, (kind, seed))
+                station(parts, front, 5., kind, random.Random(seed), False, False)
+                self.assertLess(max(-p[1] for points, _ in parts.faces.values() for p in points), KERB+.2, (kind, seed))
 
 
 class Trifles(unittest.TestCase):

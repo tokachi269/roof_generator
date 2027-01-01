@@ -264,6 +264,7 @@ the parking, and never below a balcony or before a window.
   allows a folding cage at a road up to 70 cm deep, where about five metres are left for cars, and wants it folded at other times;
   [Saitama](https://www.city.saitama.lg.jp/001/006/010/003/p002021_d/fil/itijiriyousarerukatae.docx) wants it put away on private land.
   In a lane the place is therefore a bay in the lot; where there is none, the cage is folded and the net rolled up against the fence.
+  Where a road has no pavement, things stand beyond the kerb of its gutter, which takes 10 cm along the boundary.
 - Small things stand around a house for a reason (`trifles.py`): kerosene cans, a stepladder, brooms and shovels, blocks and roof
   tiles left over, crates, a tub, bottles of water against cats, a scooter with a ball, a milk box, winter tyres, a watering can,
   an old chair, umbrellas, a traffic cone, and foam boxes from the fishmonger as planters.
