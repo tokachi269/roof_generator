@@ -32,9 +32,11 @@ class District:
     lot: float = 125.
     spread: float = .3                    # of the lot sizes from one holding to the next
     front: float = 7.6
+    smallest: float = 70.                 # lot that may come from parting a larger one
     coverage: float = .5                  # of the lot below the house
     floor_area: float = 1.                # of all storeys, as a share of the lot
     ground: tuple = (58., 85.)            # floors of a storey that people want
+    rear: float = .5                      # owners of larger land who sold cheap lots behind others
     gap: float = .6                       # to the neighbours
     setback: tuple = (1., 1.2, 1.6, 2.5)  # to the road, one of them
     road_slant: float = 1.25
@@ -47,7 +49,7 @@ class District:
     open: float = .3                      # front gardens without a fence, on newer houses
 
     def __post_init__(self):
-        for name in ('row', 'mains', 'streets', 'vacant', 'coverage', 'cars', 'price', 'green', 'upkeep', 'open'):
+        for name in ('row', 'mains', 'streets', 'vacant', 'coverage', 'cars', 'price', 'green', 'upkeep', 'open', 'rear'):
             if not 0 <= getattr(self, name) <= 1:
                 raise ValueError(f'{name} is a share from 0 to 1')
         object.__setattr__(self, 'ages', tuple(map(tuple, self.ages)))
@@ -62,14 +64,14 @@ DISTRICTS = {
     # The outskirts, filled up and replaced house by house for decades.
     'suburb': District(),
     # A recent development of ready-built houses.
-    'estate': District(ages=((2014, 1.), (2020, 0.)), row=.95, vacant=.03, lot=118., spread=0., front=8.2, setback=(1.2, 1.6, 2.5),
+    'estate': District(ages=((2014, 1.), (2020, 0.)), row=.95, vacant=.03, lot=118., spread=0., front=8.2, smallest=100., setback=(1.2, 1.6, 2.5),
                        green=.3, upkeep=.85, open=.8),
     # Old streets close to the centre. The rule of the open sky frees narrow houses from
     # the slant of the road, and no slant protects the neighbour in the north.
-    'inner': District(ages=SUMIDA, row=.35, vacant=.06, lot=56., spread=.55, front=5.2, coverage=.7, floor_area=1.9, ground=(34., 58.),
+    'inner': District(ages=SUMIDA, row=.35, vacant=.06, lot=56., spread=.55, front=5.2, smallest=40., coverage=.7, floor_area=1.9, ground=(34., 58.),
                       gap=.45, setback=(.3, .5, .5, .8), mains=1., road_slant=2.5, north_height=20., cars=.4, green=.55, upkeep=.35, open=.5),
     # Large lots of wealthy owners.
-    'villas': District(row=0., vacant=.02, lot=240., front=12.5, coverage=.45, floor_area=.9, ground=(85., 125.),
+    'villas': District(row=0., vacant=.02, lot=240., front=12.5, smallest=165., rear=.1, coverage=.45, floor_area=.9, ground=(85., 125.),
                        gap=1., setback=(1.6, 2.5, 3.2), price=.9, green=.9, upkeep=.8, open=.2),
 }
 

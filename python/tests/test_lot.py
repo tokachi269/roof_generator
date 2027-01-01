@@ -110,6 +110,11 @@ class Houses(unittest.TestCase):
         self.assertTrue(slanting(shapes['corner']))
         # The rear part of a flag lot carries the house, not its access.
         self.assertGreater(min(y for _, y in shapes['flag']), 11)
+        # It may lie on either side.
+        points, widths = LOTS['flag']
+        other, _ = house_on_lot(Lot([(13-x, y) for x, y in points[::-1]], {4: widths[0]}), TOPS)
+        self.assertGreater(min(y for _, y in other), 11)
+        self.assertGreater(Polygon(other).area, .8*Polygon(shapes['flag']).area)
 
     def test_small_edits_keep_the_house(self):
         def likeness(a, b):

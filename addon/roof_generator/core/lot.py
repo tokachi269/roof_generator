@@ -417,8 +417,11 @@ def _best_shape(rules, axis, height, region, wanted, slots):
     low = [min(p[k] for p in ring) for k in (0, 1)]
     high = [max(p[k] for p in ring) for k in (0, 1)]
     if lot:
-        # Start the grid at the limits, so that the house stands close to them.
+        # Start the grid at the limits, so that the house stands close to them. An edge with land on
+        # both sides of its line, as beside the strip to a lot behind, is no such limit.
         for edge in rules.edges:
+            if min(map(edge.depth, rules.lot.points)) < -1e-6:
+                continue
             normal = local(edge.inward)
             for k in (0, 1):
                 if normal[k] > 1-1e-9:

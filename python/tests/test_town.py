@@ -127,6 +127,18 @@ class Lots(unittest.TestCase):
             self.assertTrue(shape(b.ring).is_valid)
             self.assertLess(shape(a.ring).hausdorff_distance(shape(b.ring)), 1.)
 
+    def test_large_land_was_sold_in_parts_and_cheap_lots_lie_behind_others(self):
+        def lots(deep, **more):
+            corners, names = ((0., 0.), (60., 0.), (60., deep), (0., deep)), (('road', 1, 'left'), ('side', 1), ('road', 2, 'left'), ('side', 3))
+            ring = [Side(p, name, (0., s), 5. if name[0] == 'road' else 0.) for p, name, s in zip(corners, names, (60., deep, 60., deep))]
+            found = [lot.ring for i in range(5) for lot in divide(ring, f's{i}', Wanted(110., 7.5, spread=.3, **more))[0]]
+            self.assertGreaterEqual(min(max(_fronts(lot).values()) for lot in found), 2.5)
+            return sum(area(lot) > 150. for lot in found), sum(max(_fronts(lot).values()) < 3.2 for lot in found)
+        for deep in (25., 42.):
+            whole, parted = lots(deep)[0], lots(deep, smallest=70., usual=110.)[0]
+            self.assertLess(parted, .6*whole)
+        self.assertGreater(lots(30., smallest=70., usual=110., rear=1.)[1], lots(30., smallest=70., usual=110.)[1]+2)
+
     def test_openings_without_room_for_a_kerb_between_are_one(self):
         self.assertEqual(_joined([(3, 'left', 6., 7., 'car'), (3, 'left', 0., 5., 'car'), (3, 'right', 5.5, 7., 'car'), (3, 'left', 9., 10., 'car')]),
                          [(3, 'left', 0., 7., 'car'), (3, 'left', 9., 10., 'car'), (3, 'right', 5.5, 7., 'car')])

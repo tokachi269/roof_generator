@@ -29,6 +29,12 @@ class Wanted:
     trials: int = 5
     # How much the lots of different owners differ: deviation of the logarithm of the size.
     spread: float = 0.
+    # Land much larger than usual was later sold in two, unless a part came out smaller than this.
+    smallest: float = math.inf
+    usual: float = math.inf
+    # Owners who sold cheap lots behind others, as a share, and what this owner thinks such a lot is worse by.
+    rear: float = 0.
+    behind: float = None
 
     def of(self, share):
         """The same for lots of another size; a narrower front takes no house."""
@@ -39,12 +45,16 @@ class Wanted:
 NARROWEST = 4.6
 # How wide such a strip is: two metres by law, and nowadays enough for a car.
 STRIP = 2.5, 3.1
-# What a lot behind another is worse than one at the road.
-BEHIND = .8
+# How wide the front of two lots is that lie one behind the other.
+PAIR = STRIP[0]+NARROWEST, 13.
+# What a lot behind another is worse than one at the road; for who wanted cheap lots it is better.
+BEHIND, CHEAP = .8, -1.5
 # A holding was large enough for this many ordinary lots.
 HOLDING = 6
 # Deviations from the usual size. What is much larger was sold in parts long ago.
 FURTHEST = 1.2
+# Land from this many times the usual size on was sold in two when its first owner had gone.
+PARTED = 1.35
 
 
 @dataclass(frozen=True)
@@ -81,11 +91,15 @@ def _cuts(tree):
 
 def _tree(ring, wanted, r, count):
     """The divided part and the cost of its lots."""
-    if wanted.spread and area(ring) < HOLDING*wanted.lot:
-        wanted = wanted.of(math.exp(wanted.spread*max(-FURTHEST, min(r.gauss(0., 1.), FURTHEST))))
+    if wanted.behind is None and area(ring) < HOLDING*wanted.lot:
+        share = math.exp(wanted.spread*max(-FURTHEST, min(r.gauss(0., 1.), FURTHEST))) if wanted.spread else 1.
+        wanted = replace(wanted.of(share), behind=CHEAP if r.random() < wanted.rear else BEHIND)
     size = wanted.lot
     if round(area(ring)/size) < 2 and area(ring) < 1.6*size:
-        return (ring, None), _cost(ring, wanted, 1)
+        if not max(PARTED*wanted.usual, 2*wanted.smallest) < area(ring):
+            return (ring, None), _cost(ring, wanted, 1)
+        wanted = replace(wanted.of(area(ring)/2/size), usual=math.inf)
+        size = wanted.lot
     best = None
     step = 1. if area(ring) < 6*size else 2.
     for i in range(len(ring)):
@@ -115,7 +129,7 @@ def _tree(ring, wanted, r, count):
         rear, ahead = sorted(parts, key=lambda part: max(_fronts(part).values()))
         strip = max(_fronts(rear).values())*math.dist(_at(ring, i, t), corner)
         short = min(math.dist(corner, _at(ring, j, v)), (area(rear)-strip)/length(ring, i))
-        cost = _cost(ahead, wanted)+BEHIND+3*((area(rear)-strip)/size-1)**2+2.5*max(0., 1-short/wanted.front)**1.5+r.uniform(0, .25)
+        cost = _cost(ahead, wanted)+wanted.behind+3*((area(rear)-strip)/size-1)**2+2.5*max(0., 1-short/wanted.front)**1.5+r.uniform(0, .25)
         if best is None or cost < best[0]:
             best = cost, i, t, j, v, corner, parts
     # A deep block may only hold lots that are larger than wanted, or strips.
@@ -253,7 +267,15 @@ def _cost(ring, wanted, n=None):
     n = n or max(1, round(whole/size))
     fronts = _fronts(ring)
     front = sum(fronts.values())/n if n > 1 else max(fronts.values(), default=0.)
-    cost = n*(30 if front < wanted.access else 0)+n*2.5*max(0., 1-front/wanted.front)**1.5
+    pairs = wanted.behind is not None and wanted.behind < 0
+    cost = 0.
+    if pairs and n > 1 and PAIR[0] <= 2*size*sum(fronts.values())/whole <= PAIR[1]:
+        # Half of the lots lie behind the others.
+        front *= n/(n-n//2)
+        cost = n//2*wanted.behind
+    elif pairs and n == 1 and wanted.access <= front <= STRIP[1]+.01:
+        cost, front = wanted.behind, wanted.front
+    cost += n*(30 if front < wanted.access else 0)+n*2.5*max(0., 1-front/wanted.front)**1.5
     # How far the part is from a rectangle along its longest edge.
     i = max(range(len(ring)), key=lambda i: length(ring, i))
     a, b = ring[i].a, ring[(i+1) % len(ring)].a
