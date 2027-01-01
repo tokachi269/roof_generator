@@ -97,6 +97,8 @@ def along_wall(w, v, u):
     return (x-w.a[0])*w.u[0]+(y-w.a[1])*w.u[1]
 
 
+# The sides of a box from its corners, which are counted along u, then n, then z.
+BOX = (0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)
 # How far a roof reaches above and below the plane of its covering.
 COVER, DECK = .08, .2
 
@@ -109,6 +111,12 @@ class Parts:
         self.water = {}
         # Where the pattern of a material begins: per material (first face, how many, Wall).
         self.laid = {}
+        # How faces were made, from which ``coarse`` makes simpler ones: per material (first face,
+        # how many, more). Of a rod the places of the corners of its sections, of a sheet those of
+        # its rows and how thick it is, of a rounded surface nothing.
+        self.rods, self.sheets, self.rounded = {}, {}, {}
+        # Slopes that are covered piece by piece: (material that has the pieces as a pattern, outline).
+        self.covered = []
         # What later things must not reach into: upright solids (outline, box around it) and the
         # slopes of roofs (outline, a point, rise along x and y, box around it).
         self.filled, self.slopes = [], []
@@ -163,21 +171,54 @@ class Parts:
         u, n, z = sorted(u), sorted(n), sorted(z)
         self._lay(material, wall, 6)
         c = [wall.point(wall.cut(u[i], n[j]), n[j], z[k]) for k in (0, 1) for j in (0, 1) for i in (0, 1)]
-        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        vertices, faces = self.faces.setdefault(material, ([], []))
+        first, start = len(faces), len(vertices)
+        for f in BOX:
             self.face(material, *(c[i] for i in f))
+        self.rod(material, first, (range(start, start+4), (start+4, start+7, start+6, start+5)))
+
+    def beam(self, material, c, faces=BOX, out=None):
+        """A box from its corners; ``faces`` are those of its sides that are there."""
+        first, at = self._join(material, [[c[i] for i in f] for f in faces], out)
+        self.rod(material, first, [[at(c[i]) for i in f] for f in (BOX[0], (4, 5, 7, 6))])
+
+    def rod(self, material, first, sections):
+        """The faces from ``first`` on are one rod with these sections, given as places of corners."""
+        if material in self.rounded:
+            self.rounded[material] = [each for each in self.rounded[material] if each[0] < first]
+        self.rods.setdefault(material, []).append((first, len(self.faces[material][1])-first, sections))
+
+    def strip(self, material, rows):
+        """Folded sheet: flat faces between pairs of points."""
+        vertices, faces = self.faces.setdefault(material, ([], []))
+        first, start = len(faces), len(vertices)
+        for (a, b), (d, c) in zip(rows, rows[1:]):
+            self.face(material, a, b, c, d)
+        places = [(start+4*k, start+4*k+1) for k in range(len(rows)-1)]
+        self.sheets.setdefault(material, []).append((first, len(rows)-1, ([*places, (places[-1][0]+3, places[-1][0]+2)], 0.)))
 
     def _lay(self, material, wall, count):
         self.laid.setdefault(material, []).append((len(self.faces.get(material, ((), ()))[1]), count, wall))
 
     def surface(self, material, rings, out=None):
         """Faces that meet in one surface. They share their corners, and so are shaded as one
-        where they turn gently. A closed surface looks outwards, an open one towards ``out``."""
+        where they turn gently. A closed surface looks outwards, an open one towards ``out``.
+        Returns how to find the place of a corner."""
+        first, at = self._join(material, rings, out)
+        self.rounded.setdefault(material, []).append((first, len(self.faces[material][1])-first))
+        return at
+
+    def _join(self, material, rings, out=None):
+        """Returns the first face, and how to find the place of a corner."""
         vertices, faces = self.faces.setdefault(material, ([], []))
-        found, turned = {}, []
+        found, turned, first = {}, [], len(faces)
+
+        def key_of(p):
+            return round(p[0], 5), round(p[1], 5), round(p[2], 5)
         for ring in rings:
             face = []
             for p in ring:
-                key = round(p[0], 5), round(p[1], 5), round(p[2], 5)
+                key = key_of(p)
                 if key not in found:
                     found[key] = len(vertices)
                     vertices.append(p)
@@ -195,6 +236,7 @@ class Parts:
                 n = _cross([x-y for x, y in zip(vertices[i], o)], [x-y for x, y in zip(vertices[j], o)])
                 side += sum(a*b for a, b in zip(n, out or [x-y for x, y in zip(o, middle)]))
         faces += turned if side > 0 else [f[::-1] for f in turned]
+        return first, lambda p: found[key_of(p)]
 
     def slab(self, material, rows, by):
         """A sheet through rows of points with its thickness ``by``, which may be thin."""
@@ -202,12 +244,14 @@ class Parts:
         rings = [(g[i][j], g[i+1][j], g[i+1][j+1], g[i][j+1])[::way] for g, way in ((rows, 1), (back, -1)) for i in range(len(rows)-1) for j in range(len(rows[0])-1)]
         rim = [(0, j) for j in range(len(rows[0]))]+[(i, -1) for i in range(1, len(rows))]+[(-1, j) for j in range(len(rows[0])-2, -1, -1)]+[(i, 0) for i in range(len(rows)-2, 0, -1)]
         rings += [(rows[i][j], rows[k][m], back[k][m], back[i][j]) for (i, j), (k, m) in zip(rim, rim[1:]+rim[:1])]
-        self.surface(material, rings)
+        first, at = self._join(material, rings)
+        self.sheets.setdefault(material, []).append((first, len(self.faces[material][1])-first, ([[at(p) for p in row] for row in rows], math.hypot(*by))))
 
     def prism(self, material, ring, by):
         """A flat outline with its thickness ``by``."""
         back = [tuple(a+b for a, b in zip(p, by)) for p in ring]
-        self.surface(material, [ring, back[::-1], *((q, p, a, b) for p, q, a, b in zip(ring, ring[1:]+ring[:1], back, back[1:]+back[:1]))])
+        first, at = self._join(material, [ring, back[::-1], *((q, p, a, b) for p, q, a, b in zip(ring, ring[1:]+ring[:1], back, back[1:]+back[:1]))])
+        self.rod(material, first, [[at(p) for p in end] for end in (ring, back)])
 
     def tube(self, material, points, radius, sides=10, caps=True):
         """A round pipe along a polyline; the radius may change per point."""
@@ -223,7 +267,7 @@ class Parts:
             rings.append([tuple(p[k]+radii[i]*(math.cos(a)*side[k]+math.sin(a)*up[k]) for k in range(3))
                           for a in (2*math.pi*j/sides for j in range(sides))])
         vertices, faces = self.faces.setdefault(material, ([], []))
-        start = len(vertices)
+        start, first = len(vertices), len(faces)
         vertices.extend(v for ring in rings for v in ring)
         for i in range(len(rings)-1):
             for j in range(sides):
@@ -233,6 +277,7 @@ class Parts:
         if caps:
             faces.append(tuple(range(start, start+sides)))
             faces.append(tuple(reversed(range(start+(len(rings)-1)*sides, start+len(rings)*sides))))
+        self.rod(material, first, [range(k, k+sides) for k in range(start, len(vertices), sides)])
 
     def shelter(self, material, source=None, count=1):
         """Name what sheds water onto the last faces."""

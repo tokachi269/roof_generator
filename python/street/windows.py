@@ -96,21 +96,21 @@ def _sashes(parts, o, metal, u0, u1, z0, z1, r):
 def _slats(parts, w, metal, u0, u1, z0, z1):
     size = .06
     count = round((z1-z0)/size)
+    profile = [(.018, z0)]
     for k in range(count):
         a, b = z0+(z1-z0)*k/count, z0+(z1-z0)*(k+1)/count
-        profile = (.018, a), (.034, a+.008), (.034, b-.014), (.018, b)
-        for (n, z), (m, y) in zip(profile, profile[1:]):
-            parts.face(metal, w.point(u0, n, z), w.point(u1, n, z), w.point(u1, m, y), w.point(u0, m, y))
+        profile += (.034, a+.008), (.034, b-.014), (.018, b)
+    parts.strip(metal, [(w.point(u0, n, z), w.point(u1, n, z)) for n, z in profile])
 
 
 def _ribbed(parts, w, material, u0, u1, z0, z1, n, step=.044):
     """Steel folded into level ribs, on a case or on the shutters themselves."""
     count = max(1, round((z1-z0)/step))
+    profile = [(n, z0)]
     for k in range(count):
         a, b = z0+(z1-z0)*k/count, z0+(z1-z0)*(k+1)/count
-        profile = (n, a), (n+.012, a+.006), (n+.012, a+.55*(b-a)), (n, b)
-        for (p, y), (q, z) in zip(profile, profile[1:]):
-            parts.face(material, w.point(u0, p, y), w.point(u1, p, y), w.point(u1, q, z), w.point(u0, q, z))
+        profile += (n+.012, a+.006), (n+.012, a+.55*(b-a)), (n, b)
+    parts.strip(material, [(w.point(u0, p, y), w.point(u1, p, y)) for p, y in profile])
 
 
 def _shutter_case(parts, o, metal, u0, u1, z0, z1, style, r):
@@ -164,8 +164,7 @@ def _curtain(parts, w, material, u0, u1, z0, z1, n, wave, r):
     count = max(8, int((u1-u0)/.022))
     phase, size = r.uniform(0, 6), r.uniform(.10, .14)
     row = [(u0+(u1-u0)*k/count, n+wave*math.sin(phase+2*math.pi*(u1-u0)*k/count/size)) for k in range(count+1)]
-    for (u, a), (v, b) in zip(row, row[1:]):
-        parts.face(material, w.point(u, a, z0), w.point(v, b, z0), w.point(v, b*.9+n*.1, z1), w.point(u, a*.9+n*.1, z1))
+    parts.strip(material, [(w.point(u, a*.9+n*.1, z1), w.point(u, a, z0)) for u, a in row])
 
 
 def _grille(parts, w, metal, u0, u1, z0, z1, kind):

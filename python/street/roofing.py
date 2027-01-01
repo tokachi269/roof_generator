@@ -5,6 +5,7 @@ from bisect import bisect
 import math
 
 from . import chance
+from .parts import BOX
 
 THICK = .16           # of the roof below its covering
 BEHIND = '#2b2927'
@@ -110,6 +111,7 @@ def _tiles(parts, slope, shape, material):
     thick a tile is."""
     wide, long, section = shape
     parts.face(('paint', BEHIND), *slope.ring)
+    parts.covered.append((('tile', *material[1:]), [slope.at(s, t, .04) for s, t in slope.flat]))
     stops = [x for x, _ in section]
 
     def high(s, t, start):
@@ -140,6 +142,7 @@ def _slabs(parts, slope, material):
     """Thin slabs, each course on the one below, the joints half a slab apart."""
     wide, long = SLAB
     lip = .011
+    parts.covered.append((('slate', *material[1:]), [slope.at(s, t, .01) for s, t in slope.flat]))
     for row, (start, band) in enumerate(_bands(slope, long)):
         s0, s1 = min(s for s, _ in band), max(s for s, _ in band)
         shift = .5*(row % 2)
@@ -164,7 +167,7 @@ def _seams(parts, slope, material):
             continue
         low, high = min(t), max(t)-.02
         c = [slope.at(a+s, u, h) for u in (low, high) for h in (0., .032) for s in (-.012, .012)]
-        parts.surface(material, [[c[i] for i in f] for f in ((2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3), (0, 1, 3, 2))], slope.n)
+        parts.beam(material, c, (BOX[3], BOX[4], BOX[5], BOX[0]), slope.n)
 
 
 def _edges(parts, slopes, style, paint):
@@ -243,9 +246,12 @@ def _round(parts, material, a, b, left, off, z, radius, long=.3):
     def ring(share, grow):
         p = [a[k]+(b[k]-a[k])*share+left[k]*off+(z if k == 2 else 0.) for k in range(3)]
         return [tuple(p[k]+left[k]*radius*grow*x+(radius*grow*y if k == 2 else 0.) for k in range(3)) for x, y in arc]
+    first, ends = len(parts.faces.get(material, ((), ()))[1]), []
     for i in range(count):
         low, high = ring(i/count, 1.07), ring((i+1)/count, .96)
-        parts.surface(material, [(low[k], low[k+1], high[k+1], high[k]) for k in range(len(arc)-1)]+[low[::-1]], (0., 0., 1.))
+        at = parts.surface(material, [(low[k], low[k+1], high[k+1], high[k]) for k in range(len(arc)-1)]+[low[::-1]], (0., 0., 1.))
+        ends.append([[at(p) for p in end] for end in (low, high)])
+    parts.rod(material, first, (ends[0][0], ends[-1][1]))
 
 
 def _purlins(parts, a, b, inward, paint):
@@ -306,7 +312,7 @@ def _louver(parts, ring, style):
 def _bar(parts, material, a, b, left, up, x, y):
     """A box from a to b with its section given across and up."""
     c = [tuple(p[k]+left[k]*v+up[k]*w for k in range(3)) for p in (a, b) for w in y for v in x]
-    parts.surface(material, [[c[i] for i in f] for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))])
+    parts.beam(material, c)
 
 
 def _bands(slope, long):

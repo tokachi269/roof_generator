@@ -305,10 +305,12 @@ def blocks(parts, material, w, a, b, n, courses, motif=''):
         for c, v, size, low, high in arcs:
             # As deep as the block itself, like everything that is cast in one mould.
             line = [[(min(max(c+g*math.cos(e), p), q), min(max(v+g*math.sin(e), y), t)) for e in (low+(high-low)*k/8 for k in range(9))] for g in (size-rib, size+rib)]
-            parts.surface(material, [[w.point(*at, h) for at, h in ring] for i in range(8) for ring in (
+            first = len(parts.faces.get(material, ((), ()))[1])
+            at = parts.surface(material, [[w.point(*at, h) for at, h in ring] for i in range(8) for ring in (
                 [((line[g][i+d][0], n+m), line[g][i+d][1]) for g, d, m in corners] for corners in (
                     ((0, 0, .045), (1, 0, .045), (1, 1, .045), (0, 1, .045)), ((0, 1, -.045), (1, 1, -.045), (1, 0, -.045), (0, 0, -.045)),
                     ((1, 0, .045), (1, 0, -.045), (1, 1, -.045), (1, 1, .045)), ((0, 1, .045), (0, 1, -.045), (0, 0, -.045), (0, 0, .045))))])
+            parts.rod(material, first, [[at(w.point(line[g][i][0], n+m, line[g][i][1])) for g, m in ((0, .045), (1, .045), (1, -.045), (0, -.045))] for i in range(9)])
     parts.box(material, w, (a, b), (n-.06, n+.06), (top, top+.06))
     for u, inwards in ((a, 1), (b, -1)):
         if not w.mitres[inwards < 0]:
