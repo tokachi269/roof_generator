@@ -14,7 +14,8 @@ edge on a road and the direction of north. Every limit is a distance from the ed
 | `gap` to neighbors | 0.6 m |
 | `road_gap` | 1 m |
 | `coverage`, `floor_area` | 60 % and 160 % of the lot |
-| `road_slant` | Height up to 1.25 times the distance to the far side of the road |
+| `corner` | 10 % more coverage where roads meet at a corner of the lot and a third of its outline lies at them |
+| `road_slant` | Height up to 1.25 times the distance to the far side of the road, which counts as further away by as much as the whole house, eaves included, stands back |
 | `north_height`, `north_slant` | 5 m, plus 1.25 times the distance to the north boundary |
 | `eaves` | 0.45 m more room below a slant plane |
 | `parking` | 0.16, the worth of a free place for a car; 0 when none is wanted |
@@ -26,10 +27,12 @@ The values follow common Japanese rules for low housing. This is no legal check.
 All shapes on the 0.91 m module compete by one score: a rectangle, a rectangle without one
 corner, and a rectangle cut along the limits of slanting edges. The score counts floor
 area up to the wanted size, takes off for corners and slanting walls, and adds for a free
-parking place at the road. The grid follows a road edge or the longest edge of the lot.
+parking place at the road. The grid follows a road edge or the longest edge of the lot. No house
+is narrower than four modules, no storey above it than three. Who would like more than the lot
+allows uses nearly all of it.
 
-Most houses get equal floors. Otherwise the same search places a smaller upper floor
-on the lower one, and lower roofs fill the rest. The seed varies the wanted size and this
+Most houses get equal floors, unless the slant planes then leave them less than 80 % of the wanted
+area. Otherwise the same search places a smaller upper floor on the lower one, and lower roofs fill the rest. The seed varies the wanted size and this
 choice. An upper floor without room is left out.
 
 The batch script then takes the first entry of `roofs` that stays inside the lot and below
@@ -41,7 +44,8 @@ a roof, is named in the report.
 `plan_on_lot` returns the storeys and a plan: the lot and the house as first planned. With
 that plan the house stays when the lot is edited. It moves along with the lot, shifts by up
 to one module where a limit requires it, and otherwise moves walls inward by half modules. A
-new house replaces it only when it is better by 30 % of the wanted floor area.
+new house replaces it only when it is better by 30 % of the wanted floor area, or when the planned
+one is narrower than three and a half modules.
 
 Every edit starts from the plan, not from the last result. Small edits therefore do not add
 up, and undoing them brings the first house back. The batch script writes the plan and the

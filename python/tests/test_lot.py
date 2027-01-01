@@ -42,10 +42,37 @@ class OpenLand(unittest.TestCase):
                     self.assertGreater(front, behind, (north, depth, seed))
 
 
+class SmallLots(unittest.TestCase):
+    """Where land is scarce a house takes what it may, and is never a mere strip of one."""
+    LOTS = {
+        'along a lane': (((0, 0), (15.3, 0), (15.3, 6.2), (0, 6.2)), {0: 2.7}),
+        'corner of two lanes': (((0, 0), (1.5, -1.3), (13.8, -1.3), (13.8, 4.8), (0, 4.8)), {0: 2.7, 1: 2.7, 4: 2.7}),
+        'across a lane': (((0, 0), (6.3, 0), (6.3, 13), (0, 13)), {0: 2.7}),
+        'wedge': (((0, 0), (4.6, 0), (6.8, 9.5), (-2, 9.5)), {0: 6, 3: 2.7}),
+    }
+
+    def test_houses_are_as_wide_as_people_build_them(self):
+        for name, (points, roads) in self.LOTS.items():
+            for seed in range(8):
+                lot = Lot(points, roads)
+                ground = Polygon(house_on_lot(lot, TOPS, LotLimits(coverage=.5), seed)[0])
+                box = list(ground.minimum_rotated_rectangle.exterior.coords)
+                wide = min(math.dist(*box[k:k+2]) for k in (0, 1))
+                self.assertGreater(wide, 3.63, (name, seed))
+                self.assertGreater(ground.area, .38*Polygon(points).area, (name, seed))
+
+    def test_a_strip_that_was_planned_once_is_not_kept(self):
+        lot = Lot(*self.LOTS['along a lane'])
+        strip = ((1, 3.9), (12.5, 3.9), (12.5, 5.5), (1, 5.5))
+        storeys, _ = plan_on_lot(lot, TOPS, LotLimits(coverage=.5), 0, (lot, (strip, strip)))
+        self.assertGreater(Polygon(storeys[0]).area, 2*Polygon(strip).area)
+
+
 class Houses(unittest.TestCase):
     def assert_fits(self, lot, storeys, limits=LotLimits()):
         whole = Polygon(lot.points)
         below = whole
+        ground = Polygon(storeys[0])
         for outline, top in zip(storeys, TOPS):
             house = Polygon(outline)
             self.assertTrue(house.is_valid and house.exterior.is_ccw)
@@ -57,8 +84,10 @@ class Houses(unittest.TestCase):
                 road = lot.roads.get(i)
                 self.assertGreater(distance, (limits.road_gap if road else limits.gap)-1e-6)
                 if road:
-                    self.assertLessEqual(top, limits.road_slant*(distance+road)+1e-6)
-        self.assertLess(Polygon(storeys[0]).area, limits.coverage*1.35*whole.area)
+                    # The far side of the road counts as further away by as much as the house stands back, eaves included.
+                    back = max(LineString((a, b)).distance(ground)-limits.eaves, 0.)
+                    self.assertLessEqual(top, limits.road_slant*(distance+road+back)+1e-6)
+        self.assertLess(Polygon(storeys[0]).area, (limits.coverage+limits.corner*(len(lot.roads) > 1))*1.35*whole.area)
         self.assertTrue(within_slants(lot, [(*p, z) for o, z in zip(storeys, TOPS) for p in o]))
 
     def test_lots_of_many_shapes(self):
@@ -105,9 +134,10 @@ class Houses(unittest.TestCase):
                 self.assertEqual(plan_on_lot(lot, TOPS, plan=plan)[0], storeys)
 
     def test_a_large_edit_plans_a_new_house(self):
-        plan = plan_on_lot(Lot(*LOTS['narrow']), TOPS)[1]
+        family = LotLimits(ground=(75., 85.))
+        plan = plan_on_lot(Lot(*LOTS['narrow']), TOPS, family)[1]
         wide = Lot(((0, 0), (12, 0), (12, 16), (0, 16)), {0: 4})
-        storeys, new = plan_on_lot(wide, TOPS, plan=plan)
+        storeys, new = plan_on_lot(wide, TOPS, family, plan=plan)
         self.assertEqual(new, (wide, storeys))
         self.assertGreater(Polygon(storeys[0]).area, 1.3*Polygon(plan[1][0]).area)
 
@@ -133,9 +163,11 @@ class Houses(unittest.TestCase):
         # North: 5 m on the boundary and 1.25 m more for every metre to the south.
         self.assertTrue(within_slants(lot, [(5, 11.5, 6.24)]))
         self.assertFalse(within_slants(lot, [(5, 11.5, 6.26)]))
-        # Road: 1.25 times the distance to its far side.
-        self.assertTrue(within_slants(lot, [(5, 1, 7.49)]))
-        self.assertFalse(within_slants(lot, [(5, 1, 7.51)]))
+        # Road: 1.25 times the distance to its far side, which moves away as far as the house stands back.
+        self.assertTrue(within_slants(lot, [(5, 1, 8.74)]))
+        self.assertFalse(within_slants(lot, [(5, 1, 8.76)]))
+        self.assertTrue(within_slants(lot, [(5, 0, 3), (5, 1, 7.49)]))
+        self.assertFalse(within_slants(lot, [(5, 0, 3), (5, 1, 7.51)]))
         # The rear lot is not limited by edges that lie beside it.
         self.assertTrue(within_slants(Lot(*LOTS['flag']), [(6, 14, 9)]))
 

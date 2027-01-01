@@ -19,6 +19,10 @@ from .footprint import area
 
 MODULE = .91
 SHORTEST_WALL = .9
+# In modules: no house is narrower, and no storey above it.
+NARROWEST, NARROWEST_ABOVE = 4, 3
+# Equal floors that fill less than this share of the wanted area give way to a smaller upper one.
+FILLED = .8
 CAR = 2.5, 5.
 # As far as a house stands back from its road when land is left: behind a car and a way past it,
 # or behind a few steps and a bed.
@@ -53,6 +57,8 @@ class LotLimits:
     gap: float = .6
     road_gap: float = 1.
     coverage: float = .6
+    # More of it where roads meet at a corner of the lot.
+    corner: float = .1
     floor_area: float = 1.6
     road_slant: float = 1.25
     north_height: float = 5.
@@ -79,7 +85,10 @@ class _Edge:
 
 
 class _Limits:
-    def __init__(self, lot, limits):
+    """``ground`` is the ground floor below the storey in question, or nothing for one that stands
+    above its walls. As far as the whole house stays back from a road, the far side of the road
+    counts as that much further away."""
+    def __init__(self, lot, limits, ground=None):
         self.lot, self.limits, self.edges = lot, limits, []
         ring = lot.points
         for i, (a, b) in enumerate(zip(ring, ring[1:]+ring[:1])):
@@ -88,24 +97,37 @@ class _Limits:
             road = lot.roads.get(i, 0.)
             self.edges.append(_Edge(a, b, inward, limits.road_gap if road else limits.gap, road,
                                     -inward[0]*lot.north[0]-inward[1]*lot.north[1]))
+        self.back = {edge: max(_gap(ground, edge)-limits.eaves, 0.) for edge in self.edges if edge.road} if ground else {}
+
+    def above(self, ground):
+        return _Limits(self.lot, self.limits, ground)
+
+    def coverage(self):
+        """The share of the lot that may be built on: more at a corner, if much of the outline lies at roads."""
+        roads = [e for e in self.edges if e.road]
+        at_road, whole = (sum(math.dist(e.start, e.end) for e in edges) for edges in (roads, self.edges))
+        turn = min((a.inward[0]*b.inward[0]+a.inward[1]*b.inward[1] for a in roads for b in roads), default=1.)
+        return self.limits.coverage+(self.limits.corner if turn < .5 and at_road > whole/3 else 0.)
 
     def distance(self, edge, height):
         """Smallest distance from the edge of a wall up to the height."""
         need = -math.inf
         if edge.road:
             need = height/self.limits.road_slant-edge.road
+            need = need-self.back[edge] if self.back else need/2
         if edge.toward_north > 1e-6:
             run = (height-self.limits.north_height)/self.limits.north_slant
             need = max(need, run*edge.toward_north-edge.road)
         return max(edge.gap, need+self.limits.eaves)
 
     def allow(self, points):
-        """Whether points (x, y, z) of a roof stay below the slant planes."""
-        north = self.lot.north
+        """Whether points (x, y, z) of the roofs of a house stay below the slant planes."""
+        north, points = self.lot.north, list(points)
+        back = {edge: min(_reach(edge.start, edge.end, p[:2]) for p in points) for edge in self.edges if edge.road}
         for x, y, z in points:
             for edge in self.edges:
                 if edge.road and z > self.limits.road_slant*(
-                        edge.road+_reach(edge.start, edge.end, (x, y)))+1e-6:
+                        edge.road+back[edge]+_reach(edge.start, edge.end, (x, y)))+1e-6:
                     return False
                 if edge.toward_north <= 1e-6:
                     continue
@@ -147,8 +169,8 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
     rng = random.Random(seed)
     rules = _Limits(lot, limits)
     ground_area = area(lot.points)
-    wanted = ground_area*limits.coverage*rng.uniform(.82, 1.)
-    wanted = min(wanted, rng.uniform(*limits.ground))
+    # Who would like more than the lot allows uses nearly all of it.
+    wanted = min(ground_area*rules.coverage()*rng.uniform(.94, 1.), rng.uniform(*limits.ground))
     directions = {}
     longest = max(range(len(lot.points)), key=lambda i: math.dist(rules.edges[i].start, rules.edges[i].end))
     for i in (*sorted(lot.roads), longest):
@@ -171,7 +193,7 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
             shape = _best_shape(rules, (y, -x), height, lot.points, wanted, slots)
             if shape:
                 found.append(shape)
-        if found:
+        if max((f[0] for f in found), default=0.) >= FILLED*wanted:
             break
     if not found and kept:
         return kept[1], plan
@@ -185,9 +207,10 @@ def plan_on_lot(lot, elevations=(3.3, 6.15), limits=LotLimits(), seed=0, plan=No
     for height in elevations[1:]:
         below, axis = storeys[-1]
         target = min(area(below)*share, left)
-        whole = share == 1 and target >= area(below)-1e-9 and _clear(rules, below, height)
+        upper = rules.above(storeys[0][0])
+        whole = share == 1 and target >= area(below)-1e-9 and _clear(upper, below, height)
         if not whole:
-            above = _best_shape(rules, axis, height, below, target, ())
+            above = _best_shape(upper, axis, height, below, target, ())
             if not above:
                 break
             below = above[1]
@@ -286,13 +309,18 @@ def _motion(old, new):
 def _shift(rules, storeys, elevations):
     """Smallest move of the house that satisfies all limits, up to one module."""
     def fits(dx, dy):
-        return all(_clear(rules, tuple((x+dx, y+dy) for x, y in o), z) for o, z in zip(storeys, elevations))
+        moved = [tuple((x+dx, y+dy) for x, y in o) for o in storeys]
+        there = rules.above(moved[0])
+        return all(_clear(there, o, z) for o, z in zip(moved, elevations))
     if fits(0., 0.):
         return 0., 0.
     # Every edge asks for a move of some length along its own direction. The smallest move that
     # satisfies them all goes straight onto one of these lines or to where two of them meet.
-    lines = [(*e.inward, max(rules.distance(e, z)-min(map(e.depth, o)) for o, z in zip(storeys, elevations)))
-             for e in rules.edges]
+    here = rules.above(storeys[0])
+    lines = [(*e.inward, far*part) for e in rules.edges
+             for far in [max(here.distance(e, z)-min(map(e.depth, o)) for o, z in zip(storeys, elevations))]
+             # Away from a road the slant plane gives way as far as the house does.
+             for part in ((1., .5) if e.road else (1.,))]
     moves = [(nx*far, ny*far) for nx, ny, far in lines]
     for i, (nx, ny, far) in enumerate(lines):
         for mx, my, other in lines[:i]:
@@ -317,7 +345,8 @@ def _smaller_houses(storeys):
                 if None in house:
                     break
             else:
-                yield .5*steps, house
+                if _narrowness(house[0]) > (NARROWEST-.5)*MODULE-1e-6:
+                    yield .5*steps, house
 
 
 def _wall_inward(outline, a, b, depth):
@@ -335,6 +364,16 @@ def _wall_inward(outline, a, b, depth):
     if len(result) < 4 or any(math.dist(p, q) < SHORTEST_WALL for p, q in zip(result, result[1:]+result[:1])):
         return None
     return tuple(result)
+
+
+def _narrowness(outline):
+    """How wide an outline is where it is narrowest: between one of its sides and the corner furthest from it."""
+    found = []
+    for a, b in zip(outline, outline[1:]+outline[:1]):
+        away = [((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]))/math.dist(a, b) for p in outline]
+        if min(away) > -1e-6:
+            found.append(max(away))
+    return min(found)
 
 
 def _corner_cost(outline):
@@ -384,7 +423,7 @@ def _best_shape(rules, axis, height, region, wanted, slots):
             for k in (0, 1):
                 if normal[k] > 1-1e-9:
                     low[k] = max(low[k], local(edge.start)[k]+rules.distance(edge, height))
-    count = [int((high[k]-low[k])/step+1e-6) for k in (0, 1)]
+    count = [max(0, int((high[k]-low[k])/step+1e-6)) for k in (0, 1)]
     def corners(x, y, w, d):
         x0, y0 = low[0]+x*step, low[1]+y*step
         return (x0, y0), (x0+w*step, y0), (x0+w*step, y0+d*step), (x0, y0+d*step)
@@ -424,7 +463,7 @@ def _best_shape(rules, axis, height, region, wanted, slots):
             done += more
         return free
 
-    smallest = 4 if lot else 3
+    smallest = NARROWEST if lot else NARROWEST_ABOVE
     convex = all(_turn(*c) >= 0 for c in _triples(rules.lot.points))
     parking = rules.limits.parking*wanted if slots else 0.
     planes = list(needs)
@@ -489,7 +528,7 @@ def _best_shape(rules, axis, height, region, wanted, slots):
                     continue
                 cut = _cut(rules, [world(p) for p in corners(x, y, w, d)], needs, planes, convex,
                            lambda size, count: _worth(size, wanted, count-2.5) > least)
-                if cut and (lot or _contains(region, cut)):
+                if cut and _narrowness(cut) > smallest*MODULE-1e-6 and (lot or _contains(region, cut)):
                     cut = tuple(local(p) for p in cut)
                     # Slanting walls cost more than square ones.
                     offer(_worth(area(cut), wanted, len(cut)-2.5), (cut,), cut)

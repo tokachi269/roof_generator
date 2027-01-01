@@ -21,6 +21,7 @@ from .styles import style_of
 
 TOPS = 3.3, 6.15, 9.
 NORTH = .17, .985
+SETBACK = 6.     # a lot is this many times as deep as its house stands back, or more
 BEND = .1       # a road that leaves a straight line by less is straight for who lives there
 
 
@@ -142,6 +143,8 @@ def house_on(place, district, plan=None, builder=None):
     car = chance(key, 'car').random() < district.cars
     # Whoever has more land than others builds larger, though not in proportion.
     wanted = tuple(size*max(1., math.sqrt(place.size/(1.3*district.lot))) for size in district.ground)
+    # Nobody steps far back from the road on a lot that is not deep.
+    depth = place.size/max(walls[i].length for i in place.roads)
     building = {
         'name': key, 'seed': r.randrange(1 << 30), 'roofs': _roofs(style, front, r),
         'lot': {'points': place.points, 'roads': place.roads, 'north': NORTH}, **({'plan': plan} if plan else {}),
@@ -149,7 +152,7 @@ def house_on(place, district, plan=None, builder=None):
         'limits': {'coverage': district.coverage, 'floor_area': district.floor_area, 'gap': district.gap, 'ground': wanted,
                    **({} if car else {'parking': 0.}),
                    'road_slant': district.road_slant, 'north_height': district.north_height,
-                   'road_gap': chance(key, 'front').choice(district.setback)}}
+                   'road_gap': max(min(district.setback), min(chance(key, 'front').choice(district.setback), depth/SETBACK))}}
     building = plan_house(building)
     results = building_roofs(building)
     storeys = tuple(tuple(map(tuple, s['outline'])) for s in building['storeys'])
