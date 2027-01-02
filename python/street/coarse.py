@@ -14,6 +14,8 @@ COURSES = 'kawara', 'slabs'
 # Of the error that is allowed: how far a line may leave its points, and what is too thin to show its side.
 FINE = 1/2
 THIN = 2/3
+# An opening shows its shape, and what it was cut into stays flat around it.
+EDGE = 1/8
 # What covers less than this many times the error squared is left out, unless it is a line longer
 # than so many times the error.
 SEEN = .5
@@ -60,8 +62,8 @@ def coarse(parts, off):
     return found
 
 
-def _unseen(long, wide, off):
-    return long*wide < SEEN*off*off and long < LONG*off
+def _unseen(long, wide, off, reached=None):
+    return long*wide < SEEN*off*off and (long if reached is None else reached) < LONG*off
 
 
 def _small(corners, off):
@@ -111,16 +113,29 @@ def _pipes(p, rods, middle, off, made):
     spans = [(t.min(2, keepdims=True), t.max(2, keepdims=True)) for t in ((reach*axis[:, :, None]).sum(3) for axis in (across, deep))]
     wide, high = ((top-low).max((1, 2)) for low, top in spans)
     far = np.sqrt((np.diff(line, axis=1)**2).sum(2)).sum(1)
+    # A line that curls up is no longer than the room it takes.
+    reached = np.sqrt(((line-line[:, :1])**2).sum(2)).max(1)
     for i, (first, count, sections) in enumerate(rods):
-        if _unseen(max(far[i], min(wide[i], high[i])), max(wide[i], high[i]), off):
+        if _unseen(max(far[i], min(wide[i], high[i])), max(wide[i], high[i]), off, reached[i]):
             continue
+        # Which ends are closed: what is in an open one is seen from afar too.
+        ends = count-(len(sections)-1)*len(sections[0])
+        closed = ends > 0, ends > 1
         if far[i] <= off*FINE and min(wide[i], high[i]) > off*FINE:
             # A plate: the end that looks away from the house, or up.
             way = line[i, -1]-line[i, 0]
-            end = s[i, -1 if way @ out[i, 0]+way[2] >= 0 else 0]
-            made[first] = _plain([end[_ring(end[None], off*FINE)]])
-            continue
-        kept = _line(line[i, :, None], off*FINE)
+            last = bool(way @ out[i, 0]+way[2] >= 0)
+            if closed[last]:
+                end = s[i, -1 if last else 0]
+                made[first] = _plain([end[_ring(end[None], off*FINE)]])
+                continue
+        opening = not any(closed) and min(wide[i], high[i]) > off
+        kept = _line(s[i], off*EDGE) if opening else _line(line[i, :, None], off*FINE)
+        if opening and far[i] <= off*FINE:
+            # A plate with a hole, without the side of the hole.
+            size = np.ptp(s[i], 1).sum(1)
+            kept = sorted({int(size.argmax()), int(size.argmin())})
+            kept = kept if len(kept) > 1 else [0, len(size)-1]
         if min(wide[i], high[i]) <= off:
             # Crossed strips, so that it is as wide from every side.
             rings = []
@@ -129,11 +144,10 @@ def _pipes(p, rods, middle, off, made):
                 rings.append(np.stack((a[:-1], b[:-1], b[1:], a[1:]), 1))
             made[first] = _plain(np.concatenate(rings))
             continue
-        t = s[i][np.ix_(kept, _ring(s[i], off*FINE))]
+        t = s[i][np.ix_(kept, _ring(s[i], off*EDGE, False) if opening else _ring(s[i], off*FINE))]
         u = np.roll(t, 1, 1)
         made[first] = _plain(np.stack((t[:-1], t[1:], u[1:], u[:-1]), 2).reshape(-1, 4, 3))
-        if count > (len(sections)-1)*len(sections[0]):
-            made[first] += _plain([t[0], t[-1][::-1]])
+        made[first] += _plain([ring for ring, shut in zip((t[0], t[-1][::-1]), closed) if shut])
 
 
 def _bars(p, rods, faces, middle, off, made):
@@ -320,10 +334,10 @@ def _line(rows, off):
     return sorted(kept)
 
 
-def _ring(s, off):
+def _ring(s, off, solid=True):
     """Which corners of closed sections are needed."""
-    # The largest section speaks for all.
-    rows = s[np.ptp(s, 1).sum(1).argmax()][:, None]
+    # The largest section speaks for all where it hides the others.
+    rows = s[np.ptp(s, 1).sum(1).argmax()][:, None] if solid else s.transpose(1, 0, 2)
     half = int(((rows-rows[0])**2).sum(2).max(1).argmax())
     first = _line(rows[:half+1], off)
     second = [half+k for k in _line(np.concatenate((rows[half:], rows[:1])), off)]

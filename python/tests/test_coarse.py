@@ -137,6 +137,39 @@ class Thin(unittest.TestCase):
             own, faces = coarse(parts, off).faces[METAL]
             self.assertAlmostEqual(sum(np.ptp([own[j][0] for j in f]) for f in faces if np.ptp([own[j][2] for j in f]) > .6), 5*1.96, delta=.3)
 
+    def test_an_open_case_stays_open(self):
+        """What is in it is seen from afar, and a closed one stays closed."""
+        wall = Wall((0., 0.), (6., 0.))
+        ahead = np.array(wall.point(2., 1., 1.)) - wall.point(2., 0., 1.)
+        for hole in (None, ((1.7, 2.3), (.7, 1.3), .29, .05)):
+            parts = Parts()
+            parts.case(METAL, wall, (1.5, 2.5), (0., .3), (.5, 1.5), hole=hole, steps=7)
+            parts.box(('concrete', '#808080'), wall, (0., 6.), (-9., -8.95), (0., 1.))
+            for off in LEVELS:
+                own, faces = coarse(parts, off).faces[METAL]
+                before = 0
+                for f in faces:
+                    p = np.array([own[j] for j in f])
+                    n = np.cross(p-p[0], np.roll(p, -1, 0)-p[0]).sum(0)
+                    if n @ ahead > .5*np.linalg.norm(n):
+                        q = np.stack((p[:, 0]-wall.point(2., 0., 1.)[0], p[:, 2]-1.), 1)
+                        after = np.roll(q, -1, 0)
+                        turn = q[:, 0]*after[:, 1]-q[:, 1]*after[:, 0]
+                        before += bool((turn > 0).all() or (turn < 0).all())
+                self.assertEqual(before, hole is None, (hole, off))
+                if hole:
+                    # Flat around the hole, which keeps its size.
+                    rim = [[own[j] for j in f] for f in faces if max(abs(own[j][1]+.3) for j in f) < .02]
+                    self.assertAlmostEqual(sum(map(area, rim)), 1.-math.pi*.3**2, delta=.1, msg=off)
+
+    def test_thin_rings_go_as_what_they_cover(self):
+        """A line that curls up is not seen like one that goes on."""
+        ring = [(.15*math.cos(t), .15*math.sin(t), 1.) for t in (math.pi*k/8 for k in range(17))]
+        for line, seen in ((ring, False), ([(0., 0., 0.), (0., 0., .94)], True)):
+            parts = Parts()
+            parts.tube(METAL, line, .0025, 4, False)
+            self.assertEqual(triangles(coarse(parts, .1)) > 0, seen)
+
     def test_what_is_small_everywhere_goes(self):
         parts = Parts()
         parts.box(METAL, Wall((0., 0.), (6., 0.)), (1., 1.01), (0., .01), (1., 1.01))

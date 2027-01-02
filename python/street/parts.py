@@ -193,7 +193,8 @@ class Parts:
         self.rod(material, first, [[at(c[i]) for i in f] for f in (BOX[0], (4, 5, 7, 6))])
 
     def rod(self, material, first, sections):
-        """The faces from ``first`` on are one rod with these sections, given as places of corners."""
+        """The faces from ``first`` on are one rod with these sections, given as places of corners.
+        Its sides come first, then its first end and its last where they are closed."""
         if material in self.rounded:
             self.rounded[material] = [each for each in self.rounded[material] if each[0] < first]
         self.rods.setdefault(material, []).append((first, len(self.faces[material][1])-first, sections))
